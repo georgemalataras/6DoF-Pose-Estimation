@@ -224,9 +224,9 @@ class FoundationPoseDashboard:
         "NOISY INIT FAIL": ("#c2410c", "#ffedd5"),
         "PAUSED (BLIND)": ("#92400e", "#fef3c7"),
         "RE-IDENTIFIED": ("#1d4ed8", "#dbeafe"),
-        "WRONG ID": ("#be123c", "#ffe4e6"),
+        "DIVERGED": ("#be123c", "#ffe4e6"),
         "NOISY RE-ID": ("#6d28d9", "#ede9fe"),
-        "NOISY WRONG ID": ("#9f1239", "#ffe4e6"),
+        "NOISY DIVERGED": ("#9f1239", "#ffe4e6"),
         "NOISY RE-ID FAIL": ("#7f1d1d", "#fee2e2"),
         "NEW_REGISTERED": ("#6d28d9", "#ede9fe"),
         "INIT FAILED": ("#ea580c", "#ffedd5"),
@@ -1217,7 +1217,14 @@ class TrackingReidExperimentNode(Node):
   <model name="{pid}">
     <static>false</static>
     <link name="part_link">
-      <inertial><mass>0.15</mass></inertial>
+      <inertial>
+        <pose>0 0 0.006 0 0 0</pose>
+        <mass>0.15</mass>
+        <inertia>
+          <ixx>0.0002</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>0.0002</iyy><iyz>0</iyz><izz>0.0003</izz>
+        </inertia>
+      </inertial>
       <collision name="collision">
         <geometry><mesh><uri>package://ur10e_perception_workcell/models/{pid}/meshes/{pid}_col.stl</uri><scale>1 1 1</scale></mesh></geometry>
       </collision>
@@ -1315,7 +1322,7 @@ class TrackingReidExperimentNode(Node):
             mesh_markers.markers.append(m)
         self._parts_visual_pub.publish(mesh_markers)
 
-        visible_statuses = {"TRACKED", "NOISY TRACKED", "RE-IDENTIFIED", "NOISY RE-ID", "WRONG ID", "NOISY WRONG ID", "NEW_REGISTERED"}
+        visible_statuses = {"TRACKED", "NOISY TRACKED", "RE-IDENTIFIED", "NOISY RE-ID", "DIVERGED", "NOISY DIVERGED", "NEW_REGISTERED"}
         active_viz_items = [
             (pid, T) for pid, T in self.est_centered.items()
             if self.part_status.get(pid) in visible_statuses
@@ -1889,8 +1896,8 @@ class TrackingReidExperimentNode(Node):
                 err_mm = self._record_metrics("phase4_reid", pid, res, T_w_cam4, depth4, K4)
                 if err_mm >= 40.0:
                     self.phase4_wrong_id_ids.append(pid)
-                    self.part_status[pid] = "WRONG ID"
-                    self.dashboard.update_part(pid, status="WRONG ID")
+                    self.part_status[pid] = "DIVERGED"
+                    self.dashboard.update_part(pid, status="DIVERGED")
             self._publish_viz_and_tf()
 
             self.phase4_reid_failed_ids = []
@@ -1961,8 +1968,8 @@ class TrackingReidExperimentNode(Node):
                 err_mm = self._record_metrics("phase4_noisy_reid", pid, res, T_w_cam4, depth4, K4)
                 if err_mm >= 40.0:
                     self.phase4_noisy_wrong_id_ids.append(pid)
-                    self.part_status[pid] = "NOISY WRONG ID"
-                    self.dashboard.update_part(pid, status="NOISY WRONG ID")
+                    self.part_status[pid] = "NOISY DIVERGED"
+                    self.dashboard.update_part(pid, status="NOISY DIVERGED")
             self._publish_viz_and_tf()
 
             self.phase4_noisy_reid_failed_ids = []
@@ -1984,7 +1991,7 @@ class TrackingReidExperimentNode(Node):
             init_ok_cnt = len(self.gt_poses) - len(self.phase1_failed_ids)
             n_init_ok_cnt = len(self.gt_poses) - len(self.phase1_noisy_failed_ids)
             self.dashboard.set_footer(
-                f"{run_tag}Ideal Re-ID: {true_reid_cnt}/{init_ok_cnt} (Wrong ID: {len(self.phase4_wrong_id_ids)})  |  Noisy Re-ID: {n_true_reid_cnt}/{n_init_ok_cnt} (Wrong ID: {len(self.phase4_noisy_wrong_id_ids)})  |  Max GPU: {self._peak_gpu_pct:.0f}%"
+                f"{run_tag}Ideal Re-ID: {true_reid_cnt}/{init_ok_cnt} (Diverged: {len(self.phase4_wrong_id_ids)})  |  Noisy Re-ID: {n_true_reid_cnt}/{n_init_ok_cnt} (Diverged: {len(self.phase4_noisy_wrong_id_ids)})  |  Max GPU: {self._peak_gpu_pct:.0f}%"
             )
 
           if num_runs > 1 and all_summaries:
