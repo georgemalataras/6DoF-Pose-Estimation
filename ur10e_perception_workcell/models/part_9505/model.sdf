@@ -1,0 +1,50 @@
+<?xml version="1.0" ?>
+<sdf version="1.8">
+  <model name="part_9505">
+    <static>false</static>
+    <link name="part_link">
+      <inertial>
+        <pose>0 0 0.00790 0 0 0</pose>
+        <mass>0.15</mass>
+        <inertia>
+          <ixx>0.0000495</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.0000888</iyy>
+          <iyz>0</iyz>
+          <izz>0.0001320</izz>
+        </inertia>
+      </inertial>
+      <collision name="collision">
+        <geometry>
+          <mesh>
+            <uri>package://ur10e_perception_workcell/models/part_9505/meshes/part_9505_col.stl</uri>
+            <scale>1 1 1</scale>
+          </mesh>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>1.0</mu>
+              <mu2>1.0</mu2>
+            </ode>
+          </friction>
+          <contact>
+            <ode>
+              <kp>1000000.0</kp>
+              <kd>100.0</kd>
+            </ode>
+          </contact>
+        </surface>
+      </collision>
+      <visual name="visual">
+        <geometry>
+          <mesh>
+            <uri>package://ur10e_perception_workcell/models/part_9505/meshes/part_9505.glb</uri>
+            <scale>1 1 1</scale>
+          </mesh>
+        </geometry>
+      </visual>
+    </link>
+  </model>
+</sdf>

@@ -106,15 +106,14 @@ def generate_launch_description():
         actions=[planning_scene_publisher_node],
     )
 
-    # 3. Vision-Guided Motion Planning Sequence Node (NVIDIA FoundationPose)
+    # 3. Vision-Guided Tracking & Re-ID Experiment Node (NVIDIA FoundationPose)
     perception_pick_and_place_node = Node(
         package="ur10e_perception_workcell",
-        executable="foundationpose_pick_and_place.py",
-        name="ur10e_foundationpose_pick_place_node",
+        executable="tracking_reid_experiment.py",
+        name="ur10e_tracking_reid_experiment",
         output="screen",
         parameters=[
             {"use_sim_time": True},
-            {"observe_only": ParameterValue(observe_only, value_type=bool)},
         ],
     )
 

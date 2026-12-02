@@ -1,48 +1,14 @@
 [
   {
-    "id": "part_bracket_small",
-    "display_name": "Bracket 23-040-6",
+    "id": "part_hinge",
+    "display_name": "Hinge",
+    "active_initial": true,
+    "is_renee": true,
+    "textured": false,
     "row": 0,
     "col": 0,
     "x": 0.72,
-    "y": 0.22,
-    "z": 0.8,
-    "extents": [
-      0.039,
-      0.03,
-      0.04919024276733398
-    ],
-    "rgba": [
-      0.98,
-      0.45,
-      0.05,
-      1.0
-    ],
-    "hsv_ranges": [
-      [
-        [
-          11,
-          100,
-          80
-        ],
-        [
-          20,
-          255,
-          255
-        ]
-      ]
-    ],
-    "mesh_stl": "models/part_bracket_small/meshes/part_bracket_small.stl",
-    "mesh_obj": "models/part_bracket_small/meshes/part_bracket_small.obj",
-    "thumbnail": "models/part_thumbnails/part_bracket_small.png"
-  },
-  {
-    "id": "part_hinge",
-    "display_name": "Hinge",
-    "row": 0,
-    "col": 1,
-    "x": 0.72,
-    "y": 0.0,
+    "y": 0.36,
     "z": 0.8,
     "extents": [
       0.13664293,
@@ -50,159 +16,27 @@
       0.00999999
     ],
     "rgba": [
-      0.9,
-      0.1,
-      0.1,
+      0.05,
+      0.05,
+      0.06,
       1.0
     ],
-    "hsv_ranges": [
-      [
-        [
-          0,
-          90,
-          60
-        ],
-        [
-          10,
-          255,
-          255
-        ]
-      ],
-      [
-        [
-          170,
-          90,
-          60
-        ],
-        [
-          180,
-          255,
-          255
-        ]
-      ]
-    ],
+    "hsv_ranges": [],
+    "mesh_glb": "models/part_hinge/meshes/part_hinge.glb",
     "mesh_stl": "models/part_hinge/meshes/part_hinge.stl",
     "mesh_obj": "models/part_hinge/meshes/part_hinge.obj",
     "thumbnail": "models/part_thumbnails/part_hinge.png"
   },
   {
-    "id": "part_lindapter",
-    "display_name": "Lindapter",
-    "row": 0,
-    "col": 2,
-    "x": 0.72,
-    "y": -0.22,
-    "z": 0.8,
-    "extents": [
-      0.061944675445556645,
-      0.029,
-      0.048
-    ],
-    "rgba": [
-      0.15,
-      0.75,
-      0.25,
-      1.0
-    ],
-    "hsv_ranges": [
-      [
-        [
-          45,
-          80,
-          60
-        ],
-        [
-          85,
-          255,
-          255
-        ]
-      ]
-    ],
-    "mesh_stl": "models/part_lindapter/meshes/part_lindapter.stl",
-    "mesh_obj": "models/part_lindapter/meshes/part_lindapter.obj",
-    "thumbnail": "models/part_thumbnails/part_lindapter.png"
-  },
-  {
-    "id": "part_clamping_bar",
-    "display_name": "Clamping Bar",
-    "row": 1,
-    "col": 0,
-    "x": 0.96,
-    "y": 0.22,
-    "z": 0.8,
-    "extents": [
-      0.07590000000000001,
-      0.0484,
-      0.0385
-    ],
-    "rgba": [
-      0.95,
-      0.88,
-      0.1,
-      1.0
-    ],
-    "hsv_ranges": [
-      [
-        [
-          23,
-          100,
-          80
-        ],
-        [
-          36,
-          255,
-          255
-        ]
-      ]
-    ],
-    "mesh_stl": "models/part_clamping_bar/meshes/part_clamping_bar.stl",
-    "mesh_obj": "models/part_clamping_bar/meshes/part_clamping_bar.obj",
-    "thumbnail": "models/part_thumbnails/part_clamping_bar.png"
-  },
-  {
-    "id": "part_square_nut",
-    "display_name": "Square Nut",
-    "row": 1,
-    "col": 1,
-    "x": 0.96,
-    "y": 0.0,
-    "z": 0.8,
-    "extents": [
-      0.05000625085830688,
-      0.05000625085830688,
-      0.02500312542915344
-    ],
-    "rgba": [
-      0.65,
-      0.2,
-      0.85,
-      1.0
-    ],
-    "hsv_ranges": [
-      [
-        [
-          132,
-          70,
-          60
-        ],
-        [
-          165,
-          255,
-          255
-        ]
-      ]
-    ],
-    "mesh_stl": "models/part_square_nut/meshes/part_square_nut.stl",
-    "mesh_obj": "models/part_square_nut/meshes/part_square_nut.obj",
-    "thumbnail": "models/part_thumbnails/part_square_nut.png"
-  },
-  {
     "id": "part_hinge_cover",
     "display_name": "Hinge Cover",
-    "row": 1,
-    "col": 2,
-    "x": 0.96,
-    "y": -0.22,
+    "active_initial": true,
+    "is_renee": true,
+    "textured": false,
+    "row": 0,
+    "col": 1,
+    "x": 0.72,
+    "y": 0.18,
     "z": 0.8,
     "extents": [
       0.15049993,
@@ -210,27 +44,239 @@
       0.016399979000000002
     ],
     "rgba": [
-      0.1,
-      0.78,
-      0.85,
+      0.05,
+      0.05,
+      0.06,
       1.0
     ],
-    "hsv_ranges": [
-      [
-        [
-          86,
-          80,
-          60
-        ],
-        [
-          99,
-          255,
-          255
-        ]
-      ]
-    ],
+    "hsv_ranges": [],
+    "mesh_glb": "models/part_hinge_cover/meshes/part_hinge_cover.glb",
     "mesh_stl": "models/part_hinge_cover/meshes/part_hinge_cover.stl",
     "mesh_obj": "models/part_hinge_cover/meshes/part_hinge_cover.obj",
     "thumbnail": "models/part_thumbnails/part_hinge_cover.png"
+  },
+  {
+    "id": "part_pcb",
+    "display_name": "PCB",
+    "active_initial": true,
+    "is_renee": true,
+    "textured": false,
+    "row": 0,
+    "col": 2,
+    "x": 0.72,
+    "y": 0.0,
+    "z": 0.8,
+    "extents": [
+      0.127499966,
+      0.115599915,
+      0.012282556949999999
+    ],
+    "rgba": [
+      0.0002,
+      0.8002,
+      0.0039,
+      1.0
+    ],
+    "hsv_ranges": [],
+    "mesh_glb": "models/part_pcb/meshes/part_pcb.glb",
+    "mesh_stl": "models/part_pcb/meshes/part_pcb.stl",
+    "mesh_obj": "models/part_pcb/meshes/part_pcb.obj",
+    "thumbnail": "models/part_thumbnails/part_pcb.png"
+  },
+  {
+    "id": "part_pcb_cover",
+    "display_name": "PCB Cover",
+    "active_initial": true,
+    "is_renee": true,
+    "textured": false,
+    "row": 0,
+    "col": 3,
+    "x": 0.72,
+    "y": -0.18,
+    "z": 0.8,
+    "extents": [
+      0.12610000000000002,
+      0.18005000000000004,
+      0.00844996815
+    ],
+    "rgba": [
+      0.8006,
+      0.7101,
+      0.0093,
+      1.0
+    ],
+    "hsv_ranges": [],
+    "mesh_glb": "models/part_pcb_cover/meshes/part_pcb_cover.glb",
+    "mesh_stl": "models/part_pcb_cover/meshes/part_pcb_cover.stl",
+    "mesh_obj": "models/part_pcb_cover/meshes/part_pcb_cover.obj",
+    "thumbnail": "models/part_thumbnails/part_pcb_cover.png"
+  },
+  {
+    "id": "part_9505",
+    "display_name": "9505",
+    "active_initial": true,
+    "is_renee": false,
+    "textured": true,
+    "row": 0,
+    "col": 4,
+    "x": 0.72,
+    "y": -0.36,
+    "z": 0.8,
+    "extents": [
+      0.08279789611697197,
+      0.06089646928012371,
+      0.015800001099705696
+    ],
+    "rgba": [
+      0.12,
+      0.42,
+      0.78,
+      1.0
+    ],
+    "hsv_ranges": [],
+    "mesh_glb": "models/part_9505/meshes/part_9505.glb",
+    "mesh_stl": "models/part_9505/meshes/part_9505.stl",
+    "mesh_obj": "models/part_9505/meshes/part_9505.obj",
+    "thumbnail": "models/part_thumbnails/part_9505.png"
+  },
+  {
+    "id": "part_dpa51",
+    "display_name": "DPA51",
+    "active_initial": true,
+    "is_renee": false,
+    "textured": true,
+    "row": 1,
+    "col": 0,
+    "x": 0.96,
+    "y": 0.36,
+    "z": 0.8,
+    "extents": [
+      0.08303001523017883,
+      0.06710775755345821,
+      0.017900001257658005
+    ],
+    "rgba": [
+      0.82,
+      0.82,
+      0.8,
+      1.0
+    ],
+    "hsv_ranges": [],
+    "mesh_glb": "models/part_dpa51/meshes/part_dpa51.glb",
+    "mesh_stl": "models/part_dpa51/meshes/part_dpa51.stl",
+    "mesh_obj": "models/part_dpa51/meshes/part_dpa51.obj",
+    "thumbnail": "models/part_thumbnails/part_dpa51.png"
+  },
+  {
+    "id": "part_ik60n",
+    "display_name": "IK60N",
+    "active_initial": true,
+    "is_renee": false,
+    "textured": true,
+    "row": 1,
+    "col": 1,
+    "x": 0.96,
+    "y": 0.18,
+    "z": 0.8,
+    "extents": [
+      0.09386767446994781,
+      0.07409809529781342,
+      0.017700005322694782
+    ],
+    "rgba": [
+      0.9,
+      0.9,
+      0.88,
+      1.0
+    ],
+    "hsv_ranges": [],
+    "mesh_glb": "models/part_ik60n/meshes/part_ik60n.glb",
+    "mesh_stl": "models/part_ik60n/meshes/part_ik60n.stl",
+    "mesh_obj": "models/part_ik60n/meshes/part_ik60n.obj",
+    "thumbnail": "models/part_thumbnails/part_ik60n.png"
+  },
+  {
+    "id": "part_itl",
+    "display_name": "ITL",
+    "active_initial": true,
+    "is_renee": false,
+    "textured": true,
+    "row": 1,
+    "col": 2,
+    "x": 0.96,
+    "y": 0.0,
+    "z": 0.8,
+    "extents": [
+      0.08729107305407524,
+      0.07140331342816353,
+      0.017800003290176395
+    ],
+    "rgba": [
+      0.9,
+      0.9,
+      0.88,
+      1.0
+    ],
+    "hsv_ranges": [],
+    "mesh_glb": "models/part_itl/meshes/part_itl.glb",
+    "mesh_stl": "models/part_itl/meshes/part_itl.stl",
+    "mesh_obj": "models/part_itl/meshes/part_itl.obj",
+    "thumbnail": "models/part_thumbnails/part_itl.png"
+  },
+  {
+    "id": "part_lc1d25",
+    "display_name": "LC1D25",
+    "active_initial": true,
+    "is_renee": false,
+    "textured": true,
+    "row": 1,
+    "col": 3,
+    "x": 0.96,
+    "y": -0.18,
+    "z": 0.8,
+    "extents": [
+      0.08477389067411423,
+      0.09291625395417213,
+      0.04485553130507469
+    ],
+    "rgba": [
+      0.14,
+      0.15,
+      0.16,
+      1.0
+    ],
+    "hsv_ranges": [],
+    "mesh_glb": "models/part_lc1d25/meshes/part_lc1d25.glb",
+    "mesh_stl": "models/part_lc1d25/meshes/part_lc1d25.stl",
+    "mesh_obj": "models/part_lc1d25/meshes/part_lc1d25.obj",
+    "thumbnail": "models/part_thumbnails/part_lc1d25.png"
+  },
+  {
+    "id": "part_sirius",
+    "display_name": "SIRIUS",
+    "active_initial": true,
+    "is_renee": false,
+    "textured": true,
+    "row": 1,
+    "col": 4,
+    "x": 0.96,
+    "y": -0.36,
+    "z": 0.8,
+    "extents": [
+      0.06950020045042038,
+      0.07308624684810638,
+      0.045000204816460616
+    ],
+    "rgba": [
+      0.05,
+      0.05,
+      0.06,
+      1.0
+    ],
+    "hsv_ranges": [],
+    "mesh_glb": "models/part_sirius/meshes/part_sirius.glb",
+    "mesh_stl": "models/part_sirius/meshes/part_sirius.stl",
+    "mesh_obj": "models/part_sirius/meshes/part_sirius.obj",
+    "thumbnail": "models/part_thumbnails/part_sirius.png"
   }
 ]

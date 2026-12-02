@@ -150,14 +150,18 @@ def generate_launch_description():
         ],
     )
 
-    # Spawn the 6 CAD Parts in a 2x3 Grid on the Table (Z=0.800m tabletop surface)
+    # Spawn the 10 CAD Parts (4 RENEE + 6 CADS 1) in a 2x5 Grid on the Table (Z=0.800m)
     cad_parts_grid = [
-        ("part_bracket_small", "0.72", "0.22"),
-        ("part_hinge",         "0.72", "0.00"),
-        ("part_lindapter",     "0.72", "-0.22"),
-        ("part_clamping_bar",  "0.96", "0.22"),
-        ("part_square_nut",    "0.96", "0.00"),
-        ("part_hinge_cover",   "0.96", "-0.22"),
+        ("part_hinge",       "0.72", "0.36"),
+        ("part_hinge_cover", "0.72", "0.18"),
+        ("part_pcb",         "0.72", "0.00"),
+        ("part_pcb_cover",   "0.72", "-0.18"),
+        ("part_9505",        "0.72", "-0.36"),
+        ("part_dpa51",       "0.96", "0.36"),
+        ("part_ik60n",       "0.96", "0.18"),
+        ("part_itl",         "0.96", "0.00"),
+        ("part_lc1d25",      "0.96", "-0.18"),
+        ("part_sirius",      "0.96", "-0.36"),
     ]
     gz_spawn_parts = []
     part_bridge_args = []
