@@ -6,7 +6,7 @@
   "total_phase4_reid_failures": 1,
   "total_phase4_wrong_ids": 6,
   "total_phase4_noisy_reid_failures": 1,
-  "total_phase4_noisy_wrong_ids": 6,
+  "total_phase4_noisy_wrong_ids": 8,
   "phases": {
     "phase1_register": {
       "mean_trans_err_mm": 2.08,

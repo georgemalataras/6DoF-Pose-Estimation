@@ -1250,7 +1250,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225779.3729258,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,0.7,0.91,0.6,1.29,2.8,2.24,2.01,28.46,2759.4,100.0
 1796225779.3740292,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,1.57,1.77,2.27,3.28,0.8,3.29,2.73,29.45,2759.4,100.0
 1796225805.2421455,phase4_noisy_reid,part_pcb_cover,track_one,NOISY RE-ID,1.61,0.37,-0.36,1.69,0.74,1.8,1.74,64.03,2759.4,100.0
-1796225805.242923,phase4_noisy_reid,part_pcb,track_one,NOISY RE-ID,-83.93,-39.02,-13.07,93.48,29.06,95.51,40.9,67.03,2759.4,100.0
+1796225805.242923,phase4_noisy_reid,part_pcb,track_one,NOISY DIVERGED,-83.93,-39.02,-13.07,93.48,29.06,95.51,40.9,67.03,2759.4,100.0
 1796225805.2436628,phase4_noisy_reid,part_hinge_cover,track_one,NOISY RE-ID,-0.21,-0.35,-0.53,0.67,3.46,2.16,1.92,63.53,2759.4,100.0
 1796225805.244451,phase4_noisy_reid,part_hinge,track_one,NOISY RE-ID,1.03,-0.77,-0.66,1.45,4.19,2.77,2.25,67.26,2759.4,100.0
 1796225805.2452147,phase4_noisy_reid,part_lc1d25,track_one,NOISY RE-ID,-0.64,0.15,0.7,0.95,1.53,1.2,1.18,70.4,2759.4,90.4

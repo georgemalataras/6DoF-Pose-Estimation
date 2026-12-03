@@ -1260,7 +1260,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226690.104976,phase2_track,part_hinge_cover,track_one,TRACKED,-1.32,3.68,2.86,4.84,4.34,5.46,3.99,27.77,2759.4,100.0
 1796226690.1057599,phase2_track,part_itl,track_one,TRACKED,2.97,4.77,5.03,7.54,1.27,7.56,4.71,28.51,2759.4,100.0
 1796226784.5445602,phase4_reid,part_pcb_cover,track_one,RE-IDENTIFIED,0.81,6.49,-0.34,6.55,0.71,6.58,3.75,118.62,2759.4,100.0
-1796226784.5452986,phase4_reid,part_pcb,track_one,RE-IDENTIFIED,1.14,-74.37,-12.87,75.48,39.45,80.73,31.21,70.02,2759.4,100.0
+1796226784.5452986,phase4_reid,part_pcb,track_one,DIVERGED,1.14,-74.37,-12.87,75.48,39.45,80.73,31.21,70.02,2759.4,100.0
 1796226784.546045,phase4_reid,part_hinge_cover,track_one,RE-IDENTIFIED,-0.01,0.62,-0.0,0.62,4.16,2.42,2.14,68.72,2759.4,100.0
 1796226784.5467954,phase4_reid,part_hinge,track_one,RE-IDENTIFIED,0.08,1.1,-0.6,1.25,6.16,3.64,2.96,61.25,2759.4,69.1
 1796226784.547494,phase4_reid,part_lc1d25,track_one,RE-IDENTIFIED,-1.09,0.34,0.7,1.35,1.54,1.57,1.51,67.0,2759.4,89.6

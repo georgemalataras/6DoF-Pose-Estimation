@@ -1,0 +1,70 @@
+{
+  "method": "NVIDIA FoundationPose",
+  "num_runs": 10,
+  "total_phase1_init_failures": 2,
+  "total_phase1_noisy_init_failures": 2,
+  "total_phase4_reid_failures": 0,
+  "total_phase4_noisy_reid_failures": 0,
+  "phases": {
+    "phase1_register": {
+      "mean_trans_err_mm": 1.98,
+      "std_trans_err_mm": 1.36,
+      "mean_adds_mm": 1.81,
+      "mean_rot_err_deg": 11.12,
+      "mean_latency_ms": 3321.19,
+      "mean_success_rate_pct": 97.0,
+      "mean_graspable_rate_pct": 97.0,
+      "thin_parts_mean_adds_mm": 2.21
+    },
+    "phase1_noisy_depth": {
+      "mean_trans_err_mm": 2.97,
+      "std_trans_err_mm": 1.69,
+      "mean_adds_mm": 2.28,
+      "mean_rot_err_deg": 5.02,
+      "mean_latency_ms": 3321.21,
+      "mean_success_rate_pct": 97.0,
+      "mean_graspable_rate_pct": 97.0,
+      "thin_parts_mean_adds_mm": 2.62
+    },
+    "phase2_track": {
+      "mean_trans_err_mm": 3.31,
+      "std_trans_err_mm": 1.15,
+      "mean_adds_mm": 2.52,
+      "mean_rot_err_deg": 11.28,
+      "mean_latency_ms": 32.08,
+      "mean_success_rate_pct": 97.1,
+      "mean_graspable_rate_pct": 96.0,
+      "thin_parts_mean_adds_mm": 2.68
+    },
+    "phase2_noisy_track": {
+      "mean_trans_err_mm": 3.54,
+      "std_trans_err_mm": 1.28,
+      "mean_adds_mm": 2.58,
+      "mean_rot_err_deg": 4.98,
+      "mean_latency_ms": 32.11,
+      "mean_success_rate_pct": 97.1,
+      "mean_graspable_rate_pct": 95.3,
+      "thin_parts_mean_adds_mm": 2.71
+    },
+    "phase4_reid": {
+      "mean_trans_err_mm": 359.3,
+      "std_trans_err_mm": 38.67,
+      "mean_adds_mm": 309.07,
+      "mean_rot_err_deg": 27.03,
+      "mean_latency_ms": 0.0,
+      "mean_success_rate_pct": 1.0,
+      "mean_graspable_rate_pct": 0.0,
+      "thin_parts_mean_adds_mm": 360.16
+    },
+    "phase4_noisy_reid": {
+      "mean_trans_err_mm": 384.33,
+      "std_trans_err_mm": 46.62,
+      "mean_adds_mm": 336.5,
+      "mean_rot_err_deg": 21.0,
+      "mean_latency_ms": 0.0,
+      "mean_success_rate_pct": 1.0,
+      "mean_graspable_rate_pct": 0.0,
+      "thin_parts_mean_adds_mm": 326.36
+    }
+  }
+}

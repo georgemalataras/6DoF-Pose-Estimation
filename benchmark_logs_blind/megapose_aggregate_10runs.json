@@ -1,0 +1,72 @@
+{
+  "method": "MegaPose (megapose-1.0-RGB-multi-hypothesis-icp)",
+  "num_runs": 10,
+  "total_phase1_init_failures": 2,
+  "total_phase1_noisy_init_failures": 2,
+  "total_phase4_reid_failures": 0,
+  "total_phase4_wrong_ids": 23,
+  "total_phase4_noisy_reid_failures": 5,
+  "total_phase4_noisy_wrong_ids": 19,
+  "phases": {
+    "phase1_register": {
+      "mean_trans_err_mm": 222.39,
+      "std_trans_err_mm": 133.8,
+      "mean_adds_mm": 217.03,
+      "mean_rot_err_deg": 49.87,
+      "mean_latency_ms": 4424.0,
+      "mean_success_rate_pct": 83.0,
+      "mean_graspable_rate_pct": 70.9,
+      "thin_parts_mean_adds_mm": 539.32
+    },
+    "phase1_noisy_depth": {
+      "mean_trans_err_mm": 189.32,
+      "std_trans_err_mm": 108.97,
+      "mean_adds_mm": 184.46,
+      "mean_rot_err_deg": 53.74,
+      "mean_latency_ms": 4423.93,
+      "mean_success_rate_pct": 85.0,
+      "mean_graspable_rate_pct": 72.8,
+      "thin_parts_mean_adds_mm": 457.27
+    },
+    "phase2_track": {
+      "mean_trans_err_mm": 196.26,
+      "std_trans_err_mm": 116.71,
+      "mean_adds_mm": 189.52,
+      "mean_rot_err_deg": 50.29,
+      "mean_latency_ms": 78.28,
+      "mean_success_rate_pct": 76.2,
+      "mean_graspable_rate_pct": 53.0,
+      "thin_parts_mean_adds_mm": 471.44
+    },
+    "phase2_noisy_track": {
+      "mean_trans_err_mm": 96.7,
+      "std_trans_err_mm": 64.91,
+      "mean_adds_mm": 90.13,
+      "mean_rot_err_deg": 53.55,
+      "mean_latency_ms": 78.72,
+      "mean_success_rate_pct": 76.0,
+      "mean_graspable_rate_pct": 52.4,
+      "thin_parts_mean_adds_mm": 220.22
+    },
+    "phase4_reid": {
+      "mean_trans_err_mm": 22.4,
+      "std_trans_err_mm": 28.21,
+      "mean_adds_mm": 18.22,
+      "mean_rot_err_deg": 52.75,
+      "mean_latency_ms": 1401.08,
+      "mean_success_rate_pct": 76.7,
+      "mean_graspable_rate_pct": 57.3,
+      "thin_parts_mean_adds_mm": 19.14
+    },
+    "phase4_noisy_reid": {
+      "mean_trans_err_mm": 31.2,
+      "std_trans_err_mm": 24.29,
+      "mean_adds_mm": 24.79,
+      "mean_rot_err_deg": 53.19,
+      "mean_latency_ms": 1371.25,
+      "mean_success_rate_pct": 79.9,
+      "mean_graspable_rate_pct": 61.3,
+      "thin_parts_mean_adds_mm": 47.83
+    }
+  }
+}

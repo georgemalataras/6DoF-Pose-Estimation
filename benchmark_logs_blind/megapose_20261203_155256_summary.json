@@ -1,0 +1,164 @@
+{
+  "method": "MegaPose (megapose-1.0-RGB-multi-hypothesis-icp)",
+  "input_modality": "RGB-D",
+  "input_2d_requirement": "2D Bounding Box",
+  "model_free_supported": false,
+  "native_tracker": false,
+  "cold_load_time_s": 4.155,
+  "cold_vram_mb": 262.2,
+  "peak_gpu_util_pct": 97.0,
+  "peak_gpu_process": "[Run 2/10] [IDEAL] Phase 1a: Clean Registration",
+  "peak_system_vram_mb": 7764.0,
+  "phase1_init_failures": [],
+  "phase1_init_failure_count": 0,
+  "phase1_noisy_init_failures": [],
+  "phase1_noisy_init_failure_count": 0,
+  "phase4_reid_failures": [],
+  "phase4_reid_failure_count": 0,
+  "phase4_wrong_ids": [
+    "part_hinge_cover",
+    "part_pcb"
+  ],
+  "phase4_wrong_id_count": 2,
+  "phase4_noisy_reid_failures": [],
+  "phase4_noisy_reid_failure_count": 0,
+  "phase4_noisy_wrong_ids": [
+    "part_hinge_cover",
+    "part_pcb"
+  ],
+  "phase4_noisy_wrong_id_count": 2,
+  "perturbations": {
+    "mode": "legacy_4swaps_blind_reid",
+    "replaced_part": null,
+    "init_occluded_part": "part_hinge_cover",
+    "occluded_part": "part_pcb",
+    "reid_occlusion_pct": 28.3,
+    "swapped_parts": [
+      "part_sirius",
+      "part_dpa51",
+      "part_itl",
+      "part_ik60n"
+    ],
+    "swap_pairs": [
+      [
+        "part_sirius",
+        "part_dpa51"
+      ],
+      [
+        "part_itl",
+        "part_ik60n"
+      ]
+    ],
+    "shifted_parts": [
+      "part_9505",
+      "part_lc1d25"
+    ],
+    "recolored_part": "part_pcb_cover",
+    "recolored_to": "white",
+    "rotated_part": "part_hinge",
+    "rotated_deg": 55.0
+  },
+  "phases": {
+    "phase1_register": {
+      "samples": 10,
+      "mean_trans_err_mm": 333.17,
+      "std_trans_err_mm": 974.73,
+      "p95_trans_err_mm": 1806.59,
+      "max_trans_err_mm": 3257.18,
+      "mean_rot_err_deg": 38.05,
+      "mean_adds_mm": 331.33,
+      "std_adds_mm": 965.14,
+      "p95_adds_mm": 1791.54,
+      "mean_latency_ms": 4404.18,
+      "peak_vram_mb": 3354.0,
+      "success_rate_pct": 60.0,
+      "graspable_rate_pct": 60.0,
+      "thin_parts_mean_adds_mm": 826.31
+    },
+    "phase1_noisy_depth": {
+      "samples": 10,
+      "mean_trans_err_mm": 331.92,
+      "std_trans_err_mm": 978.39,
+      "p95_trans_err_mm": 1810.59,
+      "max_trans_err_mm": 3266.98,
+      "mean_rot_err_deg": 39.04,
+      "mean_adds_mm": 332.35,
+      "std_adds_mm": 968.07,
+      "p95_adds_mm": 1796.89,
+      "mean_latency_ms": 4439.08,
+      "peak_vram_mb": 3354.0,
+      "success_rate_pct": 60.0,
+      "graspable_rate_pct": 60.0,
+      "thin_parts_mean_adds_mm": 828.45
+    },
+    "phase2_track": {
+      "samples": 570,
+      "mean_trans_err_mm": 320.09,
+      "std_trans_err_mm": 918.42,
+      "p95_trans_err_mm": 3061.51,
+      "max_trans_err_mm": 3257.18,
+      "mean_rot_err_deg": 35.56,
+      "mean_adds_mm": 312.94,
+      "std_adds_mm": 910.49,
+      "p95_adds_mm": 3030.71,
+      "mean_latency_ms": 78.51,
+      "peak_vram_mb": 3354.0,
+      "success_rate_pct": 60.5,
+      "graspable_rate_pct": 40.0,
+      "thin_parts_mean_adds_mm": 775.22
+    },
+    "phase2_noisy_track": {
+      "samples": 560,
+      "mean_trans_err_mm": 213.87,
+      "std_trans_err_mm": 624.15,
+      "p95_trans_err_mm": 1920.49,
+      "max_trans_err_mm": 3156.6,
+      "mean_rot_err_deg": 47.04,
+      "mean_adds_mm": 207.7,
+      "std_adds_mm": 616.54,
+      "p95_adds_mm": 1890.69,
+      "mean_latency_ms": 81.98,
+      "peak_vram_mb": 3354.0,
+      "success_rate_pct": 68.9,
+      "graspable_rate_pct": 46.6,
+      "thin_parts_mean_adds_mm": 512.63
+    },
+    "phase4_reid": {
+      "samples": 10,
+      "mean_trans_err_mm": 10.11,
+      "std_trans_err_mm": 10.35,
+      "p95_trans_err_mm": 30.16,
+      "max_trans_err_mm": 35.58,
+      "mean_rot_err_deg": 35.82,
+      "mean_adds_mm": 6.96,
+      "std_adds_mm": 6.86,
+      "p95_adds_mm": 19.54,
+      "mean_latency_ms": 1490.69,
+      "peak_vram_mb": 3354.0,
+      "success_rate_pct": 80.0,
+      "graspable_rate_pct": 60.0,
+      "thin_parts_mean_adds_mm": 12.73
+    },
+    "phase4_noisy_reid": {
+      "samples": 10,
+      "mean_trans_err_mm": 52.32,
+      "std_trans_err_mm": 130.77,
+      "p95_trans_err_mm": 260.65,
+      "max_trans_err_mm": 443.52,
+      "mean_rot_err_deg": 49.48,
+      "mean_adds_mm": 41.52,
+      "std_adds_mm": 106.91,
+      "p95_adds_mm": 208.69,
+      "mean_latency_ms": 1500.41,
+      "peak_vram_mb": 3354.0,
+      "success_rate_pct": 80.0,
+      "graspable_rate_pct": 70.0,
+      "thin_parts_mean_adds_mm": 99.04
+    }
+  },
+  "scalability_ms": {
+    "1_part": 4404.2,
+    "4_parts": 17616.7,
+    "10_parts": 44041.8
+  }
+}

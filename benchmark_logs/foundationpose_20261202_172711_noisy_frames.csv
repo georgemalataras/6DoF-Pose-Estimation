@@ -45,7 +45,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225164.3554394,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,1.24,3.78,4.38,5.91,1.9,5.98,3.68,30.69,2759.4,100.0
 1796225164.35618,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,0.14,-1.27,0.45,1.36,1.72,1.56,1.42,30.16,2759.4,100.0
 1796225164.3569515,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-4.17,-1.32,-0.75,4.44,1.51,4.51,3.4,34.95,2759.4,89.0
-1796225164.3576903,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,15.15,0.8,-1.2,15.22,179.19,66.25,3.8,29.49,2759.4,100.0
+1796225164.3576903,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,15.15,0.8,-1.2,15.22,179.19,66.25,3.8,29.49,2759.4,100.0
 1796225164.358475,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,4.19,3.23,4.56,6.99,0.99,6.99,4.59,29.94,2759.4,100.0
 1796225164.3592615,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,-3.91,2.0,0.73,4.45,4.23,5.31,3.53,28.57,2759.4,65.9
 1796225164.3600385,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,4.34,0.69,3.62,5.7,1.19,5.71,3.97,32.32,2759.4,100.0
@@ -65,7 +65,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225165.0662067,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,2.35,5.14,5.13,7.63,2.18,7.68,4.12,29.59,2759.4,100.0
 1796225165.0669742,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,-0.26,-2.34,0.84,2.5,1.6,2.6,2.09,32.33,2759.4,100.0
 1796225165.0677314,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-5.99,-2.21,-1.11,6.48,1.05,6.5,4.22,31.29,2759.4,82.5
-1796225165.0684812,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,16.23,0.7,-0.95,16.27,178.77,66.45,3.86,33.3,2759.4,100.0
+1796225165.0684812,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,16.23,0.7,-0.95,16.27,178.77,66.45,3.86,33.3,2759.4,100.0
 1796225165.069289,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,5.36,4.3,6.18,9.24,1.56,9.25,5.61,30.34,2759.4,98.4
 1796225165.0700471,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,-5.79,2.69,0.94,6.45,4.27,7.14,4.03,31.43,2759.4,68.4
 1796225165.0708694,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,5.81,1.09,4.47,7.41,1.53,7.42,4.65,30.13,2759.4,100.0
@@ -115,7 +115,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225166.8313477,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,1.73,6.55,4.16,7.95,1.99,7.99,4.03,33.25,2759.4,100.0
 1796225166.832087,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,-2.01,-3.93,-0.06,4.41,2.01,4.51,2.68,31.2,2759.4,100.0
 1796225166.8329198,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-10.6,-3.89,-2.77,11.63,2.39,11.68,6.09,33.25,2759.4,75.7
-1796225166.833642,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,16.02,-1.33,-1.17,16.11,178.92,66.56,3.88,31.83,2759.4,100.0
+1796225166.833642,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,16.02,-1.33,-1.17,16.11,178.92,66.56,3.88,31.83,2759.4,100.0
 1796225166.834412,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,6.29,5.2,5.13,9.64,1.79,9.65,5.35,31.49,2759.4,99.5
 1796225166.8352206,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,-10.23,1.93,-0.12,10.41,5.34,11.02,5.36,30.26,2759.4,72.6
 1796225166.8359938,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,7.21,0.63,3.88,8.21,1.7,8.24,4.62,32.36,2759.4,100.0
@@ -135,7 +135,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225167.5413883,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,-0.23,4.82,3.3,5.85,1.85,5.88,3.48,32.65,2759.4,100.0
 1796225167.5421498,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,-2.24,-3.63,-0.13,4.26,1.89,4.35,2.67,32.67,2759.4,100.0
 1796225167.5429466,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-9.23,-3.54,-2.47,10.19,1.37,10.21,5.6,29.17,2759.4,80.0
-1796225167.5437186,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,15.53,-0.81,-2.13,15.7,179.77,66.42,3.8,30.53,2759.4,100.0
+1796225167.5437186,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,15.53,-0.81,-2.13,15.7,179.77,66.42,3.8,30.53,2759.4,100.0
 1796225167.5444937,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,4.72,4.2,3.63,7.28,1.39,7.3,4.38,29.67,2759.4,100.0
 1796225167.5453234,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,-7.93,1.94,-1.36,8.28,4.95,8.93,4.67,30.6,2759.4,72.3
 1796225167.5460994,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,5.13,0.28,2.76,5.83,1.3,5.85,3.77,32.17,2759.4,100.0
@@ -195,7 +195,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225169.7242532,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,2.33,3.26,3.89,5.59,1.6,5.64,3.49,39.36,2759.4,100.0
 1796225169.7250068,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,0.15,-4.21,0.82,4.29,1.68,4.35,2.73,33.38,2759.4,100.0
 1796225169.7257814,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-6.07,-3.76,-0.76,7.18,1.53,7.21,4.51,35.48,2759.4,85.4
-1796225169.7265422,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,16.61,-2.01,-1.38,16.79,179.77,66.74,3.9,35.72,2759.4,100.0
+1796225169.7265422,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,16.61,-2.01,-1.38,16.79,179.77,66.74,3.9,35.72,2759.4,100.0
 1796225169.7273273,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,5.46,2.59,4.27,7.4,1.12,7.41,4.56,35.13,2759.4,100.0
 1796225169.7281163,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,-5.11,0.13,1.23,5.25,4.87,6.19,4.04,32.65,2759.4,70.4
 1796225169.728913,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,6.24,-0.93,3.28,7.11,1.35,7.14,4.19,31.84,2759.4,100.0
@@ -205,7 +205,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225170.0949616,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,2.36,2.37,3.75,5.03,1.06,5.05,3.33,31.24,2759.4,100.0
 1796225170.0956967,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,1.95,-1.24,1.42,2.71,1.63,2.75,2.27,39.72,2759.4,100.0
 1796225170.0964174,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-0.93,-0.66,1.64,2.0,0.87,2.06,1.93,33.23,2759.4,92.2
-1796225170.0971358,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,15.39,1.22,-1.69,15.53,179.97,66.29,3.73,29.03,2759.4,100.0
+1796225170.0971358,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,15.39,1.22,-1.69,15.53,179.97,66.29,3.73,29.03,2759.4,100.0
 1796225170.097895,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,3.91,1.92,3.18,5.39,0.41,5.39,3.76,34.64,2759.4,100.0
 1796225170.098664,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,-0.36,1.31,2.4,2.75,4.14,3.49,2.87,35.45,2759.4,64.0
 1796225170.0994384,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,3.96,0.44,2.51,4.71,1.1,4.73,3.4,32.66,2759.4,100.0
@@ -325,7 +325,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225174.4270542,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,3.03,1.4,2.76,4.33,0.63,4.33,2.99,30.15,2759.4,100.0
 1796225174.4278343,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,2.32,-1.6,1.29,3.1,1.22,3.12,2.44,28.41,2759.4,100.0
 1796225174.4285393,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-0.39,-1.52,0.61,1.68,1.23,1.79,1.7,31.17,2759.4,93.3
-1796225174.429266,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,15.59,1.13,-2.24,15.79,179.75,66.35,3.76,32.28,2759.4,100.0
+1796225174.429266,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,15.59,1.13,-2.24,15.79,179.75,66.35,3.76,32.28,2759.4,100.0
 1796225174.4300675,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,4.18,1.59,2.39,5.07,0.88,5.08,3.44,30.61,2759.4,100.0
 1796225174.4307964,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,0.31,0.95,0.48,1.11,3.13,2.34,2.06,28.54,2759.4,70.5
 1796225174.4316053,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,4.28,-0.13,1.82,4.65,0.84,4.67,3.21,29.38,2759.4,100.0
@@ -345,7 +345,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225175.1476307,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,1.8,1.36,1.96,2.99,0.99,3.02,2.41,31.02,2759.4,100.0
 1796225175.1483574,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,1.39,-0.43,0.99,1.76,1.27,1.8,1.65,28.37,2759.4,100.0
 1796225175.1490738,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-0.12,-0.58,0.57,0.82,0.6,0.86,0.84,37.15,2759.4,93.9
-1796225175.1498845,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,14.69,2.44,-2.27,15.06,179.56,66.17,3.72,30.93,2759.4,100.0
+1796225175.1498845,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,14.69,2.44,-2.27,15.06,179.56,66.17,3.72,30.93,2759.4,100.0
 1796225175.150638,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,2.26,1.38,1.6,3.1,0.83,3.11,2.59,35.55,2759.4,100.0
 1796225175.151349,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,0.21,1.04,0.42,1.15,3.22,2.27,2.01,31.63,2759.4,70.2
 1796225175.1521397,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,2.78,0.25,1.04,2.98,1.01,3.02,2.44,31.75,2759.4,100.0
@@ -355,7 +355,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225175.4991574,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,4.27,3.43,2.86,6.18,1.24,6.21,3.4,30.31,2759.4,100.0
 1796225175.4999075,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,2.76,-1.31,1.18,3.28,0.99,3.3,2.48,28.96,2759.4,100.0
 1796225175.500659,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-1.41,-1.49,1.22,2.38,1.69,2.52,2.28,34.49,2759.4,93.3
-1796225175.5013816,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,17.39,1.47,-1.91,17.56,179.49,66.68,3.83,30.18,2759.4,100.0
+1796225175.5013816,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,17.39,1.47,-1.91,17.56,179.49,66.68,3.83,30.18,2759.4,100.0
 1796225175.5021467,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,5.82,3.17,2.72,7.17,0.83,7.17,4.05,28.97,2759.4,100.0
 1796225175.502909,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,-0.54,2.51,0.93,2.73,3.7,3.5,2.72,29.7,2759.4,69.9
 1796225175.503816,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,6.7,0.3,1.15,6.81,1.31,6.83,3.56,29.86,2759.4,100.0
@@ -375,7 +375,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225176.217968,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,2.96,3.63,1.2,4.84,2.64,4.94,2.73,30.43,2759.4,100.0
 1796225176.218729,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,0.97,-1.07,1.21,1.89,1.0,1.91,1.77,32.16,2759.4,100.0
 1796225176.2194602,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-2.31,-1.37,0.7,2.78,1.64,2.9,2.54,32.16,2759.4,93.3
-1796225176.2202513,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,15.6,1.86,-2.55,15.92,179.7,66.33,3.79,31.95,2759.4,100.0
+1796225176.2202513,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,15.6,1.86,-2.55,15.92,179.7,66.33,3.79,31.95,2759.4,100.0
 1796225176.2210069,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,4.38,3.53,0.85,5.69,1.47,5.72,3.23,33.16,2759.4,100.0
 1796225176.2217371,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,-1.59,2.54,-0.27,3.01,3.08,3.57,2.57,30.84,2759.4,72.8
 1796225176.2225304,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,4.96,1.09,0.73,5.13,1.27,5.16,3.1,30.6,2759.4,100.0
@@ -465,7 +465,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225179.4180005,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,2.42,1.37,1.81,3.32,1.8,3.38,2.5,33.1,2759.4,100.0
 1796225179.4187658,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,1.52,-1.62,0.35,2.25,0.99,2.28,1.94,31.53,2759.4,100.0
 1796225179.419467,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-0.41,-1.55,0.0,1.6,1.19,1.69,1.6,32.02,2759.4,94.4
-1796225179.4201944,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,15.65,1.8,-2.12,15.89,179.63,66.35,3.74,30.62,2759.4,100.0
+1796225179.4201944,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,15.65,1.8,-2.12,15.89,179.63,66.35,3.74,30.62,2759.4,100.0
 1796225179.420949,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,3.64,1.13,1.46,4.08,0.2,4.08,2.93,29.15,2759.4,100.0
 1796225179.421658,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,-0.05,0.78,-0.8,1.12,4.14,2.38,2.11,29.29,2759.4,82.8
 1796225179.4224148,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,4.04,-0.55,0.67,4.13,0.99,4.15,2.81,30.55,2759.4,100.0
@@ -485,7 +485,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225180.1357043,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,2.9,0.92,0.88,3.17,1.67,3.22,2.33,30.04,2759.4,100.0
 1796225180.1367176,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,1.74,-0.89,0.32,1.98,1.77,2.13,1.82,30.77,2759.4,100.0
 1796225180.1377594,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,0.11,-0.95,-0.08,0.96,0.1,0.97,0.95,30.19,2759.4,94.7
-1796225180.1388552,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,15.22,2.6,-2.1,15.58,179.71,66.26,3.71,31.33,2759.4,100.0
+1796225180.1388552,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,15.22,2.6,-2.1,15.58,179.71,66.26,3.71,31.33,2759.4,100.0
 1796225180.139935,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,3.07,0.99,0.78,3.32,0.56,3.32,2.54,32.55,2759.4,100.0
 1796225180.1410167,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,0.47,1.0,-0.63,1.27,4.05,2.72,2.37,29.23,2759.4,83.1
 1796225180.1421454,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,3.59,-0.06,0.63,3.64,0.63,3.65,2.65,30.78,2759.4,100.0
@@ -495,7 +495,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225180.496953,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,4.33,2.38,1.25,5.1,1.6,5.12,2.86,30.52,2759.4,100.0
 1796225180.4977195,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,2.87,-2.07,0.63,3.6,1.02,3.61,2.52,31.48,2759.4,100.0
 1796225180.4984446,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-1.03,-2.48,0.57,2.75,0.88,2.79,2.43,33.59,2759.4,93.4
-1796225180.4992373,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,17.98,1.32,-2.52,18.2,179.63,66.85,3.9,32.01,2759.4,100.0
+1796225180.4992373,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,17.98,1.32,-2.52,18.2,179.63,66.85,3.9,32.01,2759.4,100.0
 1796225180.5000067,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,6.37,2.27,0.98,6.84,0.99,6.85,3.49,29.91,2759.4,100.0
 1796225180.5007846,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,-0.27,1.6,-0.39,1.67,4.31,2.93,2.46,30.4,2759.4,83.7
 1796225180.501628,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,6.75,-0.01,0.72,6.79,1.06,6.8,3.47,33.23,2759.4,100.0
@@ -515,7 +515,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225181.1951685,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,2.42,2.35,0.62,3.43,1.31,3.47,2.35,30.37,2759.4,100.0
 1796225181.1958961,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,1.88,-1.38,-0.25,2.35,0.7,2.36,1.96,31.76,2759.4,100.0
 1796225181.1966631,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-1.27,-1.75,-0.22,2.18,1.1,2.23,2.04,29.71,2759.4,93.6
-1796225181.197381,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,16.32,2.25,-3.24,16.79,179.81,66.52,3.98,32.04,2759.4,100.0
+1796225181.197381,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,16.32,2.25,-3.24,16.79,179.81,66.52,3.98,32.04,2759.4,100.0
 1796225181.1981661,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,6.23,1.57,-0.87,6.49,0.53,6.49,3.43,32.21,2759.4,100.0
 1796225181.198956,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,-1.01,1.83,-0.85,2.26,3.81,3.04,2.48,27.37,2759.4,86.3
 1796225181.199715,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,5.03,0.6,-0.14,5.07,0.96,5.08,3.04,29.58,2759.4,100.0
@@ -535,7 +535,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225181.8912194,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,1.32,2.05,-0.46,2.48,1.39,2.53,1.96,32.69,2759.4,100.0
 1796225181.8919263,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,1.02,-0.75,-0.25,1.29,0.78,1.32,1.24,31.06,2759.4,100.0
 1796225181.89271,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-1.22,-1.16,-0.59,1.79,0.83,1.82,1.73,29.83,2759.4,93.6
-1796225181.8934212,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,15.51,2.58,-3.72,16.15,179.8,66.41,4.14,29.84,2759.4,100.0
+1796225181.8934212,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,15.51,2.58,-3.72,16.15,179.8,66.41,4.14,29.84,2759.4,100.0
 1796225181.8942142,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,2.94,1.66,-1.61,3.74,1.08,3.77,2.89,28.68,2759.4,100.0
 1796225181.894965,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,-1.16,1.82,-1.45,2.6,3.89,3.56,2.88,30.62,2759.4,88.9
 1796225181.8957057,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,3.81,-0.22,-1.66,4.16,1.29,4.19,3.06,29.2,2759.4,100.0
@@ -625,7 +625,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225185.3569324,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,1.8,1.82,-1.81,3.13,1.19,3.16,2.43,32.63,2759.4,100.0
 1796225185.3577237,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,0.65,-1.13,-0.82,1.54,1.94,1.68,1.55,30.91,2759.4,100.0
 1796225185.3584545,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-2.0,-1.19,-0.82,2.47,0.43,2.48,2.27,29.64,2759.4,93.4
-1796225185.3592186,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,14.95,2.11,-4.18,15.67,179.82,66.32,4.38,29.89,2759.4,100.0
+1796225185.3592186,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,14.95,2.11,-4.18,15.67,179.82,66.32,4.38,29.89,2759.4,100.0
 1796225185.3599772,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,2.8,2.41,-2.25,4.33,1.13,4.34,3.23,30.7,2759.4,92.8
 1796225185.3607304,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,-1.73,1.91,-1.87,3.18,3.67,3.89,3.07,34.77,2759.4,89.5
 1796225185.3615167,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,3.58,-0.13,-2.28,4.24,1.38,4.27,3.22,33.09,2759.4,100.0
@@ -655,7 +655,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225186.4178927,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,2.81,2.28,-0.84,3.71,1.09,3.73,2.46,29.79,2759.4,100.0
 1796225186.4186082,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,1.54,-1.31,-0.61,2.11,1.3,2.16,1.86,34.06,2759.4,100.0
 1796225186.4193575,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-1.83,-1.61,-0.28,2.45,1.26,2.53,2.27,31.06,2759.4,93.1
-1796225186.4200714,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,16.05,1.95,-3.95,16.65,179.64,66.52,4.3,29.25,2759.4,100.0
+1796225186.4200714,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,16.05,1.95,-3.95,16.65,179.64,66.52,4.3,29.25,2759.4,100.0
 1796225186.4208136,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,4.56,2.34,-1.74,5.41,1.1,5.43,3.39,30.41,2759.4,99.4
 1796225186.421578,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,-1.72,1.87,-1.17,2.79,3.78,3.54,2.81,30.24,2759.4,88.6
 1796225186.4223268,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,4.97,0.37,-1.26,5.14,0.96,5.15,3.23,32.57,2759.4,100.0
@@ -675,7 +675,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225187.128859,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,1.94,1.17,0.22,2.27,1.07,2.31,1.89,33.95,2759.4,100.0
 1796225187.1297596,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,1.03,-0.56,-0.08,1.18,0.68,1.2,1.13,30.37,2759.4,100.0
 1796225187.130952,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-0.29,-0.76,-0.22,0.84,0.39,0.86,0.85,31.66,2759.4,94.2
-1796225187.132423,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,14.64,2.86,-3.36,15.29,179.78,66.22,3.95,29.45,2759.4,100.0
+1796225187.132423,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,14.64,2.86,-3.36,15.29,179.78,66.22,3.95,29.45,2759.4,100.0
 1796225187.13326,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,2.82,1.09,-0.18,3.02,0.67,3.04,2.36,30.01,2759.4,100.0
 1796225187.1341867,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,-0.01,1.56,-1.0,1.85,3.63,2.81,2.41,31.52,2759.4,86.3
 1796225187.134963,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,2.4,0.47,0.0,2.44,1.09,2.48,2.08,33.72,2759.4,100.0
@@ -745,7 +745,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225189.6584098,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,2.07,-1.32,5.65,6.16,1.02,6.18,3.86,33.8,2759.4,100.0
 1796225189.6591887,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,3.32,2.69,2.75,5.09,0.8,5.09,3.48,33.98,2759.4,100.0
 1796225189.6599884,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,6.75,2.18,1.79,7.31,1.13,7.34,4.39,31.9,2759.4,94.2
-1796225189.6607378,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,14.21,5.66,-0.41,15.3,179.94,66.36,3.98,33.58,2759.4,100.0
+1796225189.6607378,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,14.21,5.66,-0.41,15.3,179.94,66.36,3.98,33.58,2759.4,100.0
 1796225189.661497,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,-0.06,-0.52,4.82,4.85,0.96,4.88,3.88,34.24,2759.4,98.0
 1796225189.6623104,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,6.01,0.83,2.82,6.69,4.08,7.16,4.4,29.16,2759.4,78.1
 1796225189.6631987,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,0.23,1.13,3.32,3.52,0.62,3.53,3.0,32.0,2759.4,100.0
@@ -815,7 +815,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225192.3776722,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,2.12,2.23,1.79,3.56,2.35,3.68,2.55,30.5,2759.4,100.0
 1796225192.3784442,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,1.28,-0.74,1.4,2.03,0.7,2.04,1.88,29.68,2759.4,100.0
 1796225192.379186,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-0.39,-0.6,0.27,0.76,1.49,1.05,1.02,30.1,2759.4,93.9
-1796225192.3799179,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,15.33,2.17,-2.8,15.73,179.46,66.3,3.84,30.82,2759.4,100.0
+1796225192.3799179,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,15.33,2.17,-2.8,15.73,179.46,66.3,3.84,30.82,2759.4,100.0
 1796225192.38071,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,3.29,2.18,1.47,4.21,0.75,4.22,2.98,31.73,2759.4,100.0
 1796225192.381422,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,-0.37,1.17,0.38,1.28,3.15,2.4,2.1,30.69,2759.4,71.1
 1796225192.382417,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,3.67,0.65,1.01,3.86,0.76,3.87,2.8,33.76,2759.4,100.0
@@ -845,7 +845,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225193.4583187,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,4.38,2.25,3.56,6.08,1.43,6.1,3.57,32.97,2759.4,100.0
 1796225193.4591107,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,3.06,-1.33,1.59,3.7,1.38,3.73,2.72,32.89,2759.4,100.0
 1796225193.4598215,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-0.01,-1.47,1.15,1.87,0.9,1.93,1.81,31.76,2759.4,93.0
-1796225193.4605296,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,17.0,0.88,-1.57,17.1,179.89,66.62,3.8,30.99,2759.4,100.0
+1796225193.4605296,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,17.0,0.88,-1.57,17.1,179.89,66.62,3.8,30.99,2759.4,100.0
 1796225193.4613516,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,5.27,2.16,3.54,6.71,0.53,6.71,4.17,31.44,2759.4,100.0
 1796225193.4620955,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,0.35,0.85,1.74,1.97,2.9,2.57,2.25,30.81,2759.4,68.5
 1796225193.4629264,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,6.21,0.12,2.23,6.6,1.18,6.62,3.8,29.98,2759.4,100.0
@@ -995,7 +995,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225198.8623092,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,2.87,1.74,3.12,4.58,1.09,4.6,3.12,37.44,2759.4,100.0
 1796225198.8631368,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,1.73,-1.03,1.68,2.63,1.4,2.66,2.27,31.74,2759.4,100.0
 1796225198.863862,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-0.77,-0.74,1.92,2.2,0.51,2.21,2.06,33.1,2759.4,92.4
-1796225198.864644,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,15.55,1.19,-1.75,15.7,180.0,66.33,3.72,32.27,2759.4,100.0
+1796225198.864644,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,15.55,1.19,-1.75,15.7,180.0,66.33,3.72,32.27,2759.4,100.0
 1796225198.8654065,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,3.72,1.47,3.1,5.06,0.68,5.07,3.64,31.07,2759.4,100.0
 1796225198.866166,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,-0.86,1.32,2.84,3.25,4.93,4.07,3.26,36.81,2759.4,64.2
 1796225198.8671005,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,3.96,0.02,2.03,4.45,0.85,4.46,3.2,31.77,2759.4,100.0
@@ -1105,7 +1105,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225203.014645,phase2_noisy_track,part_9505,track_one,NOISY TRACKED,1.39,5.3,4.29,6.96,2.31,7.01,3.83,30.02,2759.4,100.0
 1796225203.0153909,phase2_noisy_track,part_dpa51,track_one,NOISY TRACKED,-0.68,-2.57,0.55,2.72,1.48,2.8,2.14,29.01,2759.4,100.0
 1796225203.0161963,phase2_noisy_track,part_sirius,track_one,NOISY TRACKED,-6.94,-2.62,-1.46,7.56,0.99,7.57,4.61,32.71,2759.4,83.1
-1796225203.0169234,phase2_noisy_track,part_pcb,track_one,NOISY TRACKED,15.5,0.11,-1.15,15.54,179.07,66.33,3.82,28.41,2759.4,100.0
+1796225203.0169234,phase2_noisy_track,part_pcb,track_one,NOISY DIVERGED,15.5,0.11,-1.15,15.54,179.07,66.33,3.82,28.41,2759.4,100.0
 1796225203.0177133,phase2_noisy_track,part_ik60n,track_one,NOISY TRACKED,4.98,4.37,4.92,8.25,1.44,8.26,5.0,31.1,2759.4,100.0
 1796225203.0185685,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,-6.56,2.26,0.5,6.96,4.61,7.68,4.25,31.04,2759.4,68.7
 1796225203.0193777,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,5.12,0.94,3.91,6.51,1.39,6.52,4.29,36.42,2759.4,100.0
@@ -1130,7 +1130,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796225203.7329624,phase2_noisy_track,part_hinge_cover,track_one,NOISY TRACKED,-0.32,0.92,-0.66,1.18,4.33,2.87,2.44,34.41,2759.4,64.2
 1796225203.7337046,phase2_noisy_track,part_itl,track_one,NOISY TRACKED,0.28,0.72,0.49,0.91,0.9,0.97,0.95,35.44,2759.4,100.0
 1796225231.3598828,phase4_noisy_reid,part_pcb_cover,track_one,NOISY RE-ID,1.25,-0.81,-0.25,1.51,1.24,1.77,1.71,64.94,2759.4,100.0
-1796225231.360753,phase4_noisy_reid,part_pcb,track_one,NOISY RE-ID,-18.83,-38.25,-9.29,43.64,174.54,79.0,18.02,78.29,2759.4,66.4
+1796225231.360753,phase4_noisy_reid,part_pcb,track_one,NOISY DIVERGED,-18.83,-38.25,-9.29,43.64,174.54,79.0,18.02,78.29,2759.4,66.4
 1796225231.3615918,phase4_noisy_reid,part_hinge_cover,track_one,NOISY RE-ID,-0.11,0.92,-0.66,1.13,5.2,3.43,2.77,64.28,2759.4,100.0
 1796225231.3623977,phase4_noisy_reid,part_hinge,track_one,NOISY RE-ID,0.09,-0.25,0.09,0.28,4.78,2.57,2.13,69.15,2759.4,100.0
 1796225231.3631117,phase4_noisy_reid,part_lc1d25,track_one,NOISY RE-ID,-0.29,0.86,0.39,0.99,0.31,1.0,0.99,67.0,2759.4,93.6

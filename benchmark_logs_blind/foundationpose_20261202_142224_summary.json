@@ -1,0 +1,153 @@
+{
+  "method": "NVIDIA FoundationPose",
+  "input_modality": "RGB-D",
+  "input_2d_requirement": "2D Segmentation Mask",
+  "model_free_supported": true,
+  "native_tracker": true,
+  "cold_load_time_s": 19.075,
+  "cold_vram_mb": 243.3,
+  "peak_gpu_util_pct": 100.0,
+  "peak_gpu_process": "[Run 8/10] [NOISY] Phase 2b: Noisy Sweep",
+  "peak_system_vram_mb": 7728.0,
+  "phase1_init_failures": [],
+  "phase1_init_failure_count": 0,
+  "phase1_noisy_init_failures": [],
+  "phase1_noisy_init_failure_count": 0,
+  "phase4_reid_failures": [],
+  "phase4_reid_failure_count": 0,
+  "phase4_noisy_reid_failures": [],
+  "phase4_noisy_reid_failure_count": 0,
+  "perturbations": {
+    "replaced_part": null,
+    "init_occluded_part": "part_itl",
+    "occluded_part": "part_lc1d25",
+    "reid_occlusion_pct": 23.3,
+    "swapped_parts": [
+      "part_9505",
+      "part_dpa51",
+      "part_hinge",
+      "part_hinge_cover"
+    ],
+    "swap_pairs": [
+      [
+        "part_9505",
+        "part_dpa51"
+      ],
+      [
+        "part_hinge",
+        "part_hinge_cover"
+      ]
+    ],
+    "shifted_parts": [
+      "part_pcb",
+      "part_sirius"
+    ],
+    "recolored_part": "part_pcb_cover",
+    "recolored_to": "white",
+    "rotated_part": "part_ik60n",
+    "rotated_deg": 55.0
+  },
+  "phases": {
+    "phase1_register": {
+      "samples": 10,
+      "mean_trans_err_mm": 4.32,
+      "std_trans_err_mm": 9.52,
+      "p95_trans_err_mm": 19.23,
+      "max_trans_err_mm": 32.8,
+      "mean_rot_err_deg": 20.76,
+      "mean_adds_mm": 2.73,
+      "std_adds_mm": 3.33,
+      "p95_adds_mm": 8.46,
+      "mean_latency_ms": 3563.36,
+      "peak_vram_mb": 2759.6,
+      "success_rate_pct": 90.0,
+      "graspable_rate_pct": 90.0,
+      "thin_parts_mean_adds_mm": 2.61
+    },
+    "phase1_noisy_depth": {
+      "samples": 10,
+      "mean_trans_err_mm": 4.37,
+      "std_trans_err_mm": 8.16,
+      "p95_trans_err_mm": 19.2,
+      "max_trans_err_mm": 27.8,
+      "mean_rot_err_deg": 12.86,
+      "mean_adds_mm": 2.49,
+      "std_adds_mm": 2.83,
+      "p95_adds_mm": 7.6,
+      "mean_latency_ms": 3316.97,
+      "peak_vram_mb": 2759.6,
+      "success_rate_pct": 90.0,
+      "graspable_rate_pct": 90.0,
+      "thin_parts_mean_adds_mm": 2.74
+    },
+    "phase2_track": {
+      "samples": 1140,
+      "mean_trans_err_mm": 4.78,
+      "std_trans_err_mm": 7.74,
+      "p95_trans_err_mm": 27.43,
+      "max_trans_err_mm": 31.28,
+      "mean_rot_err_deg": 21.55,
+      "mean_adds_mm": 3.02,
+      "std_adds_mm": 2.64,
+      "p95_adds_mm": 10.03,
+      "mean_latency_ms": 32.89,
+      "peak_vram_mb": 2759.6,
+      "success_rate_pct": 90.0,
+      "graspable_rate_pct": 89.8,
+      "thin_parts_mean_adds_mm": 2.84
+    },
+    "phase2_noisy_track": {
+      "samples": 1140,
+      "mean_trans_err_mm": 5.43,
+      "std_trans_err_mm": 7.87,
+      "p95_trans_err_mm": 27.48,
+      "max_trans_err_mm": 32.97,
+      "mean_rot_err_deg": 12.88,
+      "mean_adds_mm": 3.12,
+      "std_adds_mm": 2.67,
+      "p95_adds_mm": 10.11,
+      "mean_latency_ms": 32.79,
+      "peak_vram_mb": 2759.6,
+      "success_rate_pct": 90.0,
+      "graspable_rate_pct": 86.7,
+      "thin_parts_mean_adds_mm": 3.0
+    },
+    "phase4_reid": {
+      "samples": 10,
+      "mean_trans_err_mm": 285.84,
+      "std_trans_err_mm": 145.18,
+      "p95_trans_err_mm": 475.23,
+      "max_trans_err_mm": 526.9,
+      "mean_rot_err_deg": 39.84,
+      "mean_adds_mm": 239.63,
+      "std_adds_mm": 127.33,
+      "p95_adds_mm": 420.2,
+      "mean_latency_ms": 0.0,
+      "peak_vram_mb": 2759.6,
+      "success_rate_pct": 10.0,
+      "graspable_rate_pct": 0.0,
+      "thin_parts_mean_adds_mm": 362.2
+    },
+    "phase4_noisy_reid": {
+      "samples": 10,
+      "mean_trans_err_mm": 307.51,
+      "std_trans_err_mm": 177.2,
+      "p95_trans_err_mm": 584.06,
+      "max_trans_err_mm": 653.75,
+      "mean_rot_err_deg": 28.71,
+      "mean_adds_mm": 265.97,
+      "std_adds_mm": 166.17,
+      "p95_adds_mm": 530.17,
+      "mean_latency_ms": 0.0,
+      "peak_vram_mb": 2759.6,
+      "success_rate_pct": 10.0,
+      "graspable_rate_pct": 0.0,
+      "thin_parts_mean_adds_mm": 352.89
+    }
+  },
+  "scalability_ms": {
+    "1_part": 3563.4,
+    "4_parts": 14253.4,
+    "10_parts": 35633.6
+  }
+}
