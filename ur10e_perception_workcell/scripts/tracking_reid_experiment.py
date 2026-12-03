@@ -91,6 +91,8 @@ MEGAPOSE_MODEL = os.environ.get("MEGAPOSE_MODEL", "megapose-1.0-RGB-multi-hypoth
 IS_MEGAPOSE = (POSE_BACKEND == "megapose")
 BACKEND_DISPLAY = f"MegaPose ({MEGAPOSE_MODEL})" if IS_MEGAPOSE else "NVIDIA FoundationPose"
 BACKEND_PREFIX = "megapose" if IS_MEGAPOSE else "foundationpose"
+LEGACY_REID_MODE = os.environ.get("LEGACY_REID_MODE", "0") == "1"
+BENCHMARK_LOG_DIR = os.environ.get("BENCHMARK_LOG_DIR", "/home/lms/ur10e_perception_workcell/benchmark_logs")
 
 FP_PYTHON = (
     "/home/lms/miniforge3/envs/megapose/bin/python3"
@@ -729,7 +731,7 @@ class TrackingReidExperimentNode(Node):
             # Update per-part status: parts leaving FOV switch individually to PAUSED (BLIND)
             active_badge = "NOISY TRACKED" if apply_noise else "TRACKED"
             for pid in list(self.est_centered.keys()):
-                if pid not in in_fov_ids and self.part_status.get(pid) in ("TRACKED", "NOISY TRACKED"):
+                if pid not in in_fov_ids and self.part_status.get(pid) in ("TRACKED", "NOISY TRACKED", "DIVERGED", "NOISY DIVERGED"):
                     self.part_status[pid] = "PAUSED (BLIND)"
                     self.dashboard.update_part(pid, status="PAUSED (BLIND)")
 
@@ -934,6 +936,8 @@ class TrackingReidExperimentNode(Node):
             return
         m = compute_pose_metrics(T_est_bot, T_gt, self._stl_points[pid])
         vis_pct = self._compute_visibility_pct(pid, T_gt, depth, K, T_world_cam)
+        if m["trans_err_mm"] >= 15.0 or m["adds_mm"] >= 10.0:
+            self.part_status[pid] = "NOISY DIVERGED" if "noisy" in phase else "DIVERGED"
         row = {
             "timestamp": time.time(),
             "phase": phase,
@@ -1107,6 +1111,147 @@ class TrackingReidExperimentNode(Node):
         self._gz_spawn_sdf(occ_sdf, "occluder_box", float(chosen_occ_xy[0]), float(chosen_occ_xy[1]), 0.800, chosen_occ_yaw)
         self.occluder_obb = (chosen_occ_xy, chosen_occ_yaw, chosen_box_size)
         return chosen_occ, chosen_occ_frac, chosen_box_size
+
+    def apply_legacy_perturbations(self, seed=None, target_reid_occ=None, run_idx=1):
+        """Legacy Phase 3 (10 parts): 2 swap pairs (4 parts) + 2 shifted + 1 white recolor + 1 rotated (+55 deg) + 1 >25% occlusion."""
+        import glob as _glob
+        active_ids = list(self.gt_poses.keys())
+        rng = random.Random(seed)
+
+        init_occ_pid = getattr(self, "initial_occluded_pid", None)
+        self._gz_remove_model("occluder_box")
+        self.occluder_obb = None
+
+        # Match exact paired Blind Re-ID FoundationPose perturbation tuple if present
+        paired_pert = None
+        legacy_fp_files = sorted(
+            _glob.glob("/home/lms/ur10e_perception_workcell/benchmark_logs_blind/foundationpose_*_summary.json")
+            or _glob.glob("/home/lms/ur10e_perception_workcell/benchmark_logs_legacy/foundationpose_*_summary.json")
+        )
+        if 1 <= run_idx <= len(legacy_fp_files):
+            try:
+                with open(legacy_fp_files[run_idx - 1], "r") as f:
+                    paired_pert = json.load(f).get("perturbations")
+            except Exception:
+                paired_pert = None
+
+        if paired_pert:
+            reid_occ_pid = paired_pert.get("occluded_part", target_reid_occ or active_ids[0])
+            swap_pairs = paired_pert.get("swap_pairs", [])
+            swapped_parts = [p for pair in swap_pairs for p in pair]
+            shifted_parts = paired_pert.get("shifted_parts", [])
+            recolored_pid = paired_pert.get("recolored_part")
+            rotated_pid = paired_pert.get("rotated_part")
+            rot_deg = float(paired_pert.get("rotated_deg", 55.0))
+        else:
+            rem_occ = [p for p in active_ids if p != init_occ_pid]
+            reid_occ_pid = target_reid_occ if (target_reid_occ in active_ids) else rng.choice(rem_occ)
+            pool = [p for p in active_ids if p != reid_occ_pid]
+            rng.shuffle(pool)
+            swap_pairs = [[pool[0], pool[1]], [pool[2], pool[3]]]
+            swapped_parts = pool[:4]
+            shifted_parts = pool[4:6]
+            recolored_pid = pool[6]
+            rotated_pid = pool[7]
+            rot_deg = 55.0
+
+        # Lift swapped & shifted parts first to avoid ODE trimesh overlap
+        move_pids = list(dict.fromkeys(swapped_parts + shifted_parts + ([recolored_pid] if recolored_pid else []) + ([rotated_pid] if rotated_pid else [])))
+        for idx, pid in enumerate(move_pids):
+            if pid in self.gt_poses:
+                cur = self.gt_poses[pid]
+                self._gz_set_pose(pid, float(cur[0, 3]), float(cur[1, 3]), 1.25 + idx * 0.10, 0.0)
+
+        # 1. Apply 2 swap pairs (4 parts)
+        for p1, p2 in swap_pairs:
+            if p1 in self.gt_poses and p2 in self.gt_poses:
+                T1, T2 = self.gt_poses[p1].copy(), self.gt_poses[p2].copy()
+                T1_new, T2_new = T1.copy(), T2.copy()
+                T1_new[:2, 3] = T2[:2, 3]
+                T2_new[:2, 3] = T1[:2, 3]
+                self.gt_poses[p1] = T1_new
+                self.gt_poses[p2] = T2_new
+
+        # 2. Apply 2 shifts (+2..3cm in-bounds)
+        for pid in shifted_parts:
+            if pid in self.gt_poses:
+                T = self.gt_poses[pid].copy()
+                dx = rng.choice([-1.0, 1.0]) * 0.025
+                dy = rng.choice([-1.0, 1.0]) * 0.025
+                T[0, 3] = float(np.clip(T[0, 3] + dx, 0.65, 1.07))
+                T[1, 3] = float(np.clip(T[1, 3] + dy, -0.37, 0.39))
+                self.gt_poses[pid] = T
+
+        # 3. Apply 1 rotation (+55 deg)
+        if rotated_pid and rotated_pid in self.gt_poses:
+            T = self.gt_poses[rotated_pid].copy()
+            old_yaw = math.degrees(math.atan2(T[1, 0], T[0, 0]))
+            T[:3, :3] = R.from_euler("z", math.radians(old_yaw + rot_deg)).as_matrix()
+            self.gt_poses[rotated_pid] = T
+
+        # 4. Place all moved/recolored parts in Gazebo
+        for pid in move_pids:
+            if pid not in self.gt_poses:
+                continue
+            T_new = self.gt_poses[pid]
+            rx, ry = float(T_new[0, 3]), float(T_new[1, 3])
+            new_yaw = math.degrees(math.atan2(T_new[1, 0], T_new[0, 0]))
+            if pid == recolored_pid:
+                self.part_rgba_override[pid] = [0.94, 0.94, 0.94, 1.0]
+                self._gz_remove_model(pid)
+                white_sdf = f"""<?xml version="1.0" ?>
+<sdf version="1.8">
+  <model name="{pid}">
+    <static>false</static>
+    <link name="part_link">
+      <inertial>
+        <pose>0 0 0.006 0 0 0</pose>
+        <mass>0.15</mass>
+        <inertia>
+          <ixx>0.0002</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>0.0002</iyy><iyz>0</iyz><izz>0.0003</izz>
+        </inertia>
+      </inertial>
+      <collision name="collision">
+        <geometry><mesh><uri>package://ur10e_perception_workcell/models/{pid}/meshes/{pid}_col.stl</uri><scale>1 1 1</scale></mesh></geometry>
+      </collision>
+      <visual name="visual">
+        <geometry><mesh><uri>package://ur10e_perception_workcell/models/{pid}/meshes/{pid}.stl</uri><scale>1 1 1</scale></mesh></geometry>
+        <material>
+          <ambient>0.82 0.82 0.82 1.0</ambient>
+          <diffuse>0.94 0.94 0.94 1.0</diffuse>
+          <specular>0.3 0.3 0.3 1.0</specular>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>
+"""
+                tmp_sdf_path = f"/tmp/{pid}_white.sdf"
+                with open(tmp_sdf_path, "w") as f:
+                    f.write(white_sdf)
+                self._gz_spawn_sdf(tmp_sdf_path, pid, rx, ry, 0.801, new_yaw)
+            else:
+                self._gz_set_pose(pid, rx, ry, 0.801, new_yaw)
+            self.part_status[pid] = "PAUSED (BLIND)"
+
+        reid_occ_pid, occ_frac, _ = self._place_occluder_for_part([reid_occ_pid], rng)
+        self.perturbation_log = {
+            "mode": "legacy_4swaps_blind_reid",
+            "replaced_part": None,
+            "init_occluded_part": init_occ_pid,
+            "occluded_part": reid_occ_pid,
+            "reid_occlusion_pct": round(occ_frac * 100.0, 1),
+            "swapped_parts": swapped_parts,
+            "swap_pairs": swap_pairs,
+            "shifted_parts": shifted_parts,
+            "recolored_part": recolored_pid,
+            "recolored_to": "white",
+            "rotated_part": rotated_pid,
+            "rotated_deg": rot_deg,
+        }
+        self.get_logger().info(f"[Phase 3 LEGACY] Applied 4-swap perturbations: {json.dumps(self.perturbation_log)}")
+        time.sleep(1.0)
 
     def apply_randomized_perturbations(self, seed=None, target_reid_occ=None):
         """Phase 3 (10 parts): full non-overlapping tabletop shuffle + ±15..30 deg rotation on ALL parts + 1 white recolor + 1 round-robin >25% occlusion."""
@@ -1409,7 +1554,7 @@ class TrackingReidExperimentNode(Node):
         if os.environ.get("FOUNDATIONPOSE_NO_LOGS", "0") == "1":
             self.get_logger().info("[Demo Mode] Skipping CSV/JSON benchmark log writing (FOUNDATIONPOSE_NO_LOGS=1).")
             return {}
-        log_dir = "/home/lms/ur10e_perception_workcell/benchmark_logs"
+        log_dir = BENCHMARK_LOG_DIR
         os.makedirs(log_dir, exist_ok=True)
         ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         ideal_csv_path = os.path.join(log_dir, f"{BACKEND_PREFIX}_{ts}_ideal_frames.csv")
@@ -1725,7 +1870,7 @@ class TrackingReidExperimentNode(Node):
             T_w_cam = self.kin.fk_cam_opt(q)
             masks = self._segment_known_parts_hsv(rgb, depth, K, T_w_cam)
             self.get_logger().info(f"[Phase 1a IDEAL] Segmented {len(masks)}/10 parts.")
-            resp = fp_rpc({"cmd": "estimate", "rgb": rgb, "depth": depth, "K": K, "masks": masks, "iteration": 5})
+            resp = fp_rpc({"cmd": "estimate", "rgb": rgb, "depth": depth, "K": K, "masks": masks, "iteration": 5}, timeout=240.0)
             for pid, res in resp["results"].items():
                 self.part_status[pid] = "TRACKED"
                 self._record_metrics("phase1_register", pid, res, T_w_cam, depth, K)
@@ -1771,7 +1916,7 @@ class TrackingReidExperimentNode(Node):
             noisy_depth = self._add_depth_noise(depth_n, self._noise_rng)
             self._publish_noisy_pointcloud(rgb_n, noisy_depth, K_n)
             masks_n = self._segment_known_parts_hsv(rgb_n, depth_n, K_n, T_w_cam_n)
-            noisy_resp = fp_rpc({"cmd": "estimate", "rgb": rgb_n, "depth": noisy_depth, "K": K_n, "masks": masks_n, "iteration": 5})
+            noisy_resp = fp_rpc({"cmd": "estimate", "rgb": rgb_n, "depth": noisy_depth, "K": K_n, "masks": masks_n, "iteration": 5}, timeout=240.0)
             for pid, res in noisy_resp["results"].items():
                 self.part_status[pid] = "NOISY TRACKED"
                 self._record_metrics("phase1_noisy_depth", pid, res, T_w_cam_n, depth_n, K_n)
@@ -1813,19 +1958,37 @@ class TrackingReidExperimentNode(Node):
             self.get_logger().info("=== PHASE 3: Moving HOME (Tracking OFF) + 10-Part Perturbations ===")
             self.send_trajectory("HOME", POSES["HOME"], duration_sec=3.5, wait=True)
             self._current_process_label = f"{run_tag}Phase 3: HOME Shuffle"
-            self.apply_randomized_perturbations(seed=pert_seed, target_reid_occ=target_reid_occ)
+            if LEGACY_REID_MODE:
+                self.apply_legacy_perturbations(seed=pert_seed, target_reid_occ=target_reid_occ, run_idx=run_idx)
+            else:
+                self.apply_randomized_perturbations(seed=pert_seed, target_reid_occ=target_reid_occ)
 
-            # Update dashboard with exact applied perturbations (ALL 10 shuffled & rotated ±15..30 deg)
+            # Update dashboard with exact applied perturbations
             p = self.perturbation_log
-            rots = p.get("rotations_deg", {})
-            for pid in self.gt_poses:
-                dyaw = rots.get(pid, 0.0)
-                tags = [f"Shuffled ({dyaw:+.0f}°)"]
-                if pid == p.get("recolored_part"):
-                    tags.append("White")
-                if pid == p.get("occluded_part"):
-                    tags.append(f"Occ {p['reid_occlusion_pct']:.0f}%")
-                self.dashboard.update_part(pid, event=" + ".join(tags))
+            if LEGACY_REID_MODE:
+                for pid in self.gt_poses:
+                    tags = []
+                    if pid in p.get("swapped_parts", []):
+                        tags.append("Swapped")
+                    if pid in p.get("shifted_parts", []):
+                        tags.append("Shifted")
+                    if pid == p.get("rotated_part"):
+                        tags.append(f"Rot +{p.get('rotated_deg', 55.0):.0f}°")
+                    if pid == p.get("recolored_part"):
+                        tags.append("White")
+                    if pid == p.get("occluded_part"):
+                        tags.append(f"Occ {p['reid_occlusion_pct']:.0f}%")
+                    self.dashboard.update_part(pid, event=" + ".join(tags) if tags else "—")
+            else:
+                rots = p.get("rotations_deg", {})
+                for pid in self.gt_poses:
+                    dyaw = rots.get(pid, 0.0)
+                    tags = [f"Shuffled ({dyaw:+.0f}°)"]
+                    if pid == p.get("recolored_part"):
+                        tags.append("White")
+                    if pid == p.get("occluded_part"):
+                        tags.append(f"Occ {p['reid_occlusion_pct']:.0f}%")
+                    self.dashboard.update_part(pid, event=" + ".join(tags))
 
             # --- PHASE 4a (IDEAL): Return to OBSERVE_8 -> Fast 6D Pose Recovery (Ideal RGB-D) ---
             self._noisy_tracking_mode = False
@@ -1841,51 +2004,65 @@ class TrackingReidExperimentNode(Node):
             T_w_cam4 = self.kin.fk_cam_opt(q4)
             T_cam_w4 = np.linalg.inv(T_w_cam4)
 
-            masks4 = self._segment_known_parts_hsv(rgb4, depth4, K4, T_w_cam4)
-            self.get_logger().info(f"[Phase 4a IDEAL] Segmented {len(masks4)}/10 tabletop parts for Pose Recovery.")
+            if LEGACY_REID_MODE:
+                blobs4 = self._segment_color_agnostic_blobs(rgb4, depth4, K4, T_w_cam4, list(self.gt_poses.keys()))
+                self.get_logger().info(f"[Phase 4a LEGACY IDEAL] Segmented {len(blobs4)} color-agnostic blobs -> blind Re-ID.")
+                known_last_cam_clean = {pid: (T_cam_w4 @ T_cen) for pid, T_cen in saved_clean_p2_cen.items()}
+                reid_resp = fp_rpc({
+                    "cmd": "reid_and_register",
+                    "rgb": rgb4,
+                    "depth": depth4,
+                    "K": K4,
+                    "blobs": blobs4,
+                    "known_last_cam_poses": known_last_cam_clean,
+                    "new_part_candidates": [],
+                }, timeout=600.0)
+            else:
+                masks4 = self._segment_known_parts_hsv(rgb4, depth4, K4, T_w_cam4)
+                self.get_logger().info(f"[Phase 4a IDEAL] Segmented {len(masks4)}/10 tabletop parts for Pose Recovery.")
 
-            # Build camera-frame 3D centroid of each segmented part mask (pure depth, no GT leak)
-            H4, W4 = depth4.shape
-            u4, v4 = np.meshgrid(np.arange(W4), np.arange(H4))
-            valid4 = np.isfinite(depth4) & (depth4 > 0.15) & (depth4 < 2.5)
-            zc4 = np.where(valid4, depth4, 0.0)
-            xc4 = (u4 - K4[0, 2]) * zc4 / K4[0, 0]
-            yc4 = (v4 - K4[1, 2]) * zc4 / K4[1, 1]
-            pts_cam4 = np.stack([xc4, yc4, zc4], axis=-1)
+                # Build camera-frame 3D centroid of each segmented part mask (pure depth, no GT leak)
+                H4, W4 = depth4.shape
+                u4, v4 = np.meshgrid(np.arange(W4), np.arange(H4))
+                valid4 = np.isfinite(depth4) & (depth4 > 0.15) & (depth4 < 2.5)
+                zc4 = np.where(valid4, depth4, 0.0)
+                xc4 = (u4 - K4[0, 2]) * zc4 / K4[0, 0]
+                yc4 = (v4 - K4[1, 2]) * zc4 / K4[1, 1]
+                pts_cam4 = np.stack([xc4, yc4, zc4], axis=-1)
 
-            # Add a controlled random 1-2 cm tabletop XY offset (simulating imperfect detector centroid)
-            # to test BOTH translation alignment AND ±15..30 deg rotation refinement in Phase 4!
-            rng_p4 = random.Random(None if free_random else (3000 + run_idx))
-            seed_xy_offsets = {}
-            for pid in masks4:
-                axis = rng_p4.choice([0, 1])  # world X or Y
-                mag = rng_p4.choice([-1.0, 1.0]) * rng_p4.uniform(0.010, 0.020)
-                off_w = np.zeros(3, dtype=np.float64)
-                off_w[axis] = mag
-                seed_xy_offsets[pid] = off_w
+                # Add a controlled random 1-2 cm tabletop XY offset (simulating imperfect detector centroid)
+                # to test BOTH translation alignment AND ±15..30 deg rotation refinement in Phase 4!
+                rng_p4 = random.Random(None if free_random else (3000 + run_idx))
+                seed_xy_offsets = {}
+                for pid in masks4:
+                    axis = rng_p4.choice([0, 1])  # world X or Y
+                    mag = rng_p4.choice([-1.0, 1.0]) * rng_p4.uniform(0.010, 0.020)
+                    off_w = np.zeros(3, dtype=np.float64)
+                    off_w[axis] = mag
+                    seed_xy_offsets[pid] = off_w
 
-            cam_preds_clean = {}
-            for pid, T_cen in saved_clean_p2_cen.items():
-                if pid not in masks4:
-                    continue
-                m = masks4[pid] & valid4
-                if int(np.sum(m)) < 30:
-                    continue
-                c_cam = np.median(pts_cam4[m], axis=0)
-                c_w = (T_w_cam4[:3, :3] @ c_cam) + T_w_cam4[:3, 3] + seed_xy_offsets[pid]
-                c_cam_off = (T_cam_w4[:3, :3] @ c_w) + T_cam_w4[:3, 3]
-                T_seed = (T_cam_w4 @ T_cen).copy()
-                T_seed[:3, 3] = c_cam_off
-                cam_preds_clean[pid] = T_seed
+                cam_preds_clean = {}
+                for pid, T_cen in saved_clean_p2_cen.items():
+                    if pid not in masks4:
+                        continue
+                    m = masks4[pid] & valid4
+                    if int(np.sum(m)) < 30:
+                        continue
+                    c_cam = np.median(pts_cam4[m], axis=0)
+                    c_w = (T_w_cam4[:3, :3] @ c_cam) + T_w_cam4[:3, 3] + seed_xy_offsets[pid]
+                    c_cam_off = (T_cam_w4[:3, :3] @ c_w) + T_cam_w4[:3, 3]
+                    T_seed = (T_cam_w4 @ T_cen).copy()
+                    T_seed[:3, 3] = c_cam_off
+                    cam_preds_clean[pid] = T_seed
 
-            reid_resp = fp_rpc({
-                "cmd": "track_step",
-                "rgb": rgb4,
-                "depth": depth4,
-                "K": K4,
-                "cam_pred_poses": cam_preds_clean,
-                "iteration": 5,
-            })
+                reid_resp = fp_rpc({
+                    "cmd": "track_step",
+                    "rgb": rgb4,
+                    "depth": depth4,
+                    "K": K4,
+                    "cam_pred_poses": cam_preds_clean,
+                    "iteration": 5,
+                })
             self.est_centered.clear()
             self.phase4_wrong_id_ids = []
             reid_results = reid_resp.get("results", {})
@@ -1893,11 +2070,9 @@ class TrackingReidExperimentNode(Node):
                 self.get_logger().error(f"[Phase 4a IDEAL] Server error: {reid_resp['error']}")
             for pid, res in reid_results.items():
                 self.part_status[pid] = "RE-IDENTIFIED"
-                err_mm = self._record_metrics("phase4_reid", pid, res, T_w_cam4, depth4, K4)
-                if err_mm >= 40.0:
+                self._record_metrics("phase4_reid", pid, res, T_w_cam4, depth4, K4)
+                if self.part_status.get(pid) == "DIVERGED":
                     self.phase4_wrong_id_ids.append(pid)
-                    self.part_status[pid] = "DIVERGED"
-                    self.dashboard.update_part(pid, status="DIVERGED")
             self._publish_viz_and_tf()
 
             self.phase4_reid_failed_ids = []
@@ -1931,45 +2106,57 @@ class TrackingReidExperimentNode(Node):
                 "Switched RViz2 to NOISY PointCloud2. Running fast local 6D pose recovery from NOISY prior poses on 4mm+15% noisy depth.",
             )
             self.get_logger().info("=== PHASE 4b [NOISY]: Noisy Fast 6D Re-ID (4mm + 15% Dropout) ===")
-            valid4n = np.isfinite(noisy_depth4) & (noisy_depth4 > 0.15) & (noisy_depth4 < 2.5)
-            zc4n = np.where(valid4n, noisy_depth4, 0.0)
-            xc4n = (u4 - K4[0, 2]) * zc4n / K4[0, 0]
-            yc4n = (v4 - K4[1, 2]) * zc4n / K4[1, 1]
-            pts_cam4n = np.stack([xc4n, yc4n, zc4n], axis=-1)
+            if LEGACY_REID_MODE:
+                blobs4n = self._segment_color_agnostic_blobs(rgb4, noisy_depth4, K4, T_w_cam4, list(self.gt_poses.keys()))
+                self.get_logger().info(f"[Phase 4b LEGACY NOISY] Segmented {len(blobs4n)} color-agnostic blobs -> blind Re-ID.")
+                known_last_cam_noisy = {pid: (T_cam_w4 @ T_cen) for pid, T_cen in saved_noisy_p2_cen.items()}
+                noisy_reid_resp = fp_rpc({
+                    "cmd": "reid_and_register",
+                    "rgb": rgb4,
+                    "depth": noisy_depth4,
+                    "K": K4,
+                    "blobs": blobs4n,
+                    "known_last_cam_poses": known_last_cam_noisy,
+                    "new_part_candidates": [],
+                }, timeout=600.0)
+            else:
+                valid4n = np.isfinite(noisy_depth4) & (noisy_depth4 > 0.15) & (noisy_depth4 < 2.5)
+                zc4n = np.where(valid4n, noisy_depth4, 0.0)
+                xc4n = (u4 - K4[0, 2]) * zc4n / K4[0, 0]
+                yc4n = (v4 - K4[1, 2]) * zc4n / K4[1, 1]
+                pts_cam4n = np.stack([xc4n, yc4n, zc4n], axis=-1)
 
-            cam_preds_noisy = {}
-            for pid, T_cen in saved_noisy_p2_cen.items():
-                if pid not in masks4:
-                    continue
-                m = masks4[pid] & valid4n
-                if int(np.sum(m)) < 30:
-                    continue
-                c_cam = np.median(pts_cam4n[m], axis=0)
-                c_w = (T_w_cam4[:3, :3] @ c_cam) + T_w_cam4[:3, 3] + seed_xy_offsets[pid]
-                c_cam_off = (T_cam_w4[:3, :3] @ c_w) + T_cam_w4[:3, 3]
-                T_seed = (T_cam_w4 @ T_cen).copy()
-                T_seed[:3, 3] = c_cam_off
-                cam_preds_noisy[pid] = T_seed
+                cam_preds_noisy = {}
+                for pid, T_cen in saved_noisy_p2_cen.items():
+                    if pid not in masks4:
+                        continue
+                    m = masks4[pid] & valid4n
+                    if int(np.sum(m)) < 30:
+                        continue
+                    c_cam = np.median(pts_cam4n[m], axis=0)
+                    c_w = (T_w_cam4[:3, :3] @ c_cam) + T_w_cam4[:3, 3] + seed_xy_offsets[pid]
+                    c_cam_off = (T_cam_w4[:3, :3] @ c_w) + T_cam_w4[:3, 3]
+                    T_seed = (T_cam_w4 @ T_cen).copy()
+                    T_seed[:3, 3] = c_cam_off
+                    cam_preds_noisy[pid] = T_seed
 
-            noisy_reid_resp = fp_rpc({
-                "cmd": "track_step",
-                "rgb": rgb4,
-                "depth": noisy_depth4,
-                "K": K4,
-                "cam_pred_poses": cam_preds_noisy,
-                "iteration": 5,
-            })
+                noisy_reid_resp = fp_rpc({
+                    "cmd": "track_step",
+                    "rgb": rgb4,
+                    "depth": noisy_depth4,
+                    "K": K4,
+                    "cam_pred_poses": cam_preds_noisy,
+                    "iteration": 5,
+                })
             self.phase4_noisy_wrong_id_ids = []
             noisy_reid_results = noisy_reid_resp.get("results", {})
             if "error" in noisy_reid_resp:
                 self.get_logger().error(f"[Phase 4b NOISY] Server error: {noisy_reid_resp['error']}")
             for pid, res in noisy_reid_results.items():
                 self.part_status[pid] = "NOISY RE-ID"
-                err_mm = self._record_metrics("phase4_noisy_reid", pid, res, T_w_cam4, depth4, K4)
-                if err_mm >= 40.0:
+                self._record_metrics("phase4_noisy_reid", pid, res, T_w_cam4, depth4, K4)
+                if self.part_status.get(pid) == "NOISY DIVERGED":
                     self.phase4_noisy_wrong_id_ids.append(pid)
-                    self.part_status[pid] = "NOISY DIVERGED"
-                    self.dashboard.update_part(pid, status="NOISY DIVERGED")
             self._publish_viz_and_tf()
 
             self.phase4_noisy_reid_failed_ids = []
@@ -2020,7 +2207,7 @@ class TrackingReidExperimentNode(Node):
                       "mean_graspable_rate_pct": round(float(np.mean([p["graspable_rate_pct"] for p in ph_list])), 1),
                       "thin_parts_mean_adds_mm": round(float(np.mean([p["thin_parts_mean_adds_mm"] for p in ph_list if p.get("thin_parts_mean_adds_mm") is not None])), 2),
                   }
-              agg_path = f"/home/lms/ur10e_perception_workcell/benchmark_logs/{BACKEND_PREFIX}_aggregate_{num_runs}runs.json"
+              agg_path = os.path.join(BENCHMARK_LOG_DIR, f"{BACKEND_PREFIX}_aggregate_{num_runs}runs.json")
               with open(agg_path, "w") as f:
                   json.dump(agg, f, indent=2)
               self.get_logger().info(f"Saved {num_runs}-run aggregate to {agg_path}:\n{json.dumps(agg, indent=2)}")
