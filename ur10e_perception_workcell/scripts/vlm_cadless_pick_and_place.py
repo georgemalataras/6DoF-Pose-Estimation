@@ -1315,11 +1315,21 @@ class VlmExperimentApp:
             if not hasattr(self, "send_btn") or not self.send_btn.winfo_exists():
                 return
             if running:
-                self.send_btn.config(state="disabled", bg="#334155", fg="#94a3b8")
+                self._send_enabled = False
+                self.send_btn.config(
+                    bg="#334155", fg="#94a3b8",
+                    activebackground="#334155", activeforeground="#94a3b8",
+                    cursor="arrow",
+                )
                 self.stop_cmd_btn.pack(side="left", padx=(8, 0))
             else:
+                self._send_enabled = True
                 self.stop_cmd_btn.pack_forget()
-                self.send_btn.config(state="normal", bg="#059669", fg="#ffffff")
+                self.send_btn.config(
+                    bg="#059669", fg="#ffffff",
+                    activebackground="#047857", activeforeground="#ffffff",
+                    cursor="hand2",
+                )
                 if hasattr(self, "prompt_entry") and self.prompt_entry.winfo_exists():
                     self.prompt_entry.focus_set()
                     self.prompt_entry.icursor(tk.END)
@@ -1482,10 +1492,11 @@ class VlmExperimentApp:
         self.root.bind("<Return>", lambda _e: self._on_send_command())
         self.root.bind("<KP_Enter>", lambda _e: self._on_send_command())
 
+        self._send_enabled = False
         self.send_btn = tk.Button(
             r_cmd, text="Send Command", font=("DejaVu Sans", 10, "bold"),
-            fg="#94a3b8", bg="#334155", activebackground="#047857", relief="flat",
-            padx=18, pady=5, cursor="hand2", state="disabled",
+            fg="#94a3b8", bg="#334155", activebackground="#334155", activeforeground="#94a3b8",
+            relief="flat", padx=18, pady=5, cursor="arrow",
             command=self._on_send_command,
         )
         self.send_btn.pack(side="left")
@@ -1586,9 +1597,9 @@ class VlmExperimentApp:
             pass
 
     def _on_send_command(self):
-        if not hasattr(self, "send_btn") or not self.send_btn.winfo_exists():
+        if not getattr(self, "_send_enabled", False):
             return
-        if str(self.send_btn.cget("state")) != "normal":
+        if not hasattr(self, "send_btn") or not self.send_btn.winfo_exists():
             return
         p = self.prompt_var.get().strip()
         if p:
