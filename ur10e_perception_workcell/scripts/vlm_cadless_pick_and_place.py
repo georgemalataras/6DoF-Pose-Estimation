@@ -1131,8 +1131,8 @@ class VlmExperimentApp:
             try:
                 self.root.attributes("-topmost", bool(enabled))
                 self.root.lift()
-                if not enabled:
-                    self.root.focus_force()
+                if not enabled and hasattr(self, "prompt_entry") and self.prompt_entry.winfo_exists():
+                    self.prompt_entry.focus_set()
             except Exception:
                 pass
         self._ui_q.put(_apply)
@@ -1320,6 +1320,9 @@ class VlmExperimentApp:
             else:
                 self.stop_cmd_btn.pack_forget()
                 self.send_btn.config(state="normal", bg="#059669", fg="#ffffff")
+                if hasattr(self, "prompt_entry") and self.prompt_entry.winfo_exists():
+                    self.prompt_entry.focus_set()
+                    self.prompt_entry.icursor(tk.END)
         self._ui_q.put(_do)
 
     def _gpu_monitor_loop(self):
@@ -1476,7 +1479,8 @@ class VlmExperimentApp:
             relief="flat", highlightthickness=1, highlightbackground="#334155",
         )
         self.prompt_entry.pack(side="left", fill="x", expand=True, ipady=6, padx=(0, 10))
-        self.prompt_entry.bind("<Return>", lambda _e: self._on_send_command())
+        self.root.bind("<Return>", lambda _e: self._on_send_command())
+        self.root.bind("<KP_Enter>", lambda _e: self._on_send_command())
 
         self.send_btn = tk.Button(
             r_cmd, text="Send Command", font=("DejaVu Sans", 10, "bold"),
@@ -1582,7 +1586,9 @@ class VlmExperimentApp:
             pass
 
     def _on_send_command(self):
-        if str(self.send_btn["state"]) != "normal":
+        if not hasattr(self, "send_btn") or not self.send_btn.winfo_exists():
+            return
+        if str(self.send_btn.cget("state")) != "normal":
             return
         p = self.prompt_var.get().strip()
         if p:
