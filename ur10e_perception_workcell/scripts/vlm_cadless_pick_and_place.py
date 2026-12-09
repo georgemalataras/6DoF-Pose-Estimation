@@ -215,7 +215,7 @@ class VlmSessionNode(Node):
         self.create_subscription(Image, "/wrist_camera/depth_image", self._on_depth, qos)
         self.create_subscription(CameraInfo, "/wrist_camera/camera_info", self._on_info, qos)
         self.create_subscription(PointCloud2, "/wrist_camera/points", self._on_points, qos)
-        self.create_subscription(JointState, "/joint_states", self._on_joints, 10)
+        self.create_subscription(JointState, "/joint_states", self._on_joints, 1)
 
         self._traj_client = ActionClient(self, FollowJointTrajectory, "/joint_trajectory_controller/follow_joint_trajectory")
         self._active_pc_pub = self.create_publisher(PointCloud2, "/wrist_camera/active_points", 5)
