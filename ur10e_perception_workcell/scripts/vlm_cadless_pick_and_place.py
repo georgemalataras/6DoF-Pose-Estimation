@@ -352,7 +352,7 @@ class VlmSessionNode(Node):
             self._tf_broadcaster.sendTransform(tfs)
         self._marker_pub.publish(box_arr)
 
-    def _capture_rgbd(self):
+    def _capture_rgbd(self, min_stamp: float = 0.0):
         self._latest_rgb = None
         self._latest_depth = None
         t0 = time.time()
@@ -362,6 +362,8 @@ class VlmSessionNode(Node):
                 self._latest_rgb is not None
                 and self._latest_depth is not None
                 and self._current_joints is not None
+                and self._latest_rgb_stamp >= min_stamp
+                and self._latest_depth_stamp >= min_stamp
                 and abs(self._latest_rgb_stamp - self._latest_depth_stamp) < 0.25
             ):
                 q = self._lookup_joints(self._latest_depth_stamp)
@@ -470,12 +472,23 @@ class VlmSessionNode(Node):
         # 3. NOW move robot cleanly to OBSERVE_8 once all 8 parts are already settled on the tabletop!
         self.app.set_phase(f"Moving UR10e to observation pose for {TEST_TITLES[self.test_set]}...")
         self.send_trajectory([POSES["OBSERVE_8"]], sec_per_wp=2.2, wait=True)
-        # Flush buffered DDS camera frames while spinning so UI & capture are 100% synced with OBSERVE_8!
+        # Wait until Gazebo renders fresh RGB+Depth frames STRICTLY AFTER robot arrived at OBSERVE_8 (sim-time gated!)
+        t_arrived = self._joint_history[-1][0] if self._joint_history else 0.0
+        min_cam_stamp = t_arrived + 0.15
+        self._latest_rgb = None
+        self._latest_depth = None
         t_flush = time.time()
-        while not self.app.should_exit_session() and (time.time() - t_flush) < 0.80:
+        while not self.app.should_exit_session() and (time.time() - t_flush) < 4.5:
             rclpy.spin_once(self, timeout_sec=0.01)
+            if (
+                self._latest_rgb is not None
+                and self._latest_depth is not None
+                and self._latest_rgb_stamp >= min_cam_stamp
+                and self._latest_depth_stamp >= min_cam_stamp
+            ):
+                break
         if not self.app.should_exit_session():
-            self.build_initial_semantic_inventory()
+            self.build_initial_semantic_inventory(min_stamp=min_cam_stamp)
         self.app.set_phase(f"{TEST_TITLES[self.test_set]} — Ready for your command!")
 
     def _tabletop_fg_mask(self, rgb: np.ndarray, depth: np.ndarray, K: np.ndarray, T_world_cam: np.ndarray) -> np.ndarray:
@@ -521,7 +534,7 @@ class VlmSessionNode(Node):
         fg_u8 = cv2.morphologyEx(fg_u8, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
         return fg_u8 > 0
 
-    def build_initial_semantic_inventory(self):
+    def build_initial_semantic_inventory(self, min_stamp: float = 0.0):
         """
         1. Hybrid Depth+Chroma foreground -> SAM 2.1 produces 8 single-piece, razor-sharp 2D masks
            (catches thin green PCB as 1 solid piece AND monochrome Test 3 objects, ZERO shadows/giant boxes!).
@@ -529,10 +542,7 @@ class VlmSessionNode(Node):
         """
         self.app.current_process = "SAM 2.1 -> Zoomed Qwen2.5-VL Inventory"
         self.app.set_phase("Segmenting 8 objects with SAM 2.1 & running zoomed Qwen2.5-VL semantic reasoning...")
-        t_s = time.time()
-        while not self.app.should_exit_session() and (time.time() - t_s) < 0.35:
-            rclpy.spin_once(self, timeout_sec=0.01)
-        cap = self._capture_rgbd()
+        cap = self._capture_rgbd(min_stamp=min_stamp)
         if cap is None or self.app.should_exit_session():
             return
         rgb0, depth0, K0, q0 = cap
