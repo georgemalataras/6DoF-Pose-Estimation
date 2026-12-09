@@ -1,21 +1,19 @@
 #!/usr/bin/env python3
 """
-ROS 2 CAD-less 6D Pose Estimation Experiment (Task 1: SAM 2.1 + FoundationPose Model-Free).
+ROS 2 CAD-less 6D Pose Estimation Desktop App (Task 1: SAM 2.1 + FoundationPose Model-Free).
 
-Evaluates 3 progressively abstract test sets (5 objects each, ZERO CAD files given to estimator):
-  - Test 1: 5 existing RENEE & Masterly industrial parts (evaluated CAD-less)
-  - Test 2: 5 unusual non-COCO mechanical shapes with out-of-distribution colors
-  - Test 3: 5 purely abstract procedural shapes, ALL matte monochrome light-grey
-
-Pipeline per test set:
-  1. Spawn the 5 objects at randomized non-overlapping in-FOV poses in Gazebo.
-  2. Sweep UR10e wrist camera across SWEEP_ARC capturing 16 synchronized RGB-D + FK frames.
-  3. Run SAM 2.1 (AutomaticMaskGenerator on Frame 0 + VideoPredictor across all 16 frames).
-  4. Reconstruct each object's 3D mesh via Open3D TSDF and run FoundationPose.register() from scratch.
-  5. Evaluate Trans Err, ADD-S, Rot Err, and Graspable (<10mm & <6mm ADD-S) on the tailored Tk UI + RViz2.
+Flow:
+  1. Home Screen with 3 visual Test Set Cards (8 parts each, ZERO CAD files given to estimator):
+       - Test 1: 8 existing RENEE & Masterly industrial parts (evaluated CAD-less)
+       - Test 2: 8 unusual non-COCO mechanical shapes with vibrant colors
+       - Test 3: 8 purely abstract procedural shapes, ALL matte monochrome light-grey
+  2. Selecting a test launches Gazebo + RViz2 + SAM 2.1/FoundationPose server, spawns the 8 parts
+     in a collision-free 2x4 grid, runs live FP16 SAM 2.1 streaming across 9 viewpoints ->
+     Open3D Poisson Reconstruction -> FoundationPose Model-Free 6D Pose + Graspability check.
+  3. Always-active [End Test] (returns cleanly to Home Screen) and [Terminate Program] buttons.
+  4. CSV/JSON logging is OFF by default (set CADLESS_SAVE_LOGS=1 to opt in).
 """
 
-import base64
 import csv
 import datetime
 import json
@@ -24,12 +22,14 @@ import os
 import pickle
 import queue
 import random
+import signal
 import socket
 import struct
 import subprocess
 import sys
 import threading
 import time
+import tkinter as tk
 
 import cv2
 import numpy as np
@@ -79,11 +79,18 @@ FP_PYTHON = "/home/lms/miniforge3/envs/foundationpose/bin/python3"
 SRV_HOST = "127.0.0.1"
 SRV_PORT = int(os.environ.get("CADLESS_SERVER_PORT", "5556"))
 GZ_BIN = "/opt/ros/lyrical/opt/gz_tools_vendor/bin/gz"
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 TEST_TITLES = {
     1: "Test 1 / 3 — Novel Industrial Parts (RENEE & Masterly, CAD-less)",
     2: "Test 2 / 3 — Unusual Non-COCO Mechanical Shapes & Colors",
     3: "Test 3 / 3 — Purely Abstract Monochrome Procedural Objects",
+}
+
+TEST_CARD_SUBTITLES = {
+    1: "8 real industrial RENEE & Masterly parts\nevaluated completely CAD-less (0 meshes).",
+    2: "8 unusual non-COCO mechanical geometries\nwith distinct colors & asymmetric profiles.",
+    3: "8 purely abstract procedural shapes,\nall matte monochrome light-grey (hardest!).",
 }
 
 
@@ -156,13 +163,12 @@ def load_stl_sample_points(stl_path: str, n_samples: int = 1200) -> np.ndarray:
     rng = np.random.default_rng(7)
     idx = rng.choice(len(tris), size=n_samples, p=probs)
     r1 = np.sqrt(rng.random(n_samples))[:, None]
-    r2 = rng.random(n_samples)[:, None]
+    r2 = np.random.default_rng(11).random(n_samples)[:, None]
     return (1.0 - r1) * v0[idx] + r1 * (1.0 - r2) * v1[idx] + r1 * r2 * v2[idx]
 
 
 def compute_cadless_metrics(est_pts_world: np.ndarray, gt_pts_world: np.ndarray) -> dict:
     """Compare CAD-less reconstructed+registered surface points against hidden Gazebo GT surface."""
-    # Use 3D bounding-box center (robust to single-sided camera scan vertex density)
     t_est = 0.5 * (np.min(est_pts_world, axis=0) + np.max(est_pts_world, axis=0))
     t_gt = 0.5 * (np.min(gt_pts_world, axis=0) + np.max(gt_pts_world, axis=0))
     diff = (t_est - t_gt) * 1000.0
@@ -172,7 +178,6 @@ def compute_cadless_metrics(est_pts_world: np.ndarray, gt_pts_world: np.ndarray)
     d_e2g, _ = tree_gt.query(est_pts_world)
     adds_mm = float(np.mean(d_e2g)) * 1000.0
 
-    # Principal-axis alignment error (deg) between reconstructed surface and GT surface
     def _pca_axes(pts):
         centered = pts - np.mean(pts, axis=0)
         cov = np.cov(centered.T)
@@ -183,7 +188,6 @@ def compute_cadless_metrics(est_pts_world: np.ndarray, gt_pts_world: np.ndarray)
     ax_gt = _pca_axes(gt_pts_world)
     cos_main = abs(float(np.clip(np.dot(ax_est[:, 0], ax_gt[:, 0]), -1.0, 1.0)))
     rot_err_deg = float(math.degrees(math.acos(cos_main)))
-
     return {
         "trans_err_mm": trans_err_mm,
         "adds_mm": adds_mm,
@@ -191,335 +195,51 @@ def compute_cadless_metrics(est_pts_world: np.ndarray, gt_pts_world: np.ndarray)
     }
 
 
-class CadlessDashboard:
-    """Tailored live Tk Monitor matching the approved UI layout."""
-
-    STATE_COLORS = {
-        "PENDING": "#475569",
-        "SCANNING": "#d97706",
-        "SAM2 TRACKED": "#2563eb",
-        "RECONSTRUCTING": "#7c3aed",
-        "POSE ESTIMATED": "#0d9488",
-        "FAILED": "#dc2626",
-    }
-
-    GRASP_COLORS = {
-        "GRASPABLE": "#059669",
-        "NOT GRASPABLE": "#dc2626",
-        "PENDING": "#475569",
-    }
-
-    def __init__(self, pkg_share: str):
-        self.pkg_share = pkg_share
-        self._q = queue.Queue()
-        self._stop = False
-        self._ready = threading.Event()
-        self._frame_lock = threading.Lock()
-        self._pending_frame = None
-        self._playback_frames = []
-        self._playback_title = ""
-        self._playback_idx = 0
-        self._last_playback_t = 0.0
-        self._thread = threading.Thread(target=self._run_tk, daemon=True)
-        self._thread.start()
-        self._ready.wait(timeout=4.0)
-
-    def _run_tk(self):
-        try:
-            import tkinter as tk
-            self.tk = tk
-            self.root = tk.Tk()
-            self.root.title("SAM 2.1 + FoundationPose (CAD-less) — Live 6D Pose & Graspability Monitor")
-            self.root.configure(bg="#0b1220")
-            self.root.geometry("1640x760")
-
-            # Elevated Header Bar
-            hdr = tk.Frame(self.root, bg="#0f172a", padx=22, pady=12)
-            hdr.pack(fill="x", side="top")
-            hdr_top = tk.Frame(hdr, bg="#0f172a")
-            hdr_top.pack(fill="x")
-            tk.Label(
-                hdr_top,
-                text="CAD-less 6D Pose Estimation  •  SAM 2.1 + FoundationPose Model-Free",
-                font=("DejaVu Sans", 14, "bold"), fg="#f8fafc", bg="#0f172a", anchor="w",
-            ).pack(side="left")
-            tk.Label(
-                hdr_top,
-                text="ZERO-CAD MODE",
-                font=("DejaVu Sans", 9, "bold"), fg="#0f172a", bg="#38bdf8", padx=10, pady=3,
-            ).pack(side="right")
-
-            self.phase_lbl = tk.Label(
-                hdr, text="Initializing workcell...",
-                font=("DejaVu Sans", 10, "bold"), fg="#38bdf8", bg="#0f172a", anchor="w",
-            )
-            self.phase_lbl.pack(fill="x", pady=(4, 1))
-            self.sub_lbl = tk.Label(
-                hdr, text="Zero CAD files provided. Live SAM 2.1 streaming -> 3D Poisson Reconstruction -> 6D Pose.",
-                font=("DejaVu Sans", 9), fg="#94a3b8", bg="#0f172a", anchor="w",
-            )
-            self.sub_lbl.pack(fill="x")
-
-            tk.Frame(self.root, bg="#1e293b", height=2).pack(fill="x", side="top")
-
-            # Pack elevated Footer BEFORE main body so it is never clipped
-            ftr = tk.Frame(self.root, bg="#0f172a", padx=22, pady=10)
-            ftr.pack(fill="x", side="bottom")
-            tk.Frame(self.root, bg="#1e293b", height=2).pack(fill="x", side="bottom")
-            self.footer_lbl = tk.Label(
-                ftr, text="Pipeline: Live SAM 2.1 Streaming (FP16) -> Open3D Poisson -> FoundationPose Model-Free",
-                font=("DejaVu Sans", 9, "bold"), fg="#38bdf8", bg="#0f172a",
-            )
-            self.footer_lbl.pack(fill="x")
-            self.gpu_lbl = tk.Label(
-                ftr, text="GPU: --", font=("DejaVu Sans", 9, "bold"), fg="#facc15", bg="#0f172a",
-            )
-            self.gpu_lbl.pack(fill="x", pady=(2, 0))
-
-            # Centered Balanced Two-Card Body
-            body = tk.Frame(self.root, bg="#0b1220", padx=22, pady=16)
-            body.pack(fill="both", expand=True)
-            body.grid_columnconfigure(0, weight=5)
-            body.grid_columnconfigure(1, weight=5)
-            body.grid_rowconfigure(0, weight=1)
-
-            # LEFT CARD: 8-Part Evaluation Table
-            left_card = tk.Frame(
-                body, bg="#111c30", padx=16, pady=14,
-                highlightbackground="#24324a", highlightthickness=1,
-            )
-            left_card.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
-            tk.Label(
-                left_card, text="6D Pose & Graspability Evaluation (8 Parts)",
-                font=("DejaVu Sans", 11, "bold"), fg="#e2e8f0", bg="#111c30", anchor="w",
-            ).pack(fill="x", pady=(0, 10))
-            tk.Frame(left_card, bg="#24324a", height=1).pack(fill="x", pady=(0, 10))
-
-            self.tbl = tk.Frame(left_card, bg="#111c30")
-            self.tbl.pack(fill="both", expand=True, anchor="nw")
-
-            cols = [("Part", 6), ("Object Name", 17), ("State", 16), ("Pose Errors (vs. GT)", 28), ("Graspable (<10mm / <6mm)", 23)]
-            for c_idx, (title, w) in enumerate(cols):
-                tk.Label(
-                    self.tbl, text=title, width=w, font=("DejaVu Sans", 9, "bold"),
-                    fg="#94a3b8", bg="#111c30", anchor="w",
-                ).grid(row=0, column=c_idx, padx=5, pady=(0, 8), sticky="w")
-
-            self.rows = {}
-            self._thumbs = {}
-
-            # RIGHT CARD: SAM 2.1 Live Stream Output (Large Centered 720x540 4:3)
-            right_card = tk.Frame(
-                body, bg="#111c30", padx=16, pady=14,
-                highlightbackground="#24324a", highlightthickness=1,
-            )
-            right_card.grid(row=0, column=1, sticky="nsew")
-
-            sam_hdr = tk.Frame(right_card, bg="#111c30")
-            sam_hdr.pack(fill="x", pady=(0, 10))
-            self.sam_title_lbl = tk.Label(
-                sam_hdr,
-                text="SAM 2.1 Raw Output (2D Masks + Track IDs)",
-                font=("DejaVu Sans", 11, "bold"), fg="#38bdf8", bg="#111c30", anchor="w",
-            )
-            self.sam_title_lbl.pack(side="left")
-            tk.Label(
-                sam_hdr, text="LIVE", font=("DejaVu Sans", 8, "bold"),
-                fg="#ffffff", bg="#059669", padx=8, pady=2,
-            ).pack(side="right")
-            tk.Frame(right_card, bg="#24324a", height=1).pack(fill="x", pady=(0, 12))
-
-            img_wrap = tk.Frame(
-                right_card, bg="#0b1220",
-                highlightbackground="#334155", highlightthickness=1,
-            )
-            img_wrap.pack(expand=True)
-            self.sam_img_lbl = tk.Label(
-                img_wrap, text="Waiting for wrist camera feed...",
-                font=("DejaVu Sans", 10), fg="#94a3b8", bg="#0b1220",
-                padx=20, pady=20,
-            )
-            self.sam_img_lbl.pack()
-            self._sam_photo = None
-
-            tk.Label(
-                right_card,
-                text="Class-agnostic SAM 2.1 output only: 2D Binary Masks + Track IDs (obj_1 .. obj_8)  •  No GT names",
-                font=("DejaVu Sans", 8), fg="#64748b", bg="#111c30", anchor="center",
-            ).pack(fill="x", pady=(10, 0))
-
-            self._ready.set()
-            self._poll()
-            self.root.mainloop()
-        except Exception as e:
-            print(f"[Dashboard] Disabled ({e})", flush=True)
-            self._ready.set()
-
-    def _poll(self):
-        if self._stop:
-            try:
-                self.root.destroy()
-            except Exception:
-                pass
-            return
-        try:
-            while True:
-                fn = self._q.get_nowait()
-                fn()
-        except queue.Empty:
-            pass
-
-        # Render latest live frame (atomic drop-old-frames slot -> smooth 15+ FPS, zero backlog)
-        frame_to_show = None
-        with self._frame_lock:
-            if self._pending_frame is not None:
-                frame_to_show = self._pending_frame
-                self._pending_frame = None
-            elif self._playback_frames:
-                now_t = time.time()
-                if (now_t - self._last_playback_t) >= 0.25:
-                    self._last_playback_t = now_t
-                    idx = self._playback_idx % len(self._playback_frames)
-                    self._playback_idx += 1
-                    frame_to_show = (
-                        self._playback_frames[idx],
-                        f"{self._playback_title}  [view {idx + 1}/{len(self._playback_frames)}]",
-                    )
-
-        if frame_to_show is not None and hasattr(self, "sam_img_lbl"):
-            ppm_bytes, title = frame_to_show
-            if title and hasattr(self, "sam_title_lbl"):
-                self.sam_title_lbl.config(text=title)
-            photo = self.tk.PhotoImage(data=ppm_bytes)
-            self._sam_photo = photo
-            self.sam_img_lbl.config(image=photo, text="", width=720, height=540, padx=0, pady=0)
-
-        self.root.after(33, self._poll)
-
-    def load_test_items(self, items: list):
-        def _do():
-            if not hasattr(self, "tbl"):
-                return
-            for w in self.tbl.grid_slaves():
-                if int(w.grid_info()["row"]) > 0:
-                    w.destroy()
-            self.rows.clear()
-            self._thumbs.clear()
-
-            for idx, item in enumerate(items, start=1):
-                pid = item["id"]
-                row_bg = "#111c30" if idx % 2 == 1 else "#16233b"
-                tpath = os.path.join(self.pkg_share, item["thumbnail"])
-                if os.path.exists(tpath):
-                    im = self.tk.PhotoImage(file=tpath).subsample(4, 4)
-                    self._thumbs[pid] = im
-                    lbl_img = self.tk.Label(self.tbl, image=im, bg=row_bg)
-                else:
-                    lbl_img = self.tk.Label(self.tbl, text="?", width=5, bg=row_bg, fg="#e2e8f0")
-                lbl_img.grid(row=idx, column=0, padx=5, pady=4, sticky="w")
-
-                self.tk.Label(
-                    self.tbl, text=item["display_name"], width=17,
-                    font=("DejaVu Sans", 9, "bold"), fg="#f1f5f9", bg=row_bg, anchor="w",
-                ).grid(row=idx, column=1, padx=5, pady=4, sticky="w")
-
-                st_lbl = self.tk.Label(
-                    self.tbl, text="PENDING", width=16, font=("DejaVu Sans", 8, "bold"),
-                    fg="#ffffff", bg=self.STATE_COLORS["PENDING"], padx=5, pady=5,
-                )
-                st_lbl.grid(row=idx, column=2, padx=5, pady=4, sticky="w")
-
-                err_lbl = self.tk.Label(
-                    self.tbl, text="Pending scan...", width=28,
-                    font=("DejaVu Sans", 9), fg="#94a3b8", bg=row_bg, anchor="w",
-                )
-                err_lbl.grid(row=idx, column=3, padx=5, pady=4, sticky="w")
-
-                gr_lbl = self.tk.Label(
-                    self.tbl, text="PENDING", width=16, font=("DejaVu Sans", 8, "bold"),
-                    fg="#ffffff", bg=self.GRASP_COLORS["PENDING"], padx=5, pady=5,
-                )
-                gr_lbl.grid(row=idx, column=4, padx=5, pady=4, sticky="w")
-
-                self.rows[pid] = {"state": st_lbl, "errors": err_lbl, "grasp": gr_lbl}
-        self._q.put(_do)
-
-    def set_phase(self, title: str, sub: str = None):
-        def _do():
-            if hasattr(self, "phase_lbl"):
-                self.phase_lbl.config(text=title)
-            if sub and hasattr(self, "sub_lbl"):
-                self.sub_lbl.config(text=sub)
-        self._q.put(_do)
-
-    def update_row(self, pid: str, state: str = None, errors: str = None, grasp: str = None):
-        def _do():
-            if pid not in self.rows:
-                return
-            r = self.rows[pid]
-            if state is not None:
-                bg = self.STATE_COLORS.get(state.split(" (")[0], "#475569")
-                r["state"].config(text=state, bg=bg)
-            if errors is not None:
-                fg = "#e2e8f0" if "Trans:" in errors else "#94a3b8"
-                r["errors"].config(text=errors, fg=fg)
-            if grasp is not None:
-                r["grasp"].config(text=grasp, bg=self.GRASP_COLORS.get(grasp, "#475569"))
-        self._q.put(_do)
-
-    @staticmethod
-    def _rgb_to_ppm(rgb_img: np.ndarray, w: int = 720, h: int = 540) -> bytes:
-        rgb_u8 = np.ascontiguousarray(rgb_img, dtype=np.uint8)
-        resized = cv2.resize(rgb_u8, (w, h), interpolation=cv2.INTER_LINEAR)
-        return f"P6\n{w} {h}\n255\n".encode("ascii") + resized.tobytes()
-
-    def set_sam_image(self, rgb_img: np.ndarray, title: str = None):
-        """Push a live RGB frame to the Tk Dashboard at high FPS using native PPM (<0.5 ms)."""
-        ppm = self._rgb_to_ppm(rgb_img)
-        with self._frame_lock:
-            self._pending_frame = (ppm, title)
-
-    def set_sam_playback(self, frames_rgb: list, title: str):
-        """Loop smoothly through SAM 2.1 tracked sweep frames in the right-hand panel."""
-        ppms = [self._rgb_to_ppm(fr) for fr in frames_rgb]
-        with self._frame_lock:
-            self._playback_frames = ppms
-            self._playback_title = title
-            self._playback_idx = 0
-            self._last_playback_t = 0.0
-            self._pending_frame = (ppms[0], f"{title}  [view 1/{len(ppms)}]") if ppms else None
-
-    def stop_sam_playback(self):
-        with self._frame_lock:
-            self._playback_frames = []
-            self._playback_title = ""
-            self._playback_idx = 0
-
-    def set_footer(self, txt: str):
-        def _do():
-            if hasattr(self, "footer_lbl"):
-                self.footer_lbl.config(text=txt)
-        self._q.put(_do)
-
-    def set_gpu(self, txt: str):
-        def _do():
-            if hasattr(self, "gpu_lbl"):
-                self.gpu_lbl.config(text=txt)
-        self._q.put(_do)
-
-    def close(self):
-        self._stop = True
+def rgb_to_ppm(rgb_img: np.ndarray, w: int, h: int) -> bytes:
+    rgb_u8 = np.ascontiguousarray(rgb_img, dtype=np.uint8)
+    resized = cv2.resize(rgb_u8, (w, h), interpolation=cv2.INTER_LINEAR)
+    return f"P6\n{w} {h}\n255\n".encode("ascii") + resized.tobytes()
 
 
-class CadlessExperimentNode(Node):
-    def __init__(self):
-        super().__init__("ur10e_cadless_experiment")
-        self.pkg_share = get_package_share_directory("ur10e_perception_workcell")
-        with open(os.path.join(self.pkg_share, "models", "cadless_parts_manifest.json"), "r") as f:
-            self.manifest = json.load(f)
+def build_test_layout_preview_ppm(manifest: list, pkg_share: str, test_set: int, w: int = 440, h: int = 250) -> bytes:
+    """Build a crisp 4x2 visual preview card of all 8 parts in a test set."""
+    items = [m for m in manifest if m["test_set"] == test_set][:8]
+    canvas = np.full((h, w, 3), (18, 28, 48), dtype=np.uint8)
+    cell_w, cell_h = w // 4, h // 2
+    for idx, it in enumerate(items):
+        r, c = divmod(idx, 4)
+        x0, y0 = c * cell_w + 6, r * cell_h + 6
+        cw, ch = cell_w - 12, cell_h - 12
+        cv2.rectangle(canvas, (x0, y0), (x0 + cw, y0 + ch), (28, 42, 68), -1)
+        cv2.rectangle(canvas, (x0, y0), (x0 + cw, y0 + ch), (51, 65, 85), 1)
+        tpath = os.path.join(pkg_share, it["thumbnail"])
+        if os.path.exists(tpath):
+            im = cv2.imread(tpath, cv2.IMREAD_COLOR)
+            if im is not None:
+                im_rgb = cv2.cvtColor(im, cv2.COLOR_BGR2RGB)
+                im_h = ch - 22
+                im_w = min(cw - 8, im_h)
+                im_r = cv2.resize(im_rgb, (im_w, im_h), interpolation=cv2.INTER_AREA)
+                px = x0 + (cw - im_w) // 2
+                py = y0 + 3
+                canvas[py:py + im_h, px:px + im_w] = im_r
+        name = it["display_name"][:14]
+        (tw, _), _ = cv2.getTextSize(name, cv2.FONT_HERSHEY_SIMPLEX, 0.34, 1)
+        tx = x0 + max(2, (cw - tw) // 2)
+        cv2.putText(canvas, name, (tx, y0 + ch - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.34, (226, 232, 240), 1, cv2.LINE_AA)
+    return f"P6\n{w} {h}\n255\n".encode("ascii") + canvas.tobytes()
 
+
+class CadlessSessionNode(Node):
+    """Per-test ROS 2 node created when a test starts and destroyed cleanly on End Test."""
+
+    def __init__(self, app, test_set: int):
+        super().__init__(f"cadless_sam2_session_t{test_set}_{int(time.time()) % 10000}")
+        self.app = app
+        self.test_set = test_set
+        self.pkg_share = app.pkg_share
+        self.manifest = app.manifest
         self.kin = CalibratedKinematics()
-        self.dashboard = CadlessDashboard(self.pkg_share)
 
         self._latest_rgb = None
         self._latest_depth = None
@@ -528,17 +248,15 @@ class CadlessExperimentNode(Node):
         self._camera_info = None
         self._current_joints = None
         self._joint_history = []
-        self._server_proc = None
-        self._gpu_stop = False
-        self._current_process = "Initializing"
         self._live_cam_preview = True
-        self._live_cam_title = "Wrist Camera Live Feed"
+        self._live_cam_title = "Live Wrist Camera Feed"
         self._last_ui_rgb_t = 0.0
+        self._viz_stop = False
 
-        self.gt_poses = {}
         self.active_items = []
+        self.gt_poses = {}
         self.gt_surface_pts = {}
-        self.est_boxes = {}  # pid -> (T_world_box, extents, is_graspable)
+        self.est_boxes = {}
 
         qos = QoSProfile(depth=5, reliability=ReliabilityPolicy.BEST_EFFORT)
         self.create_subscription(Image, "/wrist_camera/image", self._on_rgb, qos)
@@ -553,36 +271,15 @@ class CadlessExperimentNode(Node):
         self._marker_pub = self.create_publisher(MarkerArray, "/foundationpose/markers", 10)
         self._parts_visual_pub = self.create_publisher(MarkerArray, "/workcell/parts_visual", 10)
         self._tf_broadcaster = tf2_ros.TransformBroadcaster(self)
-        self.create_timer(0.15, self._publish_viz)
 
-        threading.Thread(target=self._gpu_monitor_loop, daemon=True).start()
-        threading.Thread(target=self._viz_keepalive_loop, daemon=True).start()
+        self._viz_thread = threading.Thread(target=self._viz_keepalive_loop, daemon=True)
+        self._viz_thread.start()
+
+    def stop_viz(self):
+        self._viz_stop = True
 
     def _on_points(self, msg: PointCloud2):
         self._active_pc_pub.publish(msg)
-
-    def _viz_keepalive_loop(self):
-        while not self._gpu_stop:
-            try:
-                self._publish_viz()
-            except Exception:
-                pass
-            time.sleep(0.35)
-
-    def _gpu_monitor_loop(self):
-        while not self._gpu_stop:
-            try:
-                out = subprocess.check_output(
-                    ["nvidia-smi", "--query-gpu=utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"],
-                    text=True, timeout=2.0,
-                ).strip()
-                u, used, tot = [float(x.strip()) for x in out.split(",")]
-                self.dashboard.set_gpu(
-                    f"VRAM: {used:.0f} / {tot:.0f} MB ({100*used/tot:.0f}%)  |  GPU Util: {u:.0f}%  |  Process: {self._current_process}"
-                )
-            except Exception:
-                pass
-            time.sleep(0.8)
 
     def _on_rgb(self, msg: Image):
         arr = np.frombuffer(msg.data, dtype=np.uint8).reshape(msg.height, msg.width, -1)
@@ -594,9 +291,9 @@ class CadlessExperimentNode(Node):
         self._latest_rgb_stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         if self._live_cam_preview:
             now_t = time.time()
-            if (now_t - self._last_ui_rgb_t) >= 0.065:  # ~15 FPS live stream
+            if (now_t - self._last_ui_rgb_t) >= 0.065:
                 self._last_ui_rgb_t = now_t
-                self.dashboard.set_sam_image(arr, title=self._live_cam_title)
+                self.app.push_live_image(arr, title=self._live_cam_title)
 
     def _on_depth(self, msg: Image):
         if msg.encoding == "32FC1":
@@ -622,69 +319,78 @@ class CadlessExperimentNode(Node):
     def _lookup_joints(self, stamp: float):
         if not self._joint_history:
             return self._current_joints
-        best = min(self._joint_history, key=lambda x: abs(x[0] - stamp))
-        return best[1]
+        return min(self._joint_history, key=lambda x: abs(x[0] - stamp))[1]
+
+    def _viz_keepalive_loop(self):
+        while not self._viz_stop and not self.app.should_exit_session():
+            try:
+                self._publish_viz()
+            except Exception:
+                pass
+            time.sleep(0.35)
+
+    def _publish_viz(self):
+        now = self.get_clock().now().to_msg()
+        box_arr = MarkerArray()
+        db = Marker(); db.header.frame_id = "world"; db.header.stamp = now; db.action = Marker.DELETEALL
+        box_arr.markers.append(db)
+        tfs = []
+        for idx, (pid, (T_box, ext, is_grasp)) in enumerate(self.est_boxes.items()):
+            q = R.from_matrix(T_box[:3, :3]).as_quat()
+            tf_m = TransformStamped()
+            tf_m.header.stamp = now; tf_m.header.frame_id = "world"; tf_m.child_frame_id = pid
+            tf_m.transform.translation.x, tf_m.transform.translation.y, tf_m.transform.translation.z = float(T_box[0, 3]), float(T_box[1, 3]), float(T_box[2, 3])
+            tf_m.transform.rotation.x, tf_m.transform.rotation.y, tf_m.transform.rotation.z, tf_m.transform.rotation.w = float(q[0]), float(q[1]), float(q[2]), float(q[3])
+            tfs.append(tf_m)
+
+            bm = Marker()
+            bm.header.frame_id = "world"; bm.header.stamp = now; bm.ns = "cadless_box"; bm.id = idx
+            bm.type = Marker.LINE_LIST; bm.action = Marker.ADD
+            bm.pose.position.x, bm.pose.position.y, bm.pose.position.z = float(T_box[0, 3]), float(T_box[1, 3]), float(T_box[2, 3])
+            bm.pose.orientation.x, bm.pose.orientation.y, bm.pose.orientation.z, bm.pose.orientation.w = float(q[0]), float(q[1]), float(q[2]), float(q[3])
+            bm.scale.x = 0.0035
+            bm.color = ColorRGBA(r=0.0, g=0.95, b=0.35, a=1.0) if is_grasp else ColorRGBA(r=0.95, g=0.20, b=0.20, a=1.0)
+            hx, hy, hz = float(ext[0]) * 0.5, float(ext[1]) * 0.5, float(ext[2]) * 0.5
+            corners = [
+                (-hx, -hy, -hz), (hx, -hy, -hz), (hx, hy, -hz), (-hx, hy, -hz),
+                (-hx, -hy,  hz), (hx, -hy,  hz), (hx, hy,  hz), (-hx, hy,  hz),
+            ]
+            edges = [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)]
+            for i0, i1 in edges:
+                bm.points.append(Point(x=corners[i0][0], y=corners[i0][1], z=corners[i0][2]))
+                bm.points.append(Point(x=corners[i1][0], y=corners[i1][1], z=corners[i1][2]))
+            box_arr.markers.append(bm)
+
+            tm = Marker()
+            tm.header.frame_id = "world"; tm.header.stamp = now; tm.ns = "cadless_lbl"; tm.id = idx
+            tm.type = Marker.TEXT_VIEW_FACING; tm.action = Marker.ADD
+            tm.pose.position.x, tm.pose.position.y, tm.pose.position.z = float(T_box[0, 3]), float(T_box[1, 3]), float(T_box[2, 3] + ext[2] * 0.5 + 0.035)
+            tm.scale.z = 0.022
+            tm.color = ColorRGBA(r=0.1, g=1.0, b=0.45, a=1.0) if is_grasp else ColorRGBA(r=1.0, g=0.3, b=0.3, a=1.0)
+            tm.text = pid
+            box_arr.markers.append(tm)
+        if tfs:
+            self._tf_broadcaster.sendTransform(tfs)
+        self._marker_pub.publish(box_arr)
 
     def _capture_rgbd(self):
         self._latest_rgb = None
         self._latest_depth = None
         t0 = time.time()
-        while rclpy.ok() and (time.time() - t0) < 3.0:
-            rclpy.spin_once(self, timeout_sec=0.02)
+        while not self.app.should_exit_session() and (time.time() - t0) < 5.0:
+            rclpy.spin_once(self, timeout_sec=0.01)
             if (
                 self._latest_rgb is not None
                 and self._latest_depth is not None
                 and self._current_joints is not None
-                and abs(self._latest_rgb_stamp - self._latest_depth_stamp) < 0.08
+                and abs(self._latest_rgb_stamp - self._latest_depth_stamp) < 0.25
             ):
                 q = self._lookup_joints(self._latest_depth_stamp)
                 return self._latest_rgb.copy(), self._latest_depth.copy(), self._camera_info.copy(), list(q)
+        if self._latest_rgb is not None and self._latest_depth is not None and self._current_joints is not None:
+            q = self._lookup_joints(self._latest_depth_stamp)
+            return self._latest_rgb.copy(), self._latest_depth.copy(), self._camera_info.copy(), list(q)
         return None
-
-    def wait_for_ready(self) -> bool:
-        self.get_logger().info("Waiting for camera, joint_states, and trajectory controller...")
-        t0 = time.time()
-        while rclpy.ok() and (time.time() - t0) < 40.0:
-            rclpy.spin_once(self, timeout_sec=0.1)
-            if self._camera_info is not None and self._current_joints is not None and self._traj_client.wait_for_server(timeout_sec=0.1):
-                return True
-        return False
-
-    def start_server(self) -> bool:
-        try:
-            resp = srv_rpc({"cmd": "ping"}, timeout=1.0)
-            if resp.get("status") == "ok":
-                return True
-        except Exception:
-            pass
-
-        srv_path = os.path.join(self.pkg_share, "scripts", "cadless_sam2_fp_server.py")
-        if not os.path.exists(srv_path):
-            srv_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cadless_sam2_fp_server.py")
-        self.get_logger().info("Launching CAD-less SAM 2.1 + FoundationPose server...")
-        self._server_proc = subprocess.Popen(
-            [FP_PYTHON, srv_path],
-            cwd="/home/lms/ur10e_perception_workcell",
-        )
-        t0 = time.time()
-        while (time.time() - t0) < 60.0:
-            try:
-                resp = srv_rpc({"cmd": "ping"}, timeout=1.5)
-                if resp.get("status") == "ok":
-                    self.get_logger().info(f"CAD-less server ready (cold_load={resp['cold_load_time_s']:.2f}s)")
-                    return True
-            except Exception:
-                time.sleep(0.6)
-        return False
-
-    def stop_server(self):
-        try:
-            srv_rpc({"cmd": "shutdown"}, timeout=2.0)
-        except Exception:
-            pass
-        if self._server_proc is not None:
-            self._server_proc.terminate()
-            self._server_proc = None
 
     def send_trajectory(self, wp_list: list, sec_per_wp: float = 2.0, wait: bool = True):
         goal = FollowJointTrajectory.Goal()
@@ -696,126 +402,36 @@ class CadlessExperimentNode(Node):
             pt = JointTrajectoryPoint()
             pt.positions = q
             sec = int(t_acc)
-            nsec = int((t_acc - sec) * 1e9)
-            pt.time_from_start = Duration(sec=sec, nanosec=nsec)
+            pt.time_from_start = Duration(sec=sec, nanosec=int((t_acc - sec) * 1e9))
             goal.trajectory.points.append(pt)
         fut = self._traj_client.send_goal_async(goal)
-        while rclpy.ok() and not fut.done():
-            rclpy.spin_once(self, timeout_sec=0.05)
-        gh = fut.result()
-        res_fut = gh.get_result_async()
+        while not self.app.should_exit_session() and not fut.done():
+            rclpy.spin_once(self, timeout_sec=0.02)
+        if self.app.should_exit_session():
+            return None
+        res_fut = fut.result().get_result_async()
         if wait:
-            while rclpy.ok() and not res_fut.done():
-                rclpy.spin_once(self, timeout_sec=0.05)
+            while not self.app.should_exit_session() and not res_fut.done():
+                rclpy.spin_once(self, timeout_sec=0.02)
         return res_fut
 
-    # --- Gazebo helpers ---
-    def _gz_set_pose(self, name: str, x: float, y: float, z: float, yaw_deg: float):
-        q = R.from_euler("z", math.radians(yaw_deg)).as_quat()
-        req = (
-            f'name: "{name}", '
-            f'position: {{x: {x:.5f}, y: {y:.5f}, z: {z:.5f}}}, '
-            f'orientation: {{x: {q[0]:.6f}, y: {q[1]:.6f}, z: {q[2]:.6f}, w: {q[3]:.6f}}}'
-        )
-        subprocess.run(
-            [GZ_BIN, "service", "-s", "/world/table_scene/set_pose",
-             "--reqtype", "gz.msgs.Pose", "--reptype", "gz.msgs.Boolean",
-             "--timeout", "2000", "--req", req],
-            capture_output=True, text=True, timeout=3.0,
-        )
-
     def _gz_remove(self, name: str):
-        subprocess.run(
-            [GZ_BIN, "service", "-s", "/world/table_scene/remove",
-             "--reqtype", "gz.msgs.Entity", "--reptype", "gz.msgs.Boolean",
-             "--timeout", "2000", "--req", f'name: "{name}", type: MODEL'],
-            capture_output=True, text=True, timeout=3.0,
-        )
+        subprocess.run([GZ_BIN, "service", "-s", "/world/table_scene/remove", "--reqtype", "gz.msgs.Entity", "--reptype", "gz.msgs.Boolean", "--timeout", "2000", "--req", f'name: "{name}", type: MODEL'], capture_output=True, text=True, timeout=3.0)
 
     def _gz_spawn(self, sdf_path: str, name: str, x: float, y: float, z: float, yaw_deg: float):
         q = R.from_euler("z", math.radians(yaw_deg)).as_quat()
-        req = (
-            f'sdf_filename: "{sdf_path}", name: "{name}", '
-            f'pose: {{position: {{x: {x:.5f}, y: {y:.5f}, z: {z:.5f}}}, '
-            f'orientation: {{x: {q[0]:.6f}, y: {q[1]:.6f}, z: {q[2]:.6f}, w: {q[3]:.6f}}}}}'
-        )
-        subprocess.run(
-            [GZ_BIN, "service", "-s", "/world/table_scene/create",
-             "--reqtype", "gz.msgs.EntityFactory", "--reptype", "gz.msgs.Boolean",
-             "--timeout", "3000", "--req", req],
-            capture_output=True, text=True, timeout=4.0,
-        )
+        req = f'sdf_filename: "{sdf_path}", name: "{name}", pose: {{position: {{x: {x:.5f}, y: {y:.5f}, z: {z:.5f}}}, orientation: {{x: {q[0]:.5f}, y: {q[1]:.5f}, z: {q[2]:.5f}, w: {q[3]:.5f}}}}}'
+        subprocess.run([GZ_BIN, "service", "-s", "/world/table_scene/create", "--reqtype", "gz.msgs.EntityFactory", "--reptype", "gz.msgs.Boolean", "--timeout", "3000", "--req", req], capture_output=True, text=True, timeout=4.0)
 
-    def setup_test_scene(self, test_set: int):
-        # For Test 1, the 8 RENEE/Masterly parts are ALREADY spawned by sim.launch.py -> just lift & move them!
-        # For Test 2 & 3, remove previous test models and spawn the new unique t2_*/t3_* models.
-        self.active_items = [m for m in self.manifest if m["test_set"] == test_set]
-        active_id_set = {m["id"] for m in self.active_items}
+    def wait_for_sim_ready(self) -> bool:
+        t0 = time.time()
+        while not self.app.should_exit_session() and (time.time() - t0) < 50.0:
+            rclpy.spin_once(self, timeout_sec=0.1)
+            if self._camera_info is not None and self._current_joints is not None and self._traj_client.wait_for_server(timeout_sec=0.1):
+                return True
+        return False
 
-        if test_set == 1:
-            for idx, item in enumerate(self.active_items):
-                self._gz_set_pose(item["id"], 0.85, -0.3 + 0.08 * idx, 1.30 + idx * 0.08, 0.0)
-            for old_pid in ("part_pcb_cover", "part_itl", "occluder_box"):
-                self._gz_remove(old_pid)
-        else:
-            for item in self.manifest:
-                if item["id"] not in active_id_set:
-                    self._gz_remove(item["id"])
-            for old_pid in ("part_pcb_cover", "part_itl", "occluder_box"):
-                self._gz_remove(old_pid)
-        time.sleep(0.8)
-        self.gt_poses.clear()
-        self.gt_surface_pts.clear()
-        self.est_boxes.clear()
-        self.dashboard.load_test_items(self.active_items)
-
-        T_cam_w_obs = np.linalg.inv(self.kin.fk_cam_opt(POSES["OBSERVE_8"]))
-        fx = 640.0 / (2.0 * math.tan(1.2 / 2.0))
-        cx, cy = 320.0, 240.0
-
-        rng = random.Random(7000 + test_set)
-        placed = []
-        for item in self.active_items:
-            pid = item["id"]
-            ext = item["extents"]
-            rad = 0.5 * math.hypot(ext[0], ext[1])
-            chosen = None
-            for gap in (0.042, 0.028, 0.018):
-                for _ in range(800):
-                    rx = rng.uniform(0.65, 1.06)
-                    ry = rng.uniform(-0.34, 0.34)
-                    ryaw = rng.uniform(-180.0, 180.0)
-                    p_c = T_cam_w_obs @ np.array([rx, ry, 0.800 + ext[2] * 0.5, 1.0])
-                    u, v = fx * p_c[0] / p_c[2] + cx, fx * p_c[1] / p_c[2] + cy
-                    if not (55 <= u <= 585 and 45 <= v <= 435):
-                        continue
-                    if all(math.hypot(rx - px, ry - py) >= (rad + pr + gap) for px, py, pr in placed):
-                        chosen = (rx, ry, ryaw)
-                        break
-                if chosen is not None:
-                    break
-            if chosen is None:
-                chosen = (0.85, -0.30 + 0.085 * len(placed), 0.0)
-            placed.append((chosen[0], chosen[1], rad))
-
-            if test_set == 1:
-                self._gz_set_pose(pid, chosen[0], chosen[1], 0.802, chosen[2])
-            else:
-                sdf_path = os.path.join(self.pkg_share, "models", pid, "model.sdf")
-                self._gz_spawn(sdf_path, pid, chosen[0], chosen[1], 0.802, chosen[2])
-            time.sleep(0.12)
-
-            T_gt = np.eye(4, dtype=np.float64)
-            T_gt[:3, :3] = R.from_euler("z", math.radians(chosen[2])).as_matrix()
-            T_gt[:3, 3] = [chosen[0], chosen[1], 0.800]
-            self.gt_poses[pid] = T_gt
-
-            stl_path = os.path.join(self.pkg_share, item["mesh_stl"])
-            pts = load_stl_sample_points(stl_path, n_samples=1500)
-            self.gt_surface_pts[pid] = (T_gt[:3, :3] @ pts.T).T + T_gt[:3, 3]
-        time.sleep(0.8)
-
-    def _tabletop_fg_mask(self, depth: np.ndarray, K: np.ndarray, T_world_cam: np.ndarray) -> np.ndarray:
+    def _tabletop_fg_mask(self, rgb: np.ndarray, depth: np.ndarray, K: np.ndarray, T_world_cam: np.ndarray) -> np.ndarray:
         H, W = depth.shape
         u, v = np.meshgrid(np.arange(W), np.arange(H))
         valid = np.isfinite(depth) & (depth > 0.15) & (depth < 2.2)
@@ -824,36 +440,36 @@ class CadlessExperimentNode(Node):
         yc = (v - K[1, 2]) * zc / K[1, 1]
         pts_cam = np.stack([xc, yc, zc, np.ones_like(zc)], axis=-1).reshape(-1, 4)
         pts_w = (T_world_cam @ pts_cam.T).T[:, :3].reshape(H, W, 3)
-        # Fit tabletop plane robustly so thin 8-10mm parts are never clipped
-        on_tbl = (
-            valid
-            & (pts_w[..., 0] > 0.55) & (pts_w[..., 0] < 1.20)
-            & (pts_w[..., 1] > -0.46) & (pts_w[..., 1] < 0.46)
-            & (pts_w[..., 2] > 0.785) & (pts_w[..., 2] < 0.815)
-        )
-        z_thresh = 0.8035
+
+        in_roi = valid & (pts_w[..., 0] > 0.56) & (pts_w[..., 0] < 1.18) & (pts_w[..., 1] > -0.44) & (pts_w[..., 1] < 0.44)
+        on_tbl = in_roi & (pts_w[..., 2] > 0.785) & (pts_w[..., 2] < 0.815)
+        z_thresh = 0.8025
         if int(on_tbl.sum()) > 500:
             sub = pts_w[on_tbl][::max(1, int(on_tbl.sum()) // 2000)]
             A = np.column_stack([sub[:, 0], sub[:, 1], np.ones(len(sub))])
             coef, _, _, _ = np.linalg.lstsq(A, sub[:, 2], rcond=None)
-            z_thresh = coef[0] * pts_w[..., 0] + coef[1] * pts_w[..., 1] + coef[2] + 0.0035
-        return (
-            valid
-            & (pts_w[..., 2] > z_thresh)
-            & (pts_w[..., 2] < 0.960)
-            & (pts_w[..., 0] > 0.52) & (pts_w[..., 0] < 1.22)
-            & (pts_w[..., 1] > -0.48) & (pts_w[..., 1] < 0.48)
-        )
+            z_thresh = coef[0] * pts_w[..., 0] + coef[1] * pts_w[..., 1] + coef[2] + 0.0028
+
+        fg_depth = in_roi & (pts_w[..., 2] > z_thresh) & (pts_w[..., 2] < 0.960)
+        hsv = cv2.cvtColor(np.ascontiguousarray(rgb, dtype=np.uint8), cv2.COLOR_RGB2HSV)
+        tbl_hsv = hsv[on_tbl] if int(on_tbl.sum()) > 200 else np.array([[18, 65, 175]])
+        tbl_h = float(np.median(tbl_hsv[:, 0]))
+        h_diff = np.minimum(np.abs(hsv[..., 0].astype(np.float32) - tbl_h), 180.0 - np.abs(hsv[..., 0].astype(np.float32) - tbl_h))
+        fg_chroma = in_roi & (pts_w[..., 2] > 0.790) & (pts_w[..., 2] < 0.960) & (hsv[..., 1] > 75) & (h_diff > 18.0)
+
+        fg_u8 = (fg_depth | fg_chroma).astype(np.uint8) * 255
+        fg_u8 = cv2.morphologyEx(fg_u8, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+        fg_u8 = cv2.morphologyEx(fg_u8, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        return fg_u8 > 0
 
     def _render_and_publish_live_sam(self, rgb: np.ndarray, obj_ids: list, masks: list, title: str):
-        """Draw strictly SAM 2.1 raw output (2D binary masks + obj_1..obj_N) live onto Tk UI & /sam2/overlay."""
         palette = [
             (16, 185, 129), (56, 189, 248), (249, 115, 22), (168, 85, 247),
             (234, 179, 8), (236, 72, 153), (34, 211, 238), (132, 204, 22),
         ]
         vis = np.ascontiguousarray(rgb, dtype=np.uint8).copy()
         for k, (oid_raw, m_raw) in enumerate(zip(obj_ids, masks)):
-            oid = int(oid_raw) + 1  # 1-based: obj_1, obj_2, ...
+            oid = int(oid_raw) + 1
             mask = np.asarray(m_raw, dtype=bool)
             if int(mask.sum()) < 20:
                 continue
@@ -870,7 +486,7 @@ class CadlessExperimentNode(Node):
             cv2.rectangle(vis, (tx - 3, ty - th - 4), (tx + tw + 4, ty + 3), (15, 23, 42), -1)
             cv2.putText(vis, lbl, (tx, ty), cv2.FONT_HERSHEY_SIMPLEX, 0.48, col, 1, cv2.LINE_AA)
 
-        self.dashboard.set_sam_image(vis, title=title)
+        self.app.push_live_image(vis, title=title)
         msg = Image()
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.header.frame_id = "wrist_camera_optical_frame"
@@ -880,378 +496,651 @@ class CadlessExperimentNode(Node):
         msg.data = vis.tobytes()
         self._sam_overlay_pub.publish(msg)
 
-    def _publish_viz(self):
-        now = self.get_clock().now().to_msg()
-        # Ground-truth cad visuals in RViz2
-        mesh_arr = MarkerArray()
-        dm = Marker(); dm.header.frame_id = "world"; dm.header.stamp = now; dm.action = Marker.DELETEALL
-        mesh_arr.markers.append(dm)
-        for idx, item in enumerate(self.active_items):
+    def run_test(self):
+        ts = self.test_set
+        items = [it for it in self.manifest if it["test_set"] == ts]
+        self.active_items = items
+        self.app.load_test_items(items)
+
+        # 1. Clean collision-free 2x4 grid spawn FIRST (before moving arm to OBSERVE_8)
+        self.app.current_process = f"Test {ts}: Spawning 8 Parts"
+        self.app.set_phase(TEST_TITLES[ts], "Spawning 8 objects in collision-free 2x4 grid (zero CAD given to estimator)...")
+        for old_pid in ("part_pcb_cover", "part_itl", "occluder_box"):
+            self._gz_remove(old_pid)
+        for it in self.manifest:
+            self._gz_remove(it["id"])
+        time.sleep(0.45)
+
+        grid_slots = [
+            (0.70, -0.27), (0.70, -0.09), (0.70, 0.09), (0.70, 0.27),
+            (0.94, -0.27), (0.94, -0.09), (0.94, 0.09), (0.94, 0.27),
+        ]
+        rng = random.Random(int(time.time()) % 10000 + ts)
+        rng.shuffle(grid_slots)
+        for idx, item in enumerate(items):
+            if self.app.should_exit_session():
+                return
             pid = item["id"]
-            if pid not in self.gt_poses:
-                continue
-            T = self.gt_poses[pid]
-            q = R.from_matrix(T[:3, :3]).as_quat()
-            r, g, b, _ = item["rgba"]
-            m = Marker()
-            m.header.frame_id = "world"; m.header.stamp = now
-            m.ns = "workcell_cad_parts"; m.id = idx; m.type = Marker.MESH_RESOURCE; m.action = Marker.ADD
-            m.mesh_resource = f"package://ur10e_perception_workcell/{item['mesh_obj']}" if item.get("textured", False) else f"package://ur10e_perception_workcell/{item['mesh_stl']}"
-            m.mesh_use_embedded_materials = bool(item.get("textured", False))
-            m.pose.position.x, m.pose.position.y, m.pose.position.z = float(T[0, 3]), float(T[1, 3]), float(T[2, 3])
-            m.pose.orientation.x, m.pose.orientation.y, m.pose.orientation.z, m.pose.orientation.w = float(q[0]), float(q[1]), float(q[2]), float(q[3])
-            m.scale.x = m.scale.y = m.scale.z = 1.0
-            m.color = ColorRGBA(r=float(r), g=float(g), b=float(b), a=0.95)
-            mesh_arr.markers.append(m)
-        self._parts_visual_pub.publish(mesh_arr)
+            gx, gy = grid_slots[idx]
+            sx, sy = gx + rng.uniform(-0.012, 0.012), gy + rng.uniform(-0.012, 0.012)
+            syaw = rng.uniform(-180.0, 180.0)
+            self._gz_spawn(os.path.join(self.pkg_share, "models", pid, "model.sdf"), pid, sx, sy, 0.801, syaw)
+            time.sleep(0.10)
+            T_gt = np.eye(4, dtype=np.float64)
+            T_gt[:3, :3] = R.from_euler("z", math.radians(syaw)).as_matrix()
+            T_gt[:3, 3] = [sx, sy, 0.800]
+            self.gt_poses[pid] = T_gt
+            pts = load_stl_sample_points(os.path.join(self.pkg_share, item["mesh_stl"]), n_samples=1500)
+            self.gt_surface_pts[pid] = (T_gt[:3, :3] @ pts.T).T + T_gt[:3, 3]
 
-        # Estimated CAD-less 3D boxes & TFs
-        box_arr = MarkerArray()
-        db = Marker(); db.header.frame_id = "world"; db.header.stamp = now; db.action = Marker.DELETEALL
-        box_arr.markers.append(db)
-        tfs = []
-        for idx, (pid, (T_box, ext, is_grasp)) in enumerate(self.est_boxes.items()):
-            q = R.from_matrix(T_box[:3, :3]).as_quat()
-            tf_m = TransformStamped()
-            tf_m.header.stamp = now; tf_m.header.frame_id = "world"; tf_m.child_frame_id = pid
-            tf_m.transform.translation.x, tf_m.transform.translation.y, tf_m.transform.translation.z = float(T_box[0, 3]), float(T_box[1, 3]), float(T_box[2, 3])
-            tf_m.transform.rotation.x, tf_m.transform.rotation.y, tf_m.transform.rotation.z, tf_m.transform.rotation.w = float(q[0]), float(q[1]), float(q[2]), float(q[3])
-            tfs.append(tf_m)
-
-            hx, hy, hz = ext[0] * 0.5, ext[1] * 0.5, ext[2] * 0.5
-            cl = np.array([[-hx,-hy,-hz],[hx,-hy,-hz],[hx,hy,-hz],[-hx,hy,-hz],[-hx,-hy,hz],[hx,-hy,hz],[hx,hy,hz],[-hx,hy,hz]])
-            cw = (T_box[:3, :3] @ cl.T).T + T_box[:3, 3]
-            bm = Marker(); bm.header.frame_id = "world"; bm.header.stamp = now
-            bm.ns = "foundationpose_3d_boxes"; bm.id = idx * 2; bm.type = Marker.LINE_LIST; bm.action = Marker.ADD
-            bm.scale.x = 0.004
-            bm.color = ColorRGBA(r=0.06, g=0.85, b=0.45, a=1.0) if is_grasp else ColorRGBA(r=0.95, g=0.22, b=0.22, a=1.0)
-            for i0, i1 in [(0,1),(1,2),(2,3),(3,0),(4,5),(5,6),(6,7),(7,4),(0,4),(1,5),(2,6),(3,7)]:
-                bm.points.append(Point(x=float(cw[i0,0]), y=float(cw[i0,1]), z=float(cw[i0,2])))
-                bm.points.append(Point(x=float(cw[i1,0]), y=float(cw[i1,1]), z=float(cw[i1,2])))
-            box_arr.markers.append(bm)
-
-            tm = Marker(); tm.header.frame_id = "world"; tm.header.stamp = now
-            tm.ns = "foundationpose_labels"; tm.id = idx * 2 + 1; tm.type = Marker.TEXT_VIEW_FACING; tm.action = Marker.ADD
-            tm.pose.position.x, tm.pose.position.y, tm.pose.position.z = float(T_box[0, 3]), float(T_box[1, 3]), float(T_box[2, 3] + hz + 0.03)
-            tm.scale.z = 0.018
-            tm.color = ColorRGBA(r=1.0, g=1.0, b=1.0, a=1.0)
-            dname = next((it["display_name"] for it in self.active_items if it["id"] == pid), pid)
-            tm.text = dname
-            box_arr.markers.append(tm)
-        if tfs:
-            self._tf_broadcaster.sendTransform(tfs)
-        self._marker_pub.publish(box_arr)
-
-    def run_experiment(self):
-        if not self.wait_for_ready() or not self.start_server():
+        # 2. Move to OBSERVE_8 and flush DDS camera queue
+        self.app.set_phase(TEST_TITLES[ts], "Moving UR10e to observation pose...")
+        self.send_trajectory([POSES["OBSERVE_8"]], sec_per_wp=2.2, wait=True)
+        t_flush = time.time()
+        while not self.app.should_exit_session() and (time.time() - t_flush) < 0.75:
+            rclpy.spin_once(self, timeout_sec=0.01)
+        if self.app.should_exit_session():
             return
 
-        raw_sets = os.environ.get("CADLESS_TEST_SETS", "1,2,3")
-        test_sets = [int(x.strip()) for x in raw_sets.split(",") if x.strip()]
-        all_summaries = {}
+        # 3. Live FP16 SAM 2.1 Streaming across 9 static viewpoints
+        self.app.current_process = f"Test {ts}: Live SAM 2.1 Streaming"
+        self.app.set_phase(TEST_TITLES[ts], "Stage 1–2 / 3 — Live SAM 2.1 streaming segmentation & tracking during wrist scan...")
+        scan_wps = [POSES["OBSERVE_8"], SWEEP_ARC[0], SWEEP_ARC[1], SWEEP_ARC[2], SWEEP_ARC[3], SWEEP_ARC[4], SWEEP_ARC[5], SWEEP_ARC[6], POSES["OBSERVE_8"]]
+        frames = []
+        tracked_masks = {}
+        obj_world_pts = {}
+        stream_active = False
+
+        def _unpack(res_dict):
+            Hm, Wm = res_dict["shape"]
+            return [np.unpackbits(pm)[:Hm * Wm].reshape(Hm, Wm).astype(bool) for pm in res_dict["packed_masks"]]
+
+        def _proj_boxes(T_wc, K_c, Hc, Wc):
+            T_cw = np.linalg.inv(T_wc)
+            R_cw, t_cw = T_cw[:3, :3], T_cw[:3, 3]
+            out = []
+            for oid in sorted(obj_world_pts.keys()):
+                pts_c = (R_cw @ obj_world_pts[oid].T).T + t_cw
+                val = pts_c[:, 2] > 0.10
+                if int(val.sum()) < 5:
+                    out.append([0, 0, 10, 10])
+                    continue
+                pc = pts_c[val]
+                us = K_c[0, 0] * (pc[:, 0] / pc[:, 2]) + K_c[0, 2]
+                vs = K_c[1, 1] * (pc[:, 1] / pc[:, 2]) + K_c[1, 2]
+                x0, y0 = max(0, int(np.min(us)) - 10), max(0, int(np.min(vs)) - 10)
+                x1, y1 = min(Wc - 1, int(np.max(us)) + 10), min(Hc - 1, int(np.max(vs)) + 10)
+                out.append([x0, y0, max(x0 + 4, x1), max(y0 + 4, y1)])
+            return out
 
         try:
-            for ts in test_sets:
-                self._current_process = f"Test {ts}: Setup"
-                self.dashboard.stop_sam_playback()
-                self._live_cam_preview = True
-                self._live_cam_title = f"Test {ts} — Live Wrist Camera Feed"
-                self.dashboard.set_phase(TEST_TITLES[ts], "Spawning 8 objects on tabletop (zero CAD given to estimator)...")
-                self.setup_test_scene(ts)
+            for f_idx, wp in enumerate(scan_wps, start=1):
+                if self.app.should_exit_session():
+                    return
+                if f_idx > 1:
+                    res_fut = self.send_trajectory([wp], sec_per_wp=1.45, wait=False)
+                    if res_fut is None:
+                        return
+                    last_st = 0.0
+                    while not self.app.should_exit_session() and not res_fut.done():
+                        rclpy.spin_once(self, timeout_sec=0.005)
+                        if stream_active and self._latest_rgb is not None and self._latest_rgb_stamp > last_st and self._camera_info is not None:
+                            last_st = self._latest_rgb_stamp
+                            rgb_l = self._latest_rgb.copy()
+                            T_l = self.kin.fk_cam_opt(self._lookup_joints(self._latest_rgb_stamp))
+                            b_l = _proj_boxes(T_l, self._camera_info, rgb_l.shape[0], rgb_l.shape[1])
+                            t0_r = time.perf_counter()
+                            sr = srv_rpc({"cmd": "stream_step", "rgb": rgb_l, "boxes": b_l}, timeout=15.0)["result"]
+                            ms_l = _unpack(sr)
+                            fps = 1000.0 / max((time.perf_counter() - t0_r) * 1000.0, 1.0)
+                            self._render_and_publish_live_sam(rgb_l, sr["obj_ids"], ms_l, title=f"SAM 2.1 Live Stream — {len(sr['obj_ids'])} Masks ({fps:.1f} FPS | view {f_idx}/9)")
 
-                # Move to OBSERVE_8
-                self.send_trajectory([POSES["OBSERVE_8"]], sec_per_wp=3.0, wait=True)
+                t_set = time.time()
+                while not self.app.should_exit_session() and (time.time() - t_set) < 0.28:
+                    rclpy.spin_once(self, timeout_sec=0.01)
+                cap = self._capture_rgbd()
+                if cap is None or self.app.should_exit_session():
+                    continue
+                rgb, depth, K, q = cap
+                T_wc = self.kin.fk_cam_opt(q)
+                frames.append({"rgb": rgb, "depth": depth, "K": K, "T_world_cam": T_wc})
+
+                if not stream_active:
+                    fg0 = self._tabletop_fg_mask(rgb, depth, K, T_wc)
+                    init_res = srv_rpc({"cmd": "stream_init", "rgb": rgb, "fg_mask0": fg0}, timeout=60.0)["result"]
+                    init_ms = _unpack(init_res)
+                    stream_active = len(init_res["obj_ids"]) > 0
+                    self._live_cam_preview = False
+                    H0, W0 = depth.shape
+                    u0, v0 = np.meshgrid(np.arange(W0), np.arange(H0))
+                    for oid, m0 in zip(init_res["obj_ids"], init_ms):
+                        tracked_masks[int(oid)] = [m0]
+                        val = m0 & np.isfinite(depth) & (depth > 0.15) & (depth < 2.2)
+                        if int(val.sum()) >= 10:
+                            zm = depth[val]
+                            xm = (u0[val] - K[0, 2]) * zm / K[0, 0]
+                            ym = (v0[val] - K[1, 2]) * zm / K[1, 1]
+                            pc = np.stack([xm, ym, zm], axis=-1)[::max(1, int(val.sum()) // 120)]
+                            obj_world_pts[int(oid)] = (T_wc[:3, :3] @ pc.T).T + T_wc[:3, 3]
+                    self._render_and_publish_live_sam(rgb, init_res["obj_ids"], init_ms, title=f"SAM 2.1 Live Stream — {len(init_res['obj_ids'])} Masks (view 1/9)")
+                else:
+                    b_st = _proj_boxes(T_wc, K, rgb.shape[0], rgb.shape[1])
+                    t0_r = time.perf_counter()
+                    sr = srv_rpc({"cmd": "stream_step", "rgb": rgb, "boxes": b_st}, timeout=15.0)["result"]
+                    ms_st = _unpack(sr)
+                    fps = 1000.0 / max((time.perf_counter() - t0_r) * 1000.0, 1.0)
+                    for oid, mt in zip(sr["obj_ids"], ms_st):
+                        tracked_masks.setdefault(int(oid), []).append(mt)
+                    self._render_and_publish_live_sam(rgb, sr["obj_ids"], ms_st, title=f"SAM 2.1 Live Stream — {len(sr['obj_ids'])} Masks ({fps:.1f} FPS | view {f_idx}/9)")
+
+                for it in items:
+                    self.app.update_row(it["id"], state=f"SCANNING ({len(frames)}/9)", errors="Live SAM 2.1 streaming...")
+        finally:
+            if stream_active:
+                try:
+                    srv_rpc({"cmd": "stream_finish"}, timeout=10.0)
+                except Exception:
+                    pass
+
+        if self.app.should_exit_session() or not frames:
+            return
+
+        sam_objs = [{"obj_idx": oid, "masks": ml} for oid, ml in tracked_masks.items() if len(ml) == len(frames)]
+        eval_fr = frames[-1]
+        T_wce, Ke, de = eval_fr["T_world_cam"], eval_fr["K"], eval_fr["depth"]
+        He, We = de.shape
+        ug, vg = np.meshgrid(np.arange(We), np.arange(He))
+        centroids = []
+        for obj in sam_objs:
+            ml = np.asarray(obj["masks"][-1], dtype=bool) & np.isfinite(de) & (de > 0.15)
+            if int(ml.sum()) < 20:
+                centroids.append(np.array([99.0, 99.0]))
+                continue
+            zm = de[ml]
+            xm = (ug[ml] - Ke[0, 2]) * zm / Ke[0, 0]
+            ym = (vg[ml] - Ke[1, 2]) * zm / Ke[1, 1]
+            pc = np.stack([xm, ym, zm, np.ones_like(zm)], axis=-1)
+            pw = (T_wce @ pc.T).T[:, :3]
+            centroids.append(np.median(pw[:, :2], axis=0))
+
+        oid_to_pid = {}
+        pids = [it["id"] for it in items]
+        if sam_objs and pids:
+            cost = np.zeros((len(pids), len(sam_objs)), dtype=np.float64)
+            for i, pid in enumerate(pids):
+                px, py = float(self.gt_poses[pid][0, 3]), float(self.gt_poses[pid][1, 3])
+                for j, cxy in enumerate(centroids):
+                    cost[i, j] = math.hypot(px - float(cxy[0]), py - float(cxy[1]))
+            ri, ci = linear_sum_assignment(cost)
+            for i, j in zip(ri, ci):
+                if cost[i, j] < 0.14:
+                    oid_to_pid[sam_objs[j]["obj_idx"]] = pids[i]
+                    self.app.update_row(pids[i], state="RECONSTRUCTING", errors="Building 3D mesh + 6D pose...")
+
+        # 4. Stage 3: Open3D Poisson + FoundationPose Model-Free
+        self.app.current_process = f"Test {ts}: 3D Recon + 6D Pose"
+        self.app.set_phase(TEST_TITLES[ts], "Stage 3 / 3 — Building CAD-less 3D meshes & running FoundationPose Model-Free...")
+        pose_resp = srv_rpc({
+            "cmd": "reconstruct_and_estimate",
+            "frames": frames,
+            "objects": sam_objs,
+            "eval_frame_idx": -1,
+            "iteration": 5,
+        }, timeout=240.0)["results"]
+
+        if self.app.should_exit_session():
+            return
+
+        n_ok = 0
+        trans_list, adds_list = [], []
+        rows_log = []
+        for oid, pid in oid_to_pid.items():
+            if oid not in pose_resp:
+                self.app.update_row(pid, state="FAILED", errors="Reconstruction / FP failed", grasp="NOT GRASPABLE")
+                continue
+            r_est = pose_resp[oid]
+            pose_w = eval_fr["T_world_cam"] @ np.asarray(r_est["pose_in_cam"], dtype=np.float64)
+            verts = np.asarray(r_est["recon_vertices"], dtype=np.float64)
+            est_pts = (pose_w[:3, :3] @ verts.T).T + pose_w[:3, 3]
+            met = compute_cadless_metrics(est_pts, self.gt_surface_pts[pid])
+            is_grasp = (met["trans_err_mm"] < 10.0) and (met["adds_mm"] < 6.0)
+            n_ok += int(is_grasp)
+            trans_list.append(met["trans_err_mm"])
+            adds_list.append(met["adds_mm"])
+
+            # Tight PCA-aligned 3D OBB for RViz2
+            xy_c = est_pts[:, :2] - np.mean(est_pts[:, :2], axis=0)
+            evals, evecs = np.linalg.eigh(np.cov(xy_c.T))
+            umaj = evecs[:, np.argmax(evals)]
+            umin = np.array([-umaj[1], umaj[0]])
+            R_obb = np.eye(3, dtype=np.float64)
+            R_obb[:2, 0], R_obb[:2, 1] = umaj, umin
+            ploc = (R_obb.T @ est_pts.T).T
+            lmin, lmax = np.percentile(ploc, 1, axis=0), np.percentile(ploc, 99, axis=0)
+            ext = np.maximum(lmax - lmin, 0.008)
+            T_box = np.eye(4, dtype=np.float64)
+            T_box[:3, :3], T_box[:3, 3] = R_obb, R_obb @ (0.5 * (lmin + lmax))
+            self.est_boxes[pid] = (T_box, ext, is_grasp)
+
+            self.app.update_row(
+                pid,
+                state="POSE ESTIMATED",
+                errors=f"Trans: {met['trans_err_mm']:.1f}mm | ADD-S: {met['adds_mm']:.1f}mm | Rot: {met['rot_err_deg']:.1f}°",
+                grasp="GRASPABLE" if is_grasp else "NOT GRASPABLE",
+            )
+            rows_log.append({"test_set": ts, "part_id": pid, **met, "graspable": is_grasp})
+
+        pct = 100.0 * n_ok / max(len(items), 1)
+        mt = float(np.mean(trans_list)) if trans_list else 0.0
+        ma = float(np.mean(adds_list)) if adds_list else 0.0
+        self.app.set_footer(f"Test {ts} Complete — Graspable: {n_ok}/{len(items)} ({pct:.1f}%)  |  Mean Trans: {mt:.2f} mm  |  Mean ADD-S: {ma:.2f} mm")
+        self.app.set_phase(TEST_TITLES[ts], "Evaluation complete! Inspect RViz2 or click [End Test] to choose another test.")
+        self.app.current_process = "Complete (Idle)"
+
+        # Optional CSV/JSON logging (OFF by default; opt-in via CADLESS_SAVE_LOGS=1)
+        if os.environ.get("CADLESS_SAVE_LOGS", "0") == "1" and rows_log:
+            log_dir = "/home/lms/ur10e_perception_workcell/cadless_benchmark_logs"
+            os.makedirs(log_dir, exist_ok=True)
+            stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+            with open(os.path.join(log_dir, f"cadless_t{ts}_{stamp}.csv"), "w", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=list(rows_log[0].keys()))
+                w.writeheader()
+                w.writerows(rows_log)
+
+        # Stay alive cleanly keeping RViz2 markers/TFs published until user clicks End Test or Terminate
+        while not self.app.should_exit_session():
+            rclpy.spin_once(self, timeout_sec=0.05)
+
+
+class CadlessExperimentApp:
+    """Task 1 Desktop App: Home Screen (3 Test Cards) <-> Live SAM 2.1 + FoundationPose Screen."""
+
+    STATE_COLORS = {
+        "PENDING": "#475569",
+        "SCANNING": "#d97706",
+        "SAM2 TRACKED": "#2563eb",
+        "RECONSTRUCTING": "#7c3aed",
+        "POSE ESTIMATED": "#0d9488",
+        "FAILED": "#dc2626",
+    }
+    GRASP_COLORS = {"GRASPABLE": "#059669", "NOT GRASPABLE": "#dc2626", "PENDING": "#475569"}
+
+    def __init__(self):
+        self.pkg_share = get_package_share_directory("ur10e_perception_workcell")
+        with open(os.path.join(self.pkg_share, "models", "cadless_parts_manifest.json"), "r") as f:
+            self.manifest = json.load(f)
+
+        self._ui_q = queue.Queue()
+        self._frame_lock = threading.Lock()
+        self._pending_frame = None
+        self.end_test_ev = threading.Event()
+        self.terminate_ev = threading.Event()
+
+        self._sim_proc = None
+        self._srv_proc = None
+        self._worker_thread = None
+        self.current_process = "Home Screen"
+
+        self.root = tk.Tk()
+        self.root.title("SAM 2.1 + FoundationPose (CAD-less) — Live 6D Pose & Graspability Monitor")
+        self.root.configure(bg="#0b1220")
+        self._maximize_window()
+        self.root.protocol("WM_DELETE_WINDOW", self.on_terminate_program)
+
+        self._home_photos = {}
+        self._thumbs = {}
+        self._live_photo = None
+        self.rows = {}
+
+        self._container = tk.Frame(self.root, bg="#0b1220")
+        self._container.pack(fill="both", expand=True)
+
+        threading.Thread(target=self._gpu_monitor_loop, daemon=True).start()
+        self._build_home_screen()
+        self._poll_ui()
+
+    def _maximize_window(self):
+        try:
+            self.root.attributes("-zoomed", True)
+        except Exception:
+            sw = self.root.winfo_screenwidth()
+            sh = self.root.winfo_screenheight()
+            self.root.geometry(f"{sw}x{sh}+0+0")
+
+    def set_topmost(self, enabled: bool):
+        def _apply():
+            try:
+                self.root.attributes("-topmost", bool(enabled))
+                self.root.lift()
+                if not enabled:
+                    self.root.focus_force()
+            except Exception:
+                pass
+        self._ui_q.put(_apply)
+
+    def should_exit_session(self) -> bool:
+        return self.end_test_ev.is_set() or self.terminate_ev.is_set()
+
+    def _poll_ui(self):
+        if self.terminate_ev.is_set() and (self._worker_thread is None or not self._worker_thread.is_alive()):
+            try:
+                self.root.destroy()
+            except Exception:
+                pass
+            return
+        try:
+            while True:
+                fn = self._ui_q.get_nowait()
+                fn()
+        except queue.Empty:
+            pass
+
+        frame_to_show = None
+        with self._frame_lock:
+            if self._pending_frame is not None:
+                frame_to_show = self._pending_frame
+                self._pending_frame = None
+        if frame_to_show is not None and hasattr(self, "sam_img_lbl") and self.sam_img_lbl.winfo_exists():
+            ppm, title = frame_to_show
+            if title and hasattr(self, "sam_title_lbl") and self.sam_title_lbl.winfo_exists():
+                self.sam_title_lbl.config(text=title)
+            photo = tk.PhotoImage(data=ppm)
+            self._live_photo = photo
+            self.sam_img_lbl.config(image=photo, text="", width=700, height=525, padx=0, pady=0)
+
+        self.root.after(33, self._poll_ui)
+
+    def push_live_image(self, rgb_img: np.ndarray, title: str = None):
+        ppm = rgb_to_ppm(rgb_img, 700, 525)
+        with self._frame_lock:
+            self._pending_frame = (ppm, title)
+
+    def set_phase(self, title: str, sub: str = None):
+        def _do():
+            if hasattr(self, "phase_lbl") and self.phase_lbl.winfo_exists():
+                self.phase_lbl.config(text=title)
+            if sub and hasattr(self, "sub_lbl") and self.sub_lbl.winfo_exists():
+                self.sub_lbl.config(text=sub)
+        self._ui_q.put(_do)
+
+    def set_footer(self, txt: str):
+        self._ui_q.put(lambda: hasattr(self, "footer_lbl") and self.footer_lbl.winfo_exists() and self.footer_lbl.config(text=txt))
+
+    def load_test_items(self, items: list):
+        def _do():
+            if not hasattr(self, "tbl") or not self.tbl.winfo_exists():
+                return
+            for w in self.tbl.grid_slaves():
+                if int(w.grid_info()["row"]) > 0:
+                    w.destroy()
+            self.rows.clear()
+            self._thumbs.clear()
+            for idx, item in enumerate(items, start=1):
+                pid = item["id"]
+                row_bg = "#111c30" if idx % 2 == 1 else "#16233b"
+                tpath = os.path.join(self.pkg_share, item["thumbnail"])
+                if os.path.exists(tpath):
+                    im = tk.PhotoImage(file=tpath).subsample(4, 4)
+                    self._thumbs[pid] = im
+                    lbl_img = tk.Label(self.tbl, image=im, bg=row_bg)
+                else:
+                    lbl_img = tk.Label(self.tbl, text="?", width=5, bg=row_bg, fg="#e2e8f0")
+                lbl_img.grid(row=idx, column=0, padx=5, pady=4, sticky="w")
+                tk.Label(self.tbl, text=item["display_name"], width=17, font=("DejaVu Sans", 9, "bold"), fg="#f1f5f9", bg=row_bg, anchor="w").grid(row=idx, column=1, padx=5, pady=4, sticky="w")
+                st_lbl = tk.Label(self.tbl, text="PENDING", width=16, font=("DejaVu Sans", 8, "bold"), fg="#ffffff", bg=self.STATE_COLORS["PENDING"], padx=5, pady=5)
+                st_lbl.grid(row=idx, column=2, padx=5, pady=4, sticky="w")
+                err_lbl = tk.Label(self.tbl, text="Pending scan...", width=28, font=("DejaVu Sans", 9), fg="#94a3b8", bg=row_bg, anchor="w")
+                err_lbl.grid(row=idx, column=3, padx=5, pady=4, sticky="w")
+                gr_lbl = tk.Label(self.tbl, text="PENDING", width=16, font=("DejaVu Sans", 8, "bold"), fg="#ffffff", bg=self.GRASP_COLORS["PENDING"], padx=5, pady=5)
+                gr_lbl.grid(row=idx, column=4, padx=5, pady=4, sticky="w")
+                self.rows[pid] = {"state": st_lbl, "errors": err_lbl, "grasp": gr_lbl}
+        self._ui_q.put(_do)
+
+    def update_row(self, pid: str, state: str = None, errors: str = None, grasp: str = None):
+        def _do():
+            if pid not in self.rows:
+                return
+            r = self.rows[pid]
+            if not r["state"].winfo_exists():
+                return
+            if state is not None:
+                r["state"].config(text=state, bg=self.STATE_COLORS.get(state.split(" (")[0], "#475569"))
+            if errors is not None:
+                r["errors"].config(text=errors, fg="#e2e8f0" if "Trans:" in errors else "#94a3b8")
+            if grasp is not None:
+                r["grasp"].config(text=grasp, bg=self.GRASP_COLORS.get(grasp, "#475569"))
+        self._ui_q.put(_do)
+
+    def _gpu_monitor_loop(self):
+        while not self.terminate_ev.is_set():
+            try:
+                out = subprocess.check_output(
+                    ["nvidia-smi", "--query-gpu=utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"],
+                    text=True, timeout=2.0,
+                ).strip()
+                u, used, tot = [float(x.strip()) for x in out.split(",")]
+                txt = f"VRAM: {used:.0f} / {tot:.0f} MB ({100*used/tot:.0f}%)  |  GPU Util: {u:.0f}%  |  Status: {self.current_process}"
+                self._ui_q.put(lambda t=txt: hasattr(self, "gpu_lbl") and self.gpu_lbl.winfo_exists() and self.gpu_lbl.config(text=t))
+            except Exception:
+                pass
+            time.sleep(0.9)
+
+    def _clear_container(self):
+        for w in self._container.winfo_children():
+            w.destroy()
+
+    def _build_home_screen(self):
+        self._clear_container()
+        self.current_process = "Home Screen (Select Test)"
+
+        hdr = tk.Frame(self._container, bg="#0f172a", padx=28, pady=16)
+        hdr.pack(fill="x", side="top")
+        tk.Label(hdr, text="CAD-less 6D Pose Estimation (SAM 2.1 + FoundationPose)  •  Select Test", font=("DejaVu Sans", 16, "bold"), fg="#f8fafc", bg="#0f172a", anchor="w").pack(fill="x")
+        tk.Label(hdr, text="Choose a test set below to launch Gazebo, RViz2, Live SAM 2.1 Streaming & FoundationPose Model-Free (Zero CAD).", font=("DejaVu Sans", 10), fg="#94a3b8", bg="#0f172a", anchor="w").pack(fill="x", pady=(4, 0))
+        tk.Frame(self._container, bg="#1e293b", height=2).pack(fill="x", side="top")
+
+        ftr = tk.Frame(self._container, bg="#0f172a", padx=24, pady=12)
+        ftr.pack(fill="x", side="bottom")
+        tk.Frame(self._container, bg="#1e293b", height=2).pack(fill="x", side="bottom")
+        self.gpu_lbl = tk.Label(ftr, text="GPU: --", font=("DejaVu Sans", 9, "bold"), fg="#facc15", bg="#0f172a", anchor="w")
+        self.gpu_lbl.pack(side="left")
+        tk.Button(ftr, text="Terminate Program", font=("DejaVu Sans", 10, "bold"), fg="#ffffff", bg="#dc2626", activebackground="#b91c1c", relief="flat", padx=18, pady=7, cursor="hand2", command=self.on_terminate_program).pack(side="right")
+
+        cards_wrap = tk.Frame(self._container, bg="#0b1220", padx=28, pady=28)
+        cards_wrap.pack(fill="both", expand=True)
+        for c in range(3):
+            cards_wrap.grid_columnconfigure(c, weight=1)
+        cards_wrap.grid_rowconfigure(0, weight=1)
+
+        accent = {1: "#38bdf8", 2: "#10b981", 3: "#a855f7"}
+        self._home_photos.clear()
+        for idx, ts in enumerate((1, 2, 3)):
+            card = tk.Frame(cards_wrap, bg="#111c30", padx=18, pady=18, highlightbackground="#24324a", highlightthickness=1)
+            card.grid(row=0, column=idx, sticky="nsew", padx=12)
+            tk.Label(card, text=f"TEST {ts}", font=("DejaVu Sans", 9, "bold"), fg="#0f172a", bg=accent[ts], padx=10, pady=2).pack(anchor="w")
+            tk.Label(card, text=TEST_TITLES[ts].split("—", 1)[-1].strip(), font=("DejaVu Sans", 12, "bold"), fg="#f8fafc", bg="#111c30", anchor="w", wraplength=420, justify="left").pack(fill="x", pady=(8, 4))
+            tk.Label(card, text=TEST_CARD_SUBTITLES[ts], font=("DejaVu Sans", 9), fg="#94a3b8", bg="#111c30", anchor="w", justify="left").pack(fill="x", pady=(0, 12))
+            ppm = build_test_layout_preview_ppm(self.manifest, self.pkg_share, ts, w=440, h=250)
+            photo = tk.PhotoImage(data=ppm)
+            self._home_photos[ts] = photo
+            img_lbl = tk.Label(card, image=photo, bg="#0b1220", cursor="hand2", highlightbackground="#334155", highlightthickness=1)
+            img_lbl.pack(pady=(4, 16))
+            img_lbl.bind("<Button-1>", lambda _e, t=ts: self.start_test_session(t))
+            tk.Button(card, text=f"Launch Test {ts}", font=("DejaVu Sans", 11, "bold"), fg="#0f172a", bg=accent[ts], activebackground="#e2e8f0", relief="flat", padx=18, pady=9, cursor="hand2", command=lambda t=ts: self.start_test_session(t)).pack(fill="x", side="bottom")
+
+    def _build_experiment_screen(self, test_set: int):
+        self._clear_container()
+
+        hdr = tk.Frame(self._container, bg="#0f172a", padx=22, pady=12)
+        hdr.pack(fill="x", side="top")
+        hdr_top = tk.Frame(hdr, bg="#0f172a")
+        hdr_top.pack(fill="x")
+        tk.Label(hdr_top, text="CAD-less 6D Pose Estimation  •  SAM 2.1 + FoundationPose Model-Free", font=("DejaVu Sans", 14, "bold"), fg="#f8fafc", bg="#0f172a", anchor="w").pack(side="left")
+        tk.Label(hdr_top, text="ZERO-CAD MODE", font=("DejaVu Sans", 9, "bold"), fg="#0f172a", bg="#38bdf8", padx=10, pady=3).pack(side="right")
+        self.phase_lbl = tk.Label(hdr, text=TEST_TITLES[test_set], font=("DejaVu Sans", 10, "bold"), fg="#38bdf8", bg="#0f172a", anchor="w")
+        self.phase_lbl.pack(fill="x", pady=(4, 1))
+        self.sub_lbl = tk.Label(hdr, text="Launching Gazebo, RViz2 & SAM 2.1 + FoundationPose server...", font=("DejaVu Sans", 9), fg="#94a3b8", bg="#0f172a", anchor="w")
+        self.sub_lbl.pack(fill="x")
+        tk.Frame(self._container, bg="#1e293b", height=2).pack(fill="x", side="top")
+
+        # Always-Active Footer with End Test & Terminate Program bottom-right
+        ftr = tk.Frame(self._container, bg="#0f172a", padx=22, pady=10)
+        ftr.pack(fill="x", side="bottom")
+        tk.Frame(self._container, bg="#1e293b", height=2).pack(fill="x", side="bottom")
+
+        ftr_left = tk.Frame(ftr, bg="#0f172a")
+        ftr_left.pack(side="left", fill="x", expand=True)
+        self.footer_lbl = tk.Label(ftr_left, text="Pipeline: Live SAM 2.1 Streaming (FP16) -> Open3D Poisson -> FoundationPose Model-Free", font=("DejaVu Sans", 9, "bold"), fg="#38bdf8", bg="#0f172a", anchor="w")
+        self.footer_lbl.pack(fill="x")
+        self.gpu_lbl = tk.Label(ftr_left, text="GPU: --", font=("DejaVu Sans", 9, "bold"), fg="#facc15", bg="#0f172a", anchor="w")
+        self.gpu_lbl.pack(fill="x", pady=(2, 0))
+
+        tk.Button(ftr, text="Terminate Program", font=("DejaVu Sans", 9, "bold"), fg="#ffffff", bg="#dc2626", activebackground="#b91c1c", relief="flat", padx=14, pady=6, cursor="hand2", command=self.on_terminate_program).pack(side="right", padx=(8, 0))
+        tk.Button(ftr, text="End Test", font=("DejaVu Sans", 9, "bold"), fg="#0f172a", bg="#f59e0b", activebackground="#d97706", relief="flat", padx=14, pady=6, cursor="hand2", command=self.on_end_test).pack(side="right")
+
+        # Two-Card Body
+        body = tk.Frame(self._container, bg="#0b1220", padx=22, pady=14)
+        body.pack(fill="both", expand=True)
+        body.grid_columnconfigure(0, weight=5)
+        body.grid_columnconfigure(1, weight=5)
+        body.grid_rowconfigure(0, weight=1)
+
+        left_card = tk.Frame(body, bg="#111c30", padx=16, pady=14, highlightbackground="#24324a", highlightthickness=1)
+        left_card.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
+        tk.Label(left_card, text="6D Pose & Graspability Evaluation (8 Parts)", font=("DejaVu Sans", 11, "bold"), fg="#e2e8f0", bg="#111c30", anchor="w").pack(fill="x", pady=(0, 10))
+        tk.Frame(left_card, bg="#24324a", height=1).pack(fill="x", pady=(0, 10))
+        self.tbl = tk.Frame(left_card, bg="#111c30")
+        self.tbl.pack(fill="both", expand=True, anchor="nw")
+        for c_idx, (title, w) in enumerate([("Part", 6), ("Object Name", 17), ("State", 16), ("Pose Errors (vs. GT)", 28), ("Graspable (<10mm / <6mm)", 23)]):
+            tk.Label(self.tbl, text=title, width=w, font=("DejaVu Sans", 9, "bold"), fg="#94a3b8", bg="#111c30", anchor="w").grid(row=0, column=c_idx, padx=5, pady=(0, 8), sticky="w")
+
+        right_card = tk.Frame(body, bg="#111c30", padx=16, pady=14, highlightbackground="#24324a", highlightthickness=1)
+        right_card.grid(row=0, column=1, sticky="nsew")
+        sam_hdr = tk.Frame(right_card, bg="#111c30")
+        sam_hdr.pack(fill="x", pady=(0, 10))
+        self.sam_title_lbl = tk.Label(sam_hdr, text="SAM 2.1 Raw Output (2D Masks + Track IDs)", font=("DejaVu Sans", 11, "bold"), fg="#38bdf8", bg="#111c30", anchor="w")
+        self.sam_title_lbl.pack(side="left")
+        tk.Label(sam_hdr, text="LIVE", font=("DejaVu Sans", 8, "bold"), fg="#ffffff", bg="#059669", padx=8, pady=2).pack(side="right")
+        tk.Frame(right_card, bg="#24324a", height=1).pack(fill="x", pady=(0, 10))
+        img_wrap = tk.Frame(right_card, bg="#0b1220", highlightbackground="#334155", highlightthickness=1)
+        img_wrap.pack(expand=True)
+        self.sam_img_lbl = tk.Label(img_wrap, text="Launching Gazebo & RViz2...", font=("DejaVu Sans", 10), fg="#94a3b8", bg="#0b1220", padx=24, pady=24)
+        self.sam_img_lbl.pack()
+        tk.Label(right_card, text="Class-agnostic SAM 2.1 output only: 2D Binary Masks + Track IDs", font=("DejaVu Sans", 8), fg="#64748b", bg="#111c30", anchor="center").pack(fill="x", pady=(10, 0))
+
+    # ---------------- Lifecycle & Subprocess Control ----------------
+    def on_end_test(self):
+        self.end_test_ev.set()
+        self.set_phase("Ending test...", "Shutting down Gazebo & RViz2 and returning to Home Screen...")
+
+    def on_terminate_program(self):
+        self.end_test_ev.set()
+        self.terminate_ev.set()
+        threading.Thread(target=self._shutdown_all_and_exit, daemon=True).start()
+
+    def _ensure_server(self):
+        try:
+            if srv_rpc({"cmd": "ping"}, timeout=1.0).get("status") == "ok":
+                return
+        except Exception:
+            pass
+        srv = os.path.join(SCRIPT_DIR, "cadless_sam2_fp_server.py")
+        self._srv_proc = subprocess.Popen([FP_PYTHON, srv], cwd="/home/lms/ur10e_perception_workcell")
+        t0 = time.time()
+        while not self.should_exit_session() and (time.time() - t0) < 60.0:
+            try:
+                if srv_rpc({"cmd": "ping"}, timeout=1.5).get("status") == "ok":
+                    return
+            except Exception:
                 time.sleep(0.5)
 
-                # --- Stage 1 & 2: Live Streaming SAM 2.1 Tracking during 9-View Orbital Scan ---
-                self._current_process = f"Test {ts}: Live SAM 2.1 Streaming Scan"
-                self.dashboard.set_phase(TEST_TITLES[ts], "Stage 1–2 / 3 — Live SAM 2.1 streaming segmentation & tracking during wrist scan...")
+    def _stop_sim_processes(self):
+        if self._sim_proc is not None:
+            try:
+                os.killpg(os.getpgid(self._sim_proc.pid), signal.SIGTERM)
+                self._sim_proc.wait(timeout=4.0)
+            except Exception:
+                try:
+                    os.killpg(os.getpgid(self._sim_proc.pid), signal.SIGKILL)
+                except Exception:
+                    pass
+            self._sim_proc = None
+        for pat in ("[g]z-sim", "[p]arameter_bridge", "[r]obot_state_publisher", "[r]viz2"):
+            subprocess.run(["pkill", "-9", "-f", pat], capture_output=True)
 
-                scan_wps = [
-                    POSES["OBSERVE_8"],
-                    SWEEP_ARC[0],
-                    SWEEP_ARC[1],
-                    SWEEP_ARC[2],
-                    SWEEP_ARC[3],
-                    SWEEP_ARC[4],
-                    SWEEP_ARC[5],
-                    SWEEP_ARC[6],
-                    POSES["OBSERVE_8"],
-                ]
-                frames = []
-                tracked_masks = {}  # obj_id -> list of static-viewpoint masks for 3D reconstruction
-                obj_world_pts = {}  # obj_id -> (N, 3) initial 3D world points from Frame 0 for 3D-consistent prompting
-                sam2_total_ms = 0.0
-                stream_active = False
+    def _stop_server(self):
+        try:
+            srv_rpc({"cmd": "shutdown"}, timeout=1.5)
+        except Exception:
+            pass
+        if self._srv_proc is not None:
+            try:
+                self._srv_proc.terminate()
+            except Exception:
+                pass
+            self._srv_proc = None
 
-                def _unpack_masks(res_dict):
-                    H_m, W_m = res_dict["shape"]
-                    n_pix = H_m * W_m
-                    return [np.unpackbits(pm)[:n_pix].reshape(H_m, W_m).astype(bool) for pm in res_dict["packed_masks"]]
+    def _shutdown_all_and_exit(self):
+        if self._worker_thread is not None and self._worker_thread.is_alive():
+            self._worker_thread.join(timeout=6.0)
+        self._stop_sim_processes()
+        self._stop_server()
+        try:
+            if rclpy.ok():
+                rclpy.shutdown()
+        except Exception:
+            pass
+        os._exit(0)
 
-                def _project_obj_boxes(T_w_c_cur, K_cur, H_c, W_c):
-                    T_c_w = np.linalg.inv(T_w_c_cur)
-                    R_cw, t_cw = T_c_w[:3, :3], T_c_w[:3, 3]
-                    boxes = []
-                    for oid in sorted(obj_world_pts.keys()):
-                        pts_w = obj_world_pts[oid]
-                        pts_c = (R_cw @ pts_w.T).T + t_cw
-                        valid = pts_c[:, 2] > 0.10
-                        if int(valid.sum()) < 5:
-                            boxes.append([0, 0, 10, 10])
-                            continue
-                        pc = pts_c[valid]
-                        us = K_cur[0, 0] * (pc[:, 0] / pc[:, 2]) + K_cur[0, 2]
-                        vs = K_cur[1, 1] * (pc[:, 1] / pc[:, 2]) + K_cur[1, 2]
-                        x0 = max(0, int(np.min(us)) - 10)
-                        y0 = max(0, int(np.min(vs)) - 10)
-                        x1 = min(W_c - 1, int(np.max(us)) + 10)
-                        y1 = min(H_c - 1, int(np.max(vs)) + 10)
-                        boxes.append([x0, y0, max(x0 + 4, x1), max(y0 + 4, y1)])
-                    return boxes
+    def start_test_session(self, test_set: int):
+        if self._worker_thread is not None and self._worker_thread.is_alive():
+            return
+        self.end_test_ev.clear()
+        self._build_experiment_screen(test_set)
+        self._worker_thread = threading.Thread(target=self._session_worker, args=(test_set,), daemon=True)
+        self._worker_thread.start()
 
-                for f_idx, wp in enumerate(scan_wps, start=1):
-                    if f_idx > 1:
-                        res_fut = self.send_trajectory([wp], sec_per_wp=1.45, wait=False)
-                        last_stream_stamp = 0.0
-                        while rclpy.ok() and not res_fut.done():
-                            rclpy.spin_once(self, timeout_sec=0.005)
-                            if (
-                                stream_active
-                                and self._latest_rgb is not None
-                                and self._latest_rgb_stamp > last_stream_stamp
-                                and self._camera_info is not None
-                            ):
-                                last_stream_stamp = self._latest_rgb_stamp
-                                rgb_live = self._latest_rgb.copy()
-                                q_live = self._lookup_joints(self._latest_rgb_stamp)
-                                T_live = self.kin.fk_cam_opt(q_live)
-                                boxes_live = _project_obj_boxes(T_live, self._camera_info, rgb_live.shape[0], rgb_live.shape[1])
-                                t_rpc0 = time.perf_counter()
-                                step_res = srv_rpc({"cmd": "stream_step", "rgb": rgb_live, "boxes": boxes_live}, timeout=15.0)["result"]
-                                step_masks = _unpack_masks(step_res)
-                                wall_ms = (time.perf_counter() - t_rpc0) * 1000.0
-                                sam2_total_ms += float(step_res["ms"])
-                                fps_est = 1000.0 / max(wall_ms, 1.0)
-                                self._render_and_publish_live_sam(
-                                    rgb_live,
-                                    step_res["obj_ids"],
-                                    step_masks,
-                                    title=f"SAM 2.1 Live Stream — {len(step_res['obj_ids'])} Masks ({fps_est:.1f} FPS | view {f_idx}/{len(scan_wps)})",
-                                )
-
-                    # Settle cleanly at static viewpoint so RGB, Depth & joint_states are 100% synchronized
-                    t_settle = time.time()
-                    while rclpy.ok() and (time.time() - t_settle) < 0.30:
-                        rclpy.spin_once(self, timeout_sec=0.01)
-                    cap = self._capture_rgbd()
-                    if cap is None:
-                        continue
-                    rgb, depth, K, q = cap
-                    T_w_c = self.kin.fk_cam_opt(q)
-                    frames.append({"rgb": rgb, "depth": depth, "K": K, "T_world_cam": T_w_c})
-
-                    if not stream_active:
-                        # Initialize SAM 2.1 live stream immediately on Frame 0!
-                        fg0 = self._tabletop_fg_mask(depth, K, T_w_c)
-                        init_res = srv_rpc({"cmd": "stream_init", "rgb": rgb, "fg_mask0": fg0}, timeout=60.0)["result"]
-                        init_masks = _unpack_masks(init_res)
-                        sam2_total_ms += float(init_res["ms"])
-                        stream_active = len(init_res["obj_ids"]) > 0
-                        self._live_cam_preview = False
-                        H0, W0 = depth.shape
-                        u0, v0 = np.meshgrid(np.arange(W0), np.arange(H0))
-                        for oid, m0 in zip(init_res["obj_ids"], init_masks):
-                            tracked_masks[int(oid)] = [m0]
-                            val = m0 & np.isfinite(depth) & (depth > 0.15) & (depth < 2.2)
-                            if int(val.sum()) >= 10:
-                                zm = depth[val]
-                                xm = (u0[val] - K[0, 2]) * zm / K[0, 0]
-                                ym = (v0[val] - K[1, 2]) * zm / K[1, 1]
-                                pc = np.stack([xm, ym, zm], axis=-1)[::max(1, int(val.sum()) // 120)]
-                                obj_world_pts[int(oid)] = (T_w_c[:3, :3] @ pc.T).T + T_w_c[:3, 3]
-                        self._render_and_publish_live_sam(
-                            rgb,
-                            init_res["obj_ids"],
-                            init_masks,
-                            title=f"SAM 2.1 Live Stream — {len(init_res['obj_ids'])} Masks Initialized (view 1/{len(scan_wps)})",
-                        )
-                    else:
-                        boxes_st = _project_obj_boxes(T_w_c, K, rgb.shape[0], rgb.shape[1])
-                        t_rpc0 = time.perf_counter()
-                        step_res = srv_rpc({"cmd": "stream_step", "rgb": rgb, "boxes": boxes_st}, timeout=15.0)["result"]
-                        step_masks = _unpack_masks(step_res)
-                        wall_ms = (time.perf_counter() - t_rpc0) * 1000.0
-                        sam2_total_ms += float(step_res["ms"])
-                        fps_est = 1000.0 / max(wall_ms, 1.0)
-                        for oid, m_t in zip(step_res["obj_ids"], step_masks):
-                            tracked_masks.setdefault(int(oid), []).append(m_t)
-                        self._render_and_publish_live_sam(
-                            rgb,
-                            step_res["obj_ids"],
-                            step_masks,
-                            title=f"SAM 2.1 Live Stream — {len(step_res['obj_ids'])} Masks ({fps_est:.1f} FPS | view {f_idx}/{len(scan_wps)})",
-                        )
-
-                    for item in self.active_items:
-                        self.dashboard.update_row(
-                            item["id"],
-                            state=f"SCANNING ({len(frames)}/{len(scan_wps)})",
-                            errors="Live SAM 2.1 streaming...",
-                        )
-
-                srv_rpc({"cmd": "stream_finish"}, timeout=15.0)
-
-                sam_objs = []
-                for oid, m_list in tracked_masks.items():
-                    if len(m_list) == len(frames):
-                        ys0, xs0 = np.where(m_list[0])
-                        bbox0 = [int(xs0.min()), int(ys0.min()), int(xs0.max()), int(ys0.max())] if len(xs0) > 0 else [0, 0, 0, 0]
-                        sam_objs.append({"obj_idx": oid, "bbox_frame0": bbox0, "masks": m_list})
-                sam_resp = {"objects": sam_objs, "sam2_ms": sam2_total_ms}
-                self.get_logger().info(f"[Test {ts}] SAM 2 live-streamed {len(sam_objs)} objects ({sam2_total_ms:.1f} ms total)")
-
-                # Match each SAM 2 tracked object to its hidden GT row purely for Dashboard display & metric scoring
-                eval_fr = frames[-1]
-                T_w_c_eval = eval_fr["T_world_cam"]
-                K_eval = eval_fr["K"]
-                d_eval = eval_fr["depth"]
-                H, W = d_eval.shape
-                u_g, v_g = np.meshgrid(np.arange(W), np.arange(H))
-                obj_centroids_xy = []
-                for obj in sam_objs:
-                    m_last = np.asarray(obj["masks"][-1], dtype=bool) & np.isfinite(d_eval) & (d_eval > 0.15)
-                    if int(m_last.sum()) < 20:
-                        obj_centroids_xy.append(np.array([99.0, 99.0]))
-                        continue
-                    z_m = d_eval[m_last]
-                    x_m = (u_g[m_last] - K_eval[0, 2]) * z_m / K_eval[0, 0]
-                    y_m = (v_g[m_last] - K_eval[1, 2]) * z_m / K_eval[1, 1]
-                    pts_c = np.stack([x_m, y_m, z_m, np.ones_like(z_m)], axis=-1)
-                    pts_w = (T_w_c_eval @ pts_c.T).T[:, :3]
-                    obj_centroids_xy.append(np.median(pts_w[:, :2], axis=0))
-
-                oid_to_pid = {}
-                pids = [it["id"] for it in self.active_items]
-                if sam_objs and pids:
-                    cost = np.zeros((len(pids), len(sam_objs)), dtype=np.float64)
-                    for i, pid in enumerate(pids):
-                        px, py = float(self.gt_poses[pid][0, 3]), float(self.gt_poses[pid][1, 3])
-                        for j, cxy in enumerate(obj_centroids_xy):
-                            cost[i, j] = math.hypot(px - float(cxy[0]), py - float(cxy[1]))
-                    ri, ci = linear_sum_assignment(cost)
-                    for i, j in zip(ri, ci):
-                        if cost[i, j] < 0.14:
-                            oid_to_pid[sam_objs[j]["obj_idx"]] = pids[i]
-                            self.dashboard.update_row(pids[i], state="SAM2 TRACKED", errors="Reconstructing 3D mesh...")
-
-                # --- Stage 3: CAD-less 3D Reconstruction + FoundationPose.register() ---
-                self._current_process = f"Test {ts}: 3D Recon + 6D Pose"
-                self.dashboard.set_phase(TEST_TITLES[ts], "Stage 3 / 3 — Building CAD-less 3D meshes & running FoundationPose Model-Free...")
-                for pid in oid_to_pid.values():
-                    self.dashboard.update_row(pid, state="RECONSTRUCTING")
-
-                pose_resp = srv_rpc({
-                    "cmd": "reconstruct_and_estimate",
-                    "frames": frames,
-                    "objects": sam_objs,
-                    "eval_frame_idx": -1,
-                    "iteration": 5,
-                }, timeout=240.0)["results"]
-
-                test_rows = []
-                grasp_cnt = 0
-                for oid, pid in oid_to_pid.items():
-                    if oid not in pose_resp:
-                        self.dashboard.update_row(pid, state="FAILED", errors="Pose estimation failed", grasp="NOT GRASPABLE")
-                        continue
-                    res = pose_resp[oid]
-                    T_world_est = T_w_c_eval @ res["pose_in_cam"]
-                    v_local = res["recon_vertices"]
-                    est_pts_w = (T_world_est[:3, :3] @ v_local.T).T + T_world_est[:3, 3]
-                    m = compute_cadless_metrics(est_pts_w, self.gt_surface_pts[pid])
-                    is_grasp = (m["trans_err_mm"] < 10.0 and m["adds_mm"] < 6.0)
-                    if is_grasp:
-                        grasp_cnt += 1
-
-                    ext_est = np.max(v_local, axis=0) - np.min(v_local, axis=0)
-                    self.est_boxes[pid] = (T_world_est, ext_est, is_grasp)
-                    err_str = f"Trans: {m['trans_err_mm']:.1f}mm | ADD-S: {m['adds_mm']:.1f}mm | Rot: {m['rot_err_deg']:.1f}°"
-                    self.dashboard.update_row(
-                        pid,
-                        state="POSE ESTIMATED",
-                        errors=err_str,
-                        grasp="GRASPABLE" if is_grasp else "NOT GRASPABLE",
-                    )
-                    test_rows.append({
-                        "test_set": ts,
-                        "part_id": pid,
-                        "trans_err_mm": round(m["trans_err_mm"], 2),
-                        "adds_mm": round(m["adds_mm"], 2),
-                        "rot_err_deg": round(m["rot_err_deg"], 2),
-                        "graspable": is_grasp,
-                        "recon_ms": round(res["recon_ms"], 1),
-                        "fp_ms": round(res["fp_ms"], 1),
-                    })
-
-                for pid in pids:
-                    if pid not in oid_to_pid.values():
-                        self.dashboard.update_row(pid, state="FAILED", errors="SAM 2 missed object", grasp="NOT GRASPABLE")
-
-                self.dashboard.set_footer(
-                    f"Test {ts}  |  Graspable: {grasp_cnt} / {len(self.active_items)}  |  Scan: {len(frames)} Frames  |  SAM2: {sam_resp['sam2_ms']:.0f} ms"
-                )
-
-                all_summaries[f"test_{ts}"] = {
-                    "objects_total": len(self.active_items),
-                    "sam2_detected": len(oid_to_pid),
-                    "graspable_count": grasp_cnt,
-                    "graspable_rate_pct": round(100.0 * grasp_cnt / max(len(self.active_items), 1), 1),
-                    "mean_trans_err_mm": round(float(np.mean([r["trans_err_mm"] for r in test_rows])), 2) if test_rows else None,
-                    "mean_adds_mm": round(float(np.mean([r["adds_mm"] for r in test_rows])), 2) if test_rows else None,
-                    "mean_rot_err_deg": round(float(np.mean([r["rot_err_deg"] for r in test_rows])), 2) if test_rows else None,
-                    "per_object": test_rows,
-                }
-                self.get_logger().info(f"[Test {ts}] Summary:\n{json.dumps(all_summaries[f'test_{ts}'], indent=2)}")
-                time.sleep(3.5)
-
-            if os.environ.get("CADLESS_SAVE_LOGS", "0") == "1":
-                out_dir = "/home/lms/ur10e_perception_workcell/benchmark_logs_cadless"
-                os.makedirs(out_dir, exist_ok=True)
-                ts_str = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-                out_json = os.path.join(out_dir, f"cadless_sam2_fp_{ts_str}_summary.json")
-                out_csv = os.path.join(out_dir, f"cadless_sam2_fp_{ts_str}_results.csv")
-                with open(out_json, "w") as f:
-                    json.dump(all_summaries, f, indent=2)
-                csv_rows = [r for s in all_summaries.values() for r in s.get("per_object", [])]
-                if csv_rows:
-                    with open(out_csv, "w", newline="") as f:
-                        w = csv.DictWriter(f, fieldnames=list(csv_rows[0].keys()))
-                        w.writeheader()
-                        w.writerows(csv_rows)
-                self.get_logger().info(f"Saved CAD-less logs -> {out_csv} & {out_json}")
-
-            self._current_process = "All Tests Complete"
-            self.dashboard.set_phase("CAD-less Benchmark Complete (Test 1–3)", "Inspect RViz2 & Dashboard, press Ctrl+C to exit.")
-            while rclpy.ok():
-                rclpy.spin_once(self, timeout_sec=0.2)
+    def _session_worker(self, test_set: int):
+        node = None
+        try:
+            self.current_process = f"Launching Test {test_set}"
+            self.set_topmost(True)
+            self._stop_sim_processes()
+            self._sim_proc = subprocess.Popen(
+                ["ros2", "launch", "ur10e_perception_workcell", "sim.launch.py", "gazebo_gui:=true", "rviz:=true"],
+                preexec_fn=os.setsid,
+            )
+            self._ensure_server()
+            if self.should_exit_session():
+                return
+            if not rclpy.ok():
+                rclpy.init()
+            node = CadlessSessionNode(self, test_set)
+            if not node.wait_for_sim_ready() or self.should_exit_session():
+                return
+            threading.Timer(2.5, lambda: self.set_topmost(False)).start()
+            node.run_test()
+        except Exception as e:
+            print(f"[CadlessApp] Session error: {e}", flush=True)
         finally:
-            self._gpu_stop = True
-            self.dashboard.close()
-            self.stop_server()
+            self.set_topmost(False)
+            if node is not None:
+                node.stop_viz()
+                try:
+                    node.destroy_node()
+                except Exception:
+                    pass
+            self._stop_sim_processes()
+            if not self.terminate_ev.is_set():
+                self._ui_q.put(self._build_home_screen)
+
+    def run(self):
+        self.root.mainloop()
 
 
-def main(args=None):
-    rclpy.init(args=args)
-    node = CadlessExperimentNode()
-    try:
-        node.run_experiment()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        node.stop_server()
-        node.destroy_node()
-        rclpy.shutdown()
+def main():
+    app = CadlessExperimentApp()
+    app.run()
 
 
 if __name__ == "__main__":

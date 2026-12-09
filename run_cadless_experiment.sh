@@ -16,7 +16,6 @@ cleanup_procs() {
 }
 trap cleanup_procs EXIT INT TERM
 cleanup_procs
-sleep 1
+sleep 0.5
 
-export CADLESS_EXPERIMENT_MODE=1
-ros2 launch ur10e_perception_workcell workcell_complete.launch.py gazebo_gui:=true rviz:=true experiment_script:=cadless_experiment.py "$@"
+python3 "$SCRIPT_DIR/ur10e_perception_workcell/scripts/cadless_experiment.py" "$@"
