@@ -19,6 +19,9 @@ install(
     scripts/foundationpose_server.py
     scripts/megapose_server.py
     scripts/tracking_reid_experiment.py
+    scripts/cadless_sam2_fp_server.py
+    scripts/cadless_experiment.py
+    scripts/generate_cadless_test_models.py
     scripts/publish_planning_scene.py
     scripts/spawn_random_cube.py
   DESTINATION lib/${PROJECT_NAME}
