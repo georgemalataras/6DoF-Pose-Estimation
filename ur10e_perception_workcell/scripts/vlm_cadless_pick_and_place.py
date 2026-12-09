@@ -1104,7 +1104,7 @@ class VlmExperimentApp:
         self.root = tk.Tk()
         self.root.title("Qwen2.5-VL + SAM 2.1 + FoundationPose (CAD-less)")
         self.root.configure(bg="#0b1220")
-        self.root.geometry("1600x820")
+        self._maximize_window()
         self.root.protocol("WM_DELETE_WINDOW", self.on_terminate_program)
 
         self._home_photos = {}
@@ -1117,6 +1117,25 @@ class VlmExperimentApp:
 
         self._build_home_screen()
         self._poll_ui()
+
+    def _maximize_window(self):
+        try:
+            self.root.attributes("-zoomed", True)
+        except Exception:
+            sw = self.root.winfo_screenwidth()
+            sh = self.root.winfo_screenheight()
+            self.root.geometry(f"{sw}x{sh}+0+0")
+
+    def set_topmost(self, enabled: bool):
+        def _apply():
+            try:
+                self.root.attributes("-topmost", bool(enabled))
+                self.root.lift()
+                if not enabled:
+                    self.root.focus_force()
+            except Exception:
+                pass
+        self._ui_q.put(_apply)
 
     def should_exit_session(self) -> bool:
         return self.end_test_ev.is_set() or self.terminate_ev.is_set()
@@ -1556,8 +1575,11 @@ class VlmExperimentApp:
     # ---------------- User Actions ----------------
     def _set_quick_prompt(self, prompt: str):
         self.prompt_var.set(prompt)
-        if str(self.send_btn["state"]) == "normal":
-            self._on_send_command()
+        try:
+            self.prompt_entry.focus_set()
+            self.prompt_entry.icursor(tk.END)
+        except Exception:
+            pass
 
     def _on_send_command(self):
         if str(self.send_btn["state"]) != "normal":
@@ -1674,6 +1696,7 @@ class VlmExperimentApp:
         try:
             self.current_process = f"Launching Test {test_set} (Gazebo + RViz2)"
             self.set_phase(f"Launching Gazebo & RViz2 for {TEST_TITLES[test_set]}...")
+            self.set_topmost(True)
             self._stop_sim_processes()
             self._sim_proc = subprocess.Popen(
                 ["ros2", "launch", "ur10e_perception_workcell", "sim.launch.py", "gazebo_gui:=true", "rviz:=true"],
@@ -1692,6 +1715,7 @@ class VlmExperimentApp:
             self.set_phase("Waiting for UR10e controllers & wrist camera...")
             if not node.wait_for_sim_ready() or self.should_exit_session():
                 return
+            threading.Timer(2.5, lambda: self.set_topmost(False)).start()
 
             node.setup_scene()
             self.current_process = "Idle (Ready for command)"
@@ -1707,6 +1731,7 @@ class VlmExperimentApp:
         except Exception as e:
             print(f"[VlmApp] Session error: {e}", flush=True)
         finally:
+            self.set_topmost(False)
             if node is not None:
                 node.stop_viz()
                 try:
