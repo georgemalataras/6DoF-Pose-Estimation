@@ -248,9 +248,11 @@ class Sam3GraspSessionNode(Node):
         ex.add_node(self)
         try:
             while not self._viz_stop and not self.app.should_exit_session() and rclpy.ok():
-                ex.spin_once(timeout_sec=0.01)
-        except Exception as e:
-            print(f"[Sam3GraspNode] _ros_spin_loop error: {e}", flush=True)
+                try:
+                    ex.spin_once(timeout_sec=0.01)
+                except Exception as e:
+                    print(f"[Sam3GraspNode] _ros_spin_loop transient error: {e}", flush=True)
+                    time.sleep(0.01)
         finally:
             try:
                 ex.remove_node(self)
@@ -263,9 +265,11 @@ class Sam3GraspSessionNode(Node):
         ex.add_node(self._cam_node)
         try:
             while not self._viz_stop and not self.app.should_exit_session() and rclpy.ok():
-                ex.spin_once(timeout_sec=0.01)
-        except Exception as e:
-            print(f"[Sam3GraspNode] _cam_spin_loop error: {e}", flush=True)
+                try:
+                    ex.spin_once(timeout_sec=0.01)
+                except Exception as e:
+                    print(f"[Sam3GraspNode] _cam_spin_loop transient error: {e}", flush=True)
+                    time.sleep(0.01)
         finally:
             try:
                 ex.remove_node(self._cam_node)
@@ -651,10 +655,12 @@ class Sam3GraspSessionNode(Node):
         self.app.set_phase("Segmenting scene with SAM 3 (FP16) & naming with Qwen2.5-VL...")
         cap = self._capture_rgbd(min_rgb_stamp=min_rgb_stamp)
         if cap is None or self.app.should_exit_session():
+            print(f"[Sam3GraspNode] build_initial_sam3_inventory aborted: cap={cap is not None}", flush=True)
             return
         rgb0, depth0, K0, q0 = cap
         T_w_c0 = self.kin.fk_cam_opt(q0)
         prop_boxes = self._tabletop_fg_proposals(rgb0, depth0, K0, T_w_c0)
+        print(f"[Sam3GraspNode] Initial RGBD captured: stamp={self._latest_rgb_stamp:.2f}s proposals={len(prop_boxes)}", flush=True)
         if not prop_boxes:
             return
 
