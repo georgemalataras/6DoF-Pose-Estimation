@@ -4,6 +4,7 @@
   <!-- Arguments -->
   <xacro:arg name="ur_type" default="ur10e"/>
   <xacro:arg name="tf_prefix" default=""/>
+  <xacro:arg name="gripper_type" default="robotiq_2f85"/>
   <xacro:arg name="include_gripper_ros2_control" default="false"/>
   <xacro:arg name="use_fake_hardware" default="true"/>
   <xacro:arg name="sim_gazebo" default="false"/>
@@ -12,9 +13,10 @@
   <!-- Include UR robot macro from ur_description -->
   <xacro:include filename="$(find ur_description)/urdf/ur_macro.xacro"/>
 
-  <!-- Include Robotiq 2F-85 adapter & gripper macros from robotiq_description -->
+  <!-- Include Robotiq 2F-85 adapter & gripper macros + modular open-source end-effectors -->
   <xacro:include filename="$(find robotiq_description)/urdf/ur_to_robotiq_adapter.urdf.xacro"/>
   <xacro:include filename="$(find robotiq_description)/urdf/robotiq_2f_85_macro.urdf.xacro"/>
+  <xacro:include filename="$(find ur10e_perception_workcell)/urdf/end_effectors.xacro"/>
 
   <!-- Include Gazebo simulation control if sim_gazebo is true -->
   <xacro:if value="$(arg sim_gazebo)">
@@ -81,29 +83,45 @@
     <origin xyz="0 0 0" rpy="0 0 0"/>
   </xacro:ur_robot>
 
-  <!-- UR to Robotiq Adapter Flange attached to tool0 -->
-  <xacro:ur_to_robotiq
-    prefix="$(arg tf_prefix)"
-    connected_to="$(arg tf_prefix)tool0"
-    rotation="1.570796"/>
+  <!-- Modular Swappable End-Effector attached to tool0 -->
+  <xacro:if value="${'$(arg gripper_type)' == 'robotiq_2f85'}">
+    <!-- UR to Robotiq Adapter Flange attached to tool0 -->
+    <xacro:ur_to_robotiq
+      prefix="$(arg tf_prefix)"
+      connected_to="$(arg tf_prefix)tool0"
+      rotation="1.570796"/>
 
-  <!-- Robotiq 2F-85 Gripper attached to the adapter flange -->
-  <xacro:robotiq_gripper
-    name="RobotiqGripperHardwareInterface"
-    prefix="$(arg tf_prefix)"
-    parent="$(arg tf_prefix)gripper_mount_link"
-    include_ros2_control="$(arg include_gripper_ros2_control)"
-    use_fake_hardware="$(arg use_fake_hardware)">
-    <origin xyz="0 0 0" rpy="0 0 0"/>
-  </xacro:robotiq_gripper>
+    <!-- Robotiq 2F-85 Gripper attached to the adapter flange -->
+    <xacro:robotiq_gripper
+      name="RobotiqGripperHardwareInterface"
+      prefix="$(arg tf_prefix)"
+      parent="$(arg tf_prefix)gripper_mount_link"
+      include_ros2_control="$(arg include_gripper_ros2_control)"
+      use_fake_hardware="$(arg use_fake_hardware)">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </xacro:robotiq_gripper>
 
-  <!-- TCP (Tool Center Point) Link: central grasp point between the fingertips -->
-  <link name="$(arg tf_prefix)tcp_link"/>
-  <joint name="$(arg tf_prefix)tcp_joint" type="fixed">
-    <parent link="$(arg tf_prefix)robotiq_85_base_link"/>
-    <child link="$(arg tf_prefix)tcp_link"/>
-    <origin xyz="0 0 0.14" rpy="0 0 0"/>
-  </joint>
+    <!-- TCP (Tool Center Point) Link: central grasp point between the fingertips -->
+    <link name="$(arg tf_prefix)tcp_link"/>
+    <joint name="$(arg tf_prefix)tcp_joint" type="fixed">
+      <parent link="$(arg tf_prefix)robotiq_85_base_link"/>
+      <child link="$(arg tf_prefix)tcp_link"/>
+      <origin xyz="0 0 0.14" rpy="0 0 0"/>
+    </joint>
+  </xacro:if>
+
+  <xacro:if value="${'$(arg gripper_type)' == 'robotiq_3f'}">
+    <xacro:ur10e_robotiq_3f prefix="$(arg tf_prefix)" parent="$(arg tf_prefix)tool0"/>
+  </xacro:if>
+  <xacro:if value="${'$(arg gripper_type)' == 'leap_5f'}">
+    <xacro:ur10e_leap_5f prefix="$(arg tf_prefix)" parent="$(arg tf_prefix)tool0"/>
+  </xacro:if>
+  <xacro:if value="${'$(arg gripper_type)' == 'suction_1cup'}">
+    <xacro:ur10e_suction_1cup prefix="$(arg tf_prefix)" parent="$(arg tf_prefix)tool0"/>
+  </xacro:if>
+  <xacro:if value="${'$(arg gripper_type)' == 'suction_2cup'}">
+    <xacro:ur10e_suction_2cup prefix="$(arg tf_prefix)" parent="$(arg tf_prefix)tool0"/>
+  </xacro:if>
 
   <!-- Eye-in-Hand Camera Bracket attached directly to tool0 (robot wrist flange) -->
   <link name="$(arg tf_prefix)camera_bracket_link">
@@ -347,7 +365,8 @@
       tf_prefix="$(arg tf_prefix)"
     />
 
-    <!-- Register gripper joints: main knuckle joint has position command; mimic joints are automatically synchronized by gz_ros2_control -->
+    <!-- Register gripper joints ONLY when Robotiq 2F-85 is mounted -->
+    <xacro:if value="${'$(arg gripper_type)' == 'robotiq_2f85'}">
     <ros2_control name="robotiq_gripper" type="system">
       <hardware>
         <plugin>gz_ros2_control/GazeboSimSystem</plugin>
@@ -428,6 +447,7 @@
       <minDepth>0.002</minDepth>
       <maxVel>0.0</maxVel>
     </gazebo>
+    </xacro:if>
 
 
     <!-- Eye-in-Hand RGB-D Camera Sensor in Gazebo (Color + Depth + 3D PointCloud) -->

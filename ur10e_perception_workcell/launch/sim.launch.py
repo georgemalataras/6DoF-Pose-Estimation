@@ -6,7 +6,7 @@ from launch.actions import AppendEnvironmentVariable, DeclareLaunchArgument, Exe
 from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import Command, FindExecutable, IfElseSubstitution, LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import Command, FindExecutable, IfElseSubstitution, LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
@@ -43,6 +43,13 @@ def generate_launch_description():
     gui_config_file = LaunchConfiguration("gui_config_file")
     rviz = LaunchConfiguration("rviz")
     rviz_config_file = LaunchConfiguration("rviz_config_file")
+    gripper_type = LaunchConfiguration("gripper_type")
+
+    declare_gripper_type = DeclareLaunchArgument(
+        "gripper_type",
+        default_value="robotiq_2f85",
+        description="End-effector type: robotiq_2f85 | robotiq_3f | leap_5f | suction_1cup | suction_2cup",
+    )
 
     declare_gui_config_file = DeclareLaunchArgument(
         "gui_config_file",
@@ -98,6 +105,9 @@ def generate_launch_description():
             "include_table:=false",
             " ",
             "include_cube:=false",
+            " ",
+            "gripper_type:=",
+            gripper_type,
         ]
     )
 
@@ -303,6 +313,7 @@ def generate_launch_description():
     )
 
     delay_robotiq_gripper_controller = RegisterEventHandler(
+        condition=IfCondition(PythonExpression(["'", gripper_type, "' == 'robotiq_2f85'"])),
         event_handler=OnProcessExit(
             target_action=joint_state_broadcaster_spawner,
             on_exit=[robotiq_gripper_controller_spawner],
@@ -328,6 +339,7 @@ def generate_launch_description():
             declare_gui_config_file,
             declare_rviz,
             declare_rviz_config_file,
+            declare_gripper_type,
             declare_cube_x,
             declare_cube_y,
             gz_resource_ur,
