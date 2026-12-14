@@ -220,6 +220,16 @@ class Sam3GraspSessionNode(Node):
 
         self._viz_thread = threading.Thread(target=self._viz_keepalive_loop, daemon=True)
         self._viz_thread.start()
+        self._spin_thread = threading.Thread(target=self._ros_spin_loop, daemon=True)
+        self._spin_thread.start()
+
+    def _ros_spin_loop(self):
+        """Dedicated ROS 2 spin thread so RGB, Depth, PointCloud2 & JointStates NEVER starve or lag."""
+        while not self._viz_stop and not self.app.should_exit_session() and rclpy.ok():
+            try:
+                rclpy.spin_once(self, timeout_sec=0.02)
+            except Exception:
+                time.sleep(0.02)
 
     def stop_viz(self):
         self._viz_stop = True
@@ -365,7 +375,6 @@ class Sam3GraspSessionNode(Node):
         self._latest_depth = None
         t0 = time.time()
         while not self.app.should_exit_session() and (time.time() - t0) < 5.0:
-            rclpy.spin_once(self, timeout_sec=0.01)
             if (
                 self._latest_rgb is not None
                 and self._latest_depth is not None
@@ -375,6 +384,7 @@ class Sam3GraspSessionNode(Node):
             ):
                 q = self._lookup_joints(self._latest_depth_stamp)
                 return self._latest_rgb.copy(), self._latest_depth.copy(), self._camera_info.copy(), list(q)
+            time.sleep(0.015)
         if self._latest_rgb is not None and self._latest_depth is not None and self._current_joints is not None:
             q = self._lookup_joints(self._latest_depth_stamp)
             return self._latest_rgb.copy(), self._latest_depth.copy(), self._camera_info.copy(), list(q)
@@ -396,7 +406,7 @@ class Sam3GraspSessionNode(Node):
         while not self.app.should_exit_session() and not fut.done():
             if allow_cmd_abort and self.app.stop_cmd_ev.is_set():
                 return None, None
-            rclpy.spin_once(self, timeout_sec=0.02)
+            time.sleep(0.02)
         if self.app.should_exit_session():
             return None, None
         gh = fut.result()
@@ -409,7 +419,7 @@ class Sam3GraspSessionNode(Node):
                     except Exception:
                         pass
                     return gh, None
-                rclpy.spin_once(self, timeout_sec=0.02)
+                time.sleep(0.02)
         return gh, res_fut
 
     def command_gripper_2f(self, width_m: float):
@@ -430,7 +440,7 @@ class Sam3GraspSessionNode(Node):
         fut = self._grip_client.send_goal_async(goal)
         t0 = time.time()
         while not fut.done() and (time.time() - t0) < 1.5:
-            rclpy.spin_once(self, timeout_sec=0.02)
+            time.sleep(0.02)
         time.sleep(0.55)
 
     def _gz_set_pose(self, name: str, T_world: np.ndarray):
@@ -450,9 +460,9 @@ class Sam3GraspSessionNode(Node):
     def wait_for_sim_ready(self) -> bool:
         t0 = time.time()
         while not self.app.should_exit_session() and (time.time() - t0) < 50.0:
-            rclpy.spin_once(self, timeout_sec=0.1)
             if self._camera_info is not None and self._current_joints is not None and self._traj_client.wait_for_server(timeout_sec=0.1):
                 return True
+            time.sleep(0.05)
         return False
 
     def setup_scene(self):
@@ -501,18 +511,15 @@ class Sam3GraspSessionNode(Node):
 
         self.app.set_phase("Moving UR10e to OBSERVE_8...")
         self.send_trajectory([POSES["OBSERVE_8"]], sec_per_wp=2.2, wait=True)
-        prev_stamp = self._latest_rgb_stamp
-        fresh = 0
+        # Wait strictly for camera sim_time to advance >= 0.35s AFTER arriving at OBSERVE_8
+        t_cam_arrived = self._latest_rgb_stamp
         t_fl = time.time()
-        while not self.app.should_exit_session() and (time.time() - t_fl) < 4.0:
-            rclpy.spin_once(self, timeout_sec=0.01)
-            if self._latest_rgb_stamp > prev_stamp + 1e-4:
-                prev_stamp = self._latest_rgb_stamp
-                fresh += 1
-                if fresh >= 3 and (time.time() - t_fl) >= 0.45:
-                    break
+        while not self.app.should_exit_session() and (time.time() - t_fl) < 4.5:
+            if self._latest_rgb_stamp >= t_cam_arrived + 0.35:
+                break
+            time.sleep(0.03)
         if not self.app.should_exit_session():
-            self.build_initial_sam3_inventory(min_rgb_stamp=prev_stamp)
+            self.build_initial_sam3_inventory(min_rgb_stamp=self._latest_rgb_stamp)
         self.app.set_phase(f"{SCENE_MODES[self.scene_mode]} — Ready for command!")
 
     def _depth_to_world_pts(self, depth: np.ndarray, K: np.ndarray, T_w_c: np.ndarray, mask: np.ndarray = None) -> np.ndarray:
@@ -879,21 +886,21 @@ class Sam3GraspSessionNode(Node):
                 T_tcp_to_part = np.linalg.inv(T_tcp_at_grasp) @ T_orig_part
                 gh, res_fut = self.send_trajectory([q_lft], sec_per_wp=1.5, wait=False, allow_cmd_abort=True)
                 while res_fut is not None and not res_fut.done() and not self.app.stop_cmd_ev.is_set() and not self.app.should_exit_session():
-                    rclpy.spin_once(self, timeout_sec=0.03)
+                    time.sleep(0.03)
                     if self._current_joints is not None:
                         T_part_live = self.kin.fk_tcp(self._current_joints, tcp_z=tcp_z) @ T_tcp_to_part
                         self._gz_set_pose(gt_pid, T_part_live)
                 self.app.set_stage("s4", f"PICKED & LIFTED 16 cm! Holding 2.0s ({self.gripper_type})", "#10b981")
                 t_hold = time.time()
                 while (time.time() - t_hold) < 2.0 and not self.app.stop_cmd_ev.is_set() and not self.app.should_exit_session():
-                    rclpy.spin_once(self, timeout_sec=0.05)
+                    time.sleep(0.05)
                     if self._current_joints is not None:
                         T_part_live = self.kin.fk_tcp(self._current_joints, tcp_z=tcp_z) @ T_tcp_to_part
                         self._gz_set_pose(gt_pid, T_part_live)
                 # Place back cleanly
                 gh2, res_fut2 = self.send_trajectory([q_grp], sec_per_wp=1.4, wait=False, allow_cmd_abort=True)
                 while res_fut2 is not None and not res_fut2.done() and not self.app.stop_cmd_ev.is_set() and not self.app.should_exit_session():
-                    rclpy.spin_once(self, timeout_sec=0.03)
+                    time.sleep(0.03)
                     if self._current_joints is not None:
                         T_part_live = self.kin.fk_tcp(self._current_joints, tcp_z=tcp_z) @ T_tcp_to_part
                         self._gz_set_pose(gt_pid, T_part_live)
@@ -1383,9 +1390,8 @@ class Sam3GraspApp:
             self.current_process = "Idle (Ready for command)"
             self.set_command_running_ui(False)
             while not self.should_exit_session():
-                rclpy.spin_once(node, timeout_sec=0.05)
                 try:
-                    prompt = self._cmd_q.get_nowait()
+                    prompt = self._cmd_q.get(timeout=0.08)
                 except queue.Empty:
                     continue
                 node.execute_command(prompt)
