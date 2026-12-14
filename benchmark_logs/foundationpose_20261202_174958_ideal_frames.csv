@@ -1,6 +1,6 @@
 timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg,add_mm,adds_mm,latency_ms,vram_mb,visibility_pct
 1796226455.50937,phase1_register,part_pcb_cover,register,TRACKED,3.16,0.41,-0.1,3.19,1.31,3.31,2.83,2840.03,2758.9,100.0
-1796226455.5101707,phase1_register,part_pcb,register,TRACKED,-16.47,-7.31,5.05,18.71,179.47,64.2,9.65,2937.02,2759.4,100.0
+1796226455.5101707,phase1_register,part_pcb,register,DIVERGED,-16.47,-7.31,5.05,18.71,179.47,64.2,9.65,2937.02,2759.4,100.0
 1796226455.510921,phase1_register,part_hinge_cover,register,TRACKED,-0.65,0.76,-0.74,1.25,4.21,2.9,2.47,2744.04,2759.4,100.0
 1796226455.511674,phase1_register,part_hinge,register,TRACKED,0.57,0.72,-0.42,1.01,5.21,2.97,2.44,2741.03,2759.4,100.0
 1796226455.5124488,phase1_register,part_lc1d25,register,TRACKED,-0.14,0.61,0.41,0.75,0.38,0.77,0.77,3043.74,2759.4,76.8
@@ -15,7 +15,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226455.8490343,phase2_track,part_9505,track_one,TRACKED,-0.41,0.64,0.3,0.82,1.15,0.91,0.88,31.04,2759.4,100.0
 1796226455.8497832,phase2_track,part_dpa51,track_one,TRACKED,-0.36,0.72,0.12,0.81,0.73,0.87,0.85,29.57,2759.4,100.0
 1796226455.8505151,phase2_track,part_sirius,track_one,TRACKED,0.9,1.29,0.05,1.57,179.98,56.61,3.14,28.79,2759.4,86.7
-1796226455.8512924,phase2_track,part_pcb,track_one,TRACKED,-16.37,-7.04,4.98,18.5,179.61,64.19,9.56,30.7,2759.4,100.0
+1796226455.8512924,phase2_track,part_pcb,track_one,DIVERGED,-16.37,-7.04,4.98,18.5,179.61,64.19,9.56,30.7,2759.4,100.0
 1796226455.8520315,phase2_track,part_ik60n,track_one,TRACKED,-0.13,0.27,0.26,0.4,0.8,0.49,0.49,28.41,2759.4,100.0
 1796226455.8527544,phase2_track,part_hinge_cover,track_one,TRACKED,-0.59,0.79,-0.75,1.24,4.48,2.91,2.48,30.79,2759.4,100.0
 1796226455.853452,phase2_track,part_itl,track_one,TRACKED,-0.18,0.44,0.26,0.54,1.21,0.72,0.7,29.45,2759.4,100.0
@@ -25,7 +25,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226456.1758666,phase2_track,part_9505,track_one,TRACKED,-0.39,0.65,0.31,0.82,1.22,0.92,0.89,32.12,2759.4,100.0
 1796226456.1765716,phase2_track,part_dpa51,track_one,TRACKED,-0.37,0.73,0.12,0.83,0.73,0.89,0.87,30.06,2759.4,100.0
 1796226456.1773689,phase2_track,part_sirius,track_one,TRACKED,0.91,1.29,0.04,1.58,179.94,56.61,3.14,28.12,2759.4,86.7
-1796226456.1781585,phase2_track,part_pcb,track_one,TRACKED,-16.35,-7.02,4.99,18.48,179.6,64.19,9.56,30.08,2759.4,100.0
+1796226456.1781585,phase2_track,part_pcb,track_one,DIVERGED,-16.35,-7.02,4.99,18.48,179.6,64.19,9.56,30.08,2759.4,100.0
 1796226456.1788597,phase2_track,part_ik60n,track_one,TRACKED,-0.13,0.25,0.26,0.39,0.74,0.47,0.47,33.81,2759.4,100.0
 1796226456.179631,phase2_track,part_hinge_cover,track_one,TRACKED,-0.58,0.79,-0.75,1.23,4.39,2.89,2.47,30.66,2759.4,100.0
 1796226456.1803348,phase2_track,part_itl,track_one,TRACKED,-0.19,0.42,0.26,0.53,1.25,0.72,0.7,29.83,2759.4,100.0
@@ -35,7 +35,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226456.4918292,phase2_track,part_9505,track_one,TRACKED,-0.4,0.64,0.31,0.81,1.21,0.92,0.88,28.27,2759.4,100.0
 1796226456.492525,phase2_track,part_dpa51,track_one,TRACKED,-0.39,0.73,0.11,0.83,0.68,0.89,0.86,29.13,2759.4,100.0
 1796226456.4932642,phase2_track,part_sirius,track_one,TRACKED,0.92,1.27,0.07,1.58,179.94,56.61,3.14,29.2,2759.4,86.7
-1796226456.4940848,phase2_track,part_pcb,track_one,TRACKED,-16.38,-7.01,4.98,18.5,179.62,64.2,9.57,30.46,2759.4,100.0
+1796226456.4940848,phase2_track,part_pcb,track_one,DIVERGED,-16.38,-7.01,4.98,18.5,179.62,64.2,9.57,30.46,2759.4,100.0
 1796226456.4947758,phase2_track,part_ik60n,track_one,TRACKED,-0.16,0.26,0.26,0.4,0.79,0.49,0.49,29.61,2759.4,100.0
 1796226456.495504,phase2_track,part_hinge_cover,track_one,TRACKED,-0.59,0.78,-0.75,1.23,4.39,2.88,2.46,28.4,2759.4,100.0
 1796226456.496248,phase2_track,part_itl,track_one,TRACKED,-0.21,0.42,0.26,0.53,1.25,0.72,0.7,29.32,2759.4,100.0
@@ -45,7 +45,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226456.8096817,phase2_track,part_9505,track_one,TRACKED,-0.4,0.63,0.31,0.81,1.19,0.91,0.88,29.46,2759.4,100.0
 1796226456.8103738,phase2_track,part_dpa51,track_one,TRACKED,-0.38,0.74,0.11,0.84,0.75,0.9,0.88,29.27,2759.4,100.0
 1796226456.8111546,phase2_track,part_sirius,track_one,TRACKED,0.93,1.27,0.06,1.58,179.91,56.61,3.14,31.15,2759.4,86.7
-1796226456.811936,phase2_track,part_pcb,track_one,TRACKED,-16.37,-7.01,4.98,18.49,179.61,64.19,9.57,30.75,2759.4,100.0
+1796226456.811936,phase2_track,part_pcb,track_one,DIVERGED,-16.37,-7.01,4.98,18.49,179.61,64.19,9.57,30.75,2759.4,100.0
 1796226456.8126228,phase2_track,part_ik60n,track_one,TRACKED,-0.16,0.25,0.26,0.39,0.82,0.49,0.48,29.41,2759.4,100.0
 1796226456.813358,phase2_track,part_hinge_cover,track_one,TRACKED,-0.62,0.75,-0.76,1.24,4.25,2.87,2.46,28.6,2759.4,100.0
 1796226456.8140528,phase2_track,part_itl,track_one,TRACKED,-0.2,0.41,0.26,0.52,1.25,0.72,0.7,29.44,2759.4,100.0
@@ -55,7 +55,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226457.1288226,phase2_track,part_9505,track_one,TRACKED,-2.26,-1.3,-2.6,3.68,0.4,3.69,2.84,30.54,2759.4,100.0
 1796226457.1295705,phase2_track,part_dpa51,track_one,TRACKED,3.19,2.15,0.43,3.87,0.75,3.88,2.56,30.58,2759.4,100.0
 1796226457.130391,phase2_track,part_sirius,track_one,TRACKED,4.01,-1.61,-1.59,4.6,179.57,56.79,3.65,30.92,2759.4,84.9
-1796226457.1315787,phase2_track,part_pcb,track_one,TRACKED,-13.73,-7.49,4.14,16.18,179.65,63.64,8.74,29.01,2759.4,100.0
+1796226457.1315787,phase2_track,part_pcb,track_one,DIVERGED,-13.73,-7.49,4.14,16.18,179.65,63.64,8.74,29.01,2759.4,100.0
 1796226457.1326556,phase2_track,part_ik60n,track_one,TRACKED,1.32,2.09,0.16,2.47,0.36,2.47,2.05,28.42,2759.4,100.0
 1796226457.134017,phase2_track,part_hinge_cover,track_one,TRACKED,-0.47,-0.98,-2.97,3.16,4.17,3.72,3.02,28.69,2759.4,100.0
 1796226457.1354744,phase2_track,part_itl,track_one,TRACKED,-2.84,1.87,-1.18,3.6,1.01,3.63,2.71,29.27,2759.4,100.0
@@ -65,7 +65,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226457.4657257,phase2_track,part_9505,track_one,TRACKED,0.93,2.18,2.55,3.48,1.48,3.53,2.69,28.93,2759.4,100.0
 1796226457.466466,phase2_track,part_dpa51,track_one,TRACKED,-3.16,-0.5,-0.12,3.2,1.27,3.23,2.34,29.12,2759.4,100.0
 1796226457.4672494,phase2_track,part_sirius,track_one,TRACKED,-1.32,3.79,0.72,4.08,179.74,56.74,3.81,29.46,2759.4,81.0
-1796226457.4680357,phase2_track,part_pcb,track_one,TRACKED,-18.58,-6.7,5.4,20.48,179.96,64.71,10.1,30.29,2759.4,100.0
+1796226457.4680357,phase2_track,part_pcb,track_one,DIVERGED,-18.58,-6.7,5.4,20.48,179.96,64.71,10.1,30.29,2759.4,100.0
 1796226457.4687572,phase2_track,part_ik60n,track_one,TRACKED,-1.52,-0.93,0.12,1.78,0.73,1.81,1.6,29.99,2759.4,100.0
 1796226457.4695187,phase2_track,part_hinge_cover,track_one,TRACKED,-0.93,1.82,1.06,2.31,4.58,3.79,3.11,28.68,2759.4,100.0
 1796226457.4703643,phase2_track,part_itl,track_one,TRACKED,1.77,-0.66,1.37,2.33,0.92,2.36,2.11,28.97,2759.4,100.0
@@ -75,7 +75,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226457.7865326,phase2_track,part_9505,track_one,TRACKED,-0.57,0.01,-0.41,0.7,1.06,0.77,0.75,29.17,2759.4,100.0
 1796226457.7872782,phase2_track,part_dpa51,track_one,TRACKED,1.13,1.0,0.53,1.6,0.77,1.63,1.49,33.56,2759.4,100.0
 1796226457.7880754,phase2_track,part_sirius,track_one,TRACKED,2.18,0.76,-0.97,2.5,179.56,56.63,3.02,28.3,2759.4,87.0
-1796226457.7890816,phase2_track,part_pcb,track_one,TRACKED,-15.4,-6.7,4.67,17.43,179.61,64.03,9.23,27.93,2759.4,100.0
+1796226457.7890816,phase2_track,part_pcb,track_one,DIVERGED,-15.4,-6.7,4.67,17.43,179.61,64.03,9.23,27.93,2759.4,100.0
 1796226457.789836,phase2_track,part_ik60n,track_one,TRACKED,0.47,0.69,0.22,0.87,0.32,0.88,0.86,30.02,2759.4,100.0
 1796226457.7905562,phase2_track,part_hinge_cover,track_one,TRACKED,-0.59,-0.07,-0.95,1.12,4.05,2.76,2.35,31.83,2759.4,100.0
 1796226457.7912962,phase2_track,part_itl,track_one,TRACKED,-0.81,0.99,-0.03,1.28,0.99,1.35,1.26,34.15,2759.4,100.0
@@ -95,7 +95,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226458.4229865,phase2_track,part_9505,track_one,TRACKED,0.38,1.33,0.74,1.57,1.13,1.61,1.47,29.23,2759.4,100.0
 1796226458.4237993,phase2_track,part_dpa51,track_one,TRACKED,-0.87,0.21,0.17,0.92,0.55,0.94,0.9,28.33,2759.4,100.0
 1796226458.424532,phase2_track,part_sirius,track_one,TRACKED,0.51,2.17,-0.62,2.32,179.25,56.62,3.1,26.48,2759.4,88.7
-1796226458.425307,phase2_track,part_pcb,track_one,TRACKED,-17.17,-6.95,4.76,19.13,179.7,64.34,9.6,30.07,2759.4,100.0
+1796226458.425307,phase2_track,part_pcb,track_one,DIVERGED,-17.17,-6.95,4.76,19.13,179.7,64.34,9.6,30.07,2759.4,100.0
 1796226458.4260895,phase2_track,part_ik60n,track_one,TRACKED,-0.51,0.1,0.19,0.56,0.44,0.59,0.58,29.83,2759.4,100.0
 1796226458.4268188,phase2_track,part_hinge_cover,track_one,TRACKED,-1.08,0.98,-0.25,1.48,3.82,2.81,2.42,27.55,2759.4,100.0
 1796226458.4275067,phase2_track,part_itl,track_one,TRACKED,0.27,0.16,0.64,0.71,1.11,0.82,0.79,29.08,2759.4,100.0
@@ -105,7 +105,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226458.7345612,phase2_track,part_9505,track_one,TRACKED,-0.95,-0.72,-1.04,1.58,0.6,1.59,1.5,30.6,2759.4,100.0
 1796226458.735367,phase2_track,part_dpa51,track_one,TRACKED,3.18,1.69,0.88,3.71,0.32,3.71,2.59,30.46,2759.4,100.0
 1796226458.7361186,phase2_track,part_sirius,track_one,TRACKED,4.39,-0.41,-1.26,4.58,179.98,56.76,3.48,29.64,2759.4,87.6
-1796226458.7369473,phase2_track,part_pcb,track_one,TRACKED,-13.46,-6.54,4.82,15.72,179.97,63.76,8.93,26.8,2759.4,100.0
+1796226458.7369473,phase2_track,part_pcb,track_one,DIVERGED,-13.46,-6.54,4.82,15.72,179.97,63.76,8.93,26.8,2759.4,100.0
 1796226458.7376912,phase2_track,part_ik60n,track_one,TRACKED,1.98,1.93,0.41,2.79,0.6,2.8,2.24,29.48,2759.4,100.0
 1796226458.73844,phase2_track,part_hinge_cover,track_one,TRACKED,0.06,-0.41,-1.6,1.65,3.91,2.78,2.38,28.31,2759.4,100.0
 1796226458.7392125,phase2_track,part_itl,track_one,TRACKED,-1.62,1.73,-0.36,2.4,1.42,2.48,2.06,28.22,2759.4,100.0
@@ -125,7 +125,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226459.36818,phase2_track,part_9505,track_one,TRACKED,0.06,0.83,0.59,1.02,0.62,1.03,1.0,29.94,2759.4,100.0
 1796226459.3688889,phase2_track,part_dpa51,track_one,TRACKED,-0.26,0.27,0.27,0.46,0.65,0.57,0.56,29.45,2759.4,100.0
 1796226459.3696532,phase2_track,part_sirius,track_one,TRACKED,1.23,2.1,-0.65,2.52,179.31,56.62,3.02,30.38,2759.4,89.2
-1796226459.3704762,phase2_track,part_pcb,track_one,TRACKED,-16.6,-6.74,4.95,18.58,179.81,64.23,9.52,31.21,2759.4,100.0
+1796226459.3704762,phase2_track,part_pcb,track_one,DIVERGED,-16.6,-6.74,4.95,18.58,179.81,64.23,9.52,31.21,2759.4,100.0
 1796226459.371187,phase2_track,part_ik60n,track_one,TRACKED,-0.22,0.39,0.24,0.51,0.63,0.59,0.58,28.28,2759.4,100.0
 1796226459.3719213,phase2_track,part_hinge_cover,track_one,TRACKED,-1.11,0.93,-0.53,1.54,4.0,3.02,2.56,27.83,2759.4,100.0
 1796226459.3726716,phase2_track,part_itl,track_one,TRACKED,0.14,0.53,0.46,0.71,1.14,0.83,0.81,28.55,2759.4,100.0
@@ -135,7 +135,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226459.6752405,phase2_track,part_9505,track_one,TRACKED,-0.83,-1.03,-0.82,1.56,0.67,1.58,1.48,30.85,2759.4,100.0
 1796226459.6759953,phase2_track,part_dpa51,track_one,TRACKED,4.62,2.37,1.46,5.39,0.89,5.4,3.13,27.63,2759.4,100.0
 1796226459.6768918,phase2_track,part_sirius,track_one,TRACKED,5.78,-0.49,-0.9,5.87,179.7,56.85,3.78,28.61,2759.4,86.6
-1796226459.677802,phase2_track,part_pcb,track_one,TRACKED,-12.44,-7.05,5.4,15.29,179.92,63.63,9.1,29.08,2759.4,100.0
+1796226459.677802,phase2_track,part_pcb,track_one,DIVERGED,-12.44,-7.05,5.4,15.29,179.92,63.63,9.1,29.08,2759.4,100.0
 1796226459.6785429,phase2_track,part_ik60n,track_one,TRACKED,2.89,2.43,0.95,3.9,0.8,3.91,2.77,26.91,2759.4,100.0
 1796226459.6793127,phase2_track,part_hinge_cover,track_one,TRACKED,0.45,-0.58,-1.12,1.34,4.01,2.79,2.41,28.21,2759.4,100.0
 1796226459.6800792,phase2_track,part_itl,track_one,TRACKED,-1.32,2.27,-0.25,2.64,1.36,2.71,2.15,28.83,2759.4,100.0
@@ -145,7 +145,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226459.9910605,phase2_track,part_9505,track_one,TRACKED,0.78,3.94,2.91,4.96,1.58,4.98,3.12,28.78,2759.4,100.0
 1796226459.9918275,phase2_track,part_dpa51,track_one,TRACKED,-8.79,-2.91,-2.09,9.49,1.42,9.51,4.18,28.77,2759.4,100.0
 1796226459.9926453,phase2_track,part_sirius,track_one,TRACKED,-7.08,6.52,-1.01,9.68,179.77,57.5,5.42,27.51,2759.4,72.8
-1796226459.9934423,phase2_track,part_pcb,track_one,TRACKED,-24.07,-7.14,3.76,25.39,179.84,65.98,10.58,29.13,2759.4,100.0
+1796226459.9934423,phase2_track,part_pcb,track_one,DIVERGED,-24.07,-7.14,3.76,25.39,179.84,65.98,10.58,29.13,2759.4,100.0
 1796226459.994198,phase2_track,part_ik60n,track_one,TRACKED,-5.69,-3.54,-1.21,6.82,1.51,6.84,3.55,28.69,2759.4,100.0
 1796226459.9949913,phase2_track,part_hinge_cover,track_one,TRACKED,-3.77,3.24,0.72,5.02,4.63,5.97,3.62,31.42,2759.4,100.0
 1796226459.9957411,phase2_track,part_itl,track_one,TRACKED,2.9,-2.75,1.77,4.37,1.67,4.41,3.06,27.93,2759.4,100.0
@@ -155,7 +155,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226460.3004363,phase2_track,part_9505,track_one,TRACKED,-0.21,0.19,0.51,0.58,0.29,0.58,0.58,27.4,2759.4,100.0
 1796226460.3011656,phase2_track,part_dpa51,track_one,TRACKED,1.82,1.11,0.84,2.29,0.41,2.3,1.98,29.77,2759.4,100.0
 1796226460.3019364,phase2_track,part_sirius,track_one,TRACKED,3.04,1.34,-0.71,3.39,179.56,56.65,3.04,30.79,2759.4,90.1
-1796226460.3027117,phase2_track,part_pcb,track_one,TRACKED,-14.77,-6.82,4.94,17.0,179.91,63.91,9.21,27.3,2759.4,100.0
+1796226460.3027117,phase2_track,part_pcb,track_one,DIVERGED,-14.77,-6.82,4.94,17.0,179.91,63.91,9.21,27.3,2759.4,100.0
 1796226460.3034103,phase2_track,part_ik60n,track_one,TRACKED,0.89,1.13,0.46,1.51,0.47,1.52,1.43,28.62,2759.4,100.0
 1796226460.3041644,phase2_track,part_hinge_cover,track_one,TRACKED,-0.49,0.12,-0.41,0.65,3.77,2.49,2.17,27.88,2759.4,100.0
 1796226460.304879,phase2_track,part_itl,track_one,TRACKED,-0.42,1.26,0.26,1.35,0.85,1.39,1.29,27.05,2759.4,100.0
@@ -175,7 +175,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226460.9242656,phase2_track,part_9505,track_one,TRACKED,0.25,2.78,2.07,3.48,1.43,3.51,2.59,27.86,2759.4,100.0
 1796226460.9250772,phase2_track,part_dpa51,track_one,TRACKED,-7.89,-3.05,-2.39,8.79,1.29,8.8,4.13,28.78,2759.4,100.0
 1796226460.9258854,phase2_track,part_sirius,track_one,TRACKED,-6.25,5.84,-2.08,8.8,179.84,57.35,5.16,30.53,2759.4,74.3
-1796226460.926671,phase2_track,part_pcb,track_one,TRACKED,-23.21,-7.77,3.04,24.66,179.94,65.57,10.15,28.25,2759.4,100.0
+1796226460.926671,phase2_track,part_pcb,track_one,DIVERGED,-23.21,-7.77,3.04,24.66,179.94,65.57,10.15,28.25,2759.4,100.0
 1796226460.927418,phase2_track,part_ik60n,track_one,TRACKED,-5.28,-3.53,-1.64,6.56,1.03,6.57,3.59,26.77,2759.4,100.0
 1796226460.9281797,phase2_track,part_hinge_cover,track_one,TRACKED,-3.6,2.38,-0.22,4.32,3.96,5.05,3.19,29.89,2759.4,100.0
 1796226460.9289155,phase2_track,part_itl,track_one,TRACKED,1.89,-2.7,1.08,3.47,1.41,3.51,2.6,28.65,2759.4,100.0
@@ -185,7 +185,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226461.2394998,phase2_track,part_9505,track_one,TRACKED,-0.34,0.18,0.69,0.79,0.43,0.79,0.78,28.79,2759.4,100.0
 1796226461.2402704,phase2_track,part_dpa51,track_one,TRACKED,2.37,1.21,1.02,2.85,0.73,2.86,2.31,28.09,2759.4,100.0
 1796226461.2410395,phase2_track,part_sirius,track_one,TRACKED,3.71,1.05,-0.37,3.88,179.74,56.68,3.18,35.33,2759.4,90.0
-1796226461.2418144,phase2_track,part_pcb,track_one,TRACKED,-14.26,-6.83,5.09,16.61,179.96,63.86,9.2,27.48,2759.4,100.0
+1796226461.2418144,phase2_track,part_pcb,track_one,DIVERGED,-14.26,-6.83,5.09,16.61,179.96,63.86,9.2,27.48,2759.4,100.0
 1796226461.2426705,phase2_track,part_ik60n,track_one,TRACKED,1.46,1.52,0.65,2.21,0.67,2.22,1.92,27.92,2759.4,100.0
 1796226461.2438111,phase2_track,part_hinge_cover,track_one,TRACKED,-0.06,0.28,-0.17,0.33,3.61,2.34,2.06,26.85,2759.4,100.0
 1796226461.2445936,phase2_track,part_itl,track_one,TRACKED,-0.28,1.57,0.41,1.64,0.95,1.68,1.51,28.29,2759.4,100.0
@@ -205,7 +205,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226461.8685608,phase2_track,part_9505,track_one,TRACKED,-0.2,2.57,1.27,2.88,1.29,2.91,2.25,28.9,2759.4,100.0
 1796226461.8693695,phase2_track,part_dpa51,track_one,TRACKED,-8.54,-3.74,-2.95,9.77,1.5,9.79,4.52,29.0,2759.4,100.0
 1796226461.8701518,phase2_track,part_sirius,track_one,TRACKED,-6.54,4.67,-3.31,8.69,179.62,57.29,5.33,29.21,2759.4,72.7
-1796226461.8709874,phase2_track,part_pcb,track_one,TRACKED,-23.7,-8.16,1.97,25.14,179.83,65.6,9.89,28.08,2759.4,100.0
+1796226461.8709874,phase2_track,part_pcb,track_one,DIVERGED,-23.7,-8.16,1.97,25.14,179.83,65.6,9.89,28.08,2759.4,100.0
 1796226461.8718154,phase2_track,part_ik60n,track_one,TRACKED,-5.49,-3.86,-2.31,7.1,1.0,7.11,3.89,28.91,2759.4,100.0
 1796226461.8725517,phase2_track,part_hinge_cover,track_one,TRACKED,-4.03,1.93,-0.92,4.56,3.92,5.27,3.24,30.24,2759.4,100.0
 1796226461.8733742,phase2_track,part_itl,track_one,TRACKED,1.52,-3.37,0.94,3.81,1.41,3.85,2.65,30.69,2759.4,100.0
@@ -215,7 +215,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226462.187335,phase2_track,part_9505,track_one,TRACKED,-1.21,0.56,-0.04,1.34,0.35,1.34,1.25,30.02,2759.4,100.0
 1796226462.1880562,phase2_track,part_dpa51,track_one,TRACKED,0.44,0.89,-0.3,1.04,0.88,1.08,1.04,29.68,2759.4,100.0
 1796226462.1888201,phase2_track,part_sirius,track_one,TRACKED,1.9,1.55,-1.88,3.09,179.86,56.65,3.05,31.5,2759.4,87.5
-1796226462.1896074,phase2_track,part_pcb,track_one,TRACKED,-15.94,-6.86,3.75,17.75,179.92,63.97,8.87,29.29,2759.4,100.0
+1796226462.1896074,phase2_track,part_pcb,track_one,DIVERGED,-15.94,-6.86,3.75,17.75,179.92,63.97,8.87,29.29,2759.4,100.0
 1796226462.190344,phase2_track,part_ik60n,track_one,TRACKED,-0.12,1.06,-0.46,1.16,0.63,1.18,1.15,28.65,2759.4,100.0
 1796226462.1910796,phase2_track,part_hinge_cover,track_one,TRACKED,-1.31,0.6,-1.21,1.88,3.61,2.77,2.39,29.44,2759.4,100.0
 1796226462.1918151,phase2_track,part_itl,track_one,TRACKED,-0.78,1.18,-0.01,1.41,1.18,1.5,1.38,30.73,2759.4,100.0
@@ -225,7 +225,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226462.5020878,phase2_track,part_9505,track_one,TRACKED,-2.61,-0.08,-1.7,3.12,0.26,3.12,2.45,29.76,2759.4,100.0
 1796226462.5029194,phase2_track,part_dpa51,track_one,TRACKED,0.83,1.75,-1.31,2.34,1.08,2.36,2.07,27.82,2759.4,100.0
 1796226462.5036726,phase2_track,part_sirius,track_one,TRACKED,2.23,0.67,-3.94,4.58,179.79,56.74,3.5,28.8,2759.4,88.3
-1796226462.504501,phase2_track,part_pcb,track_one,TRACKED,-15.75,-6.93,2.45,17.38,179.97,63.82,8.3,28.05,2759.4,100.0
+1796226462.504501,phase2_track,part_pcb,track_one,DIVERGED,-15.75,-6.93,2.45,17.38,179.97,63.82,8.3,28.05,2759.4,100.0
 1796226462.505263,phase2_track,part_ik60n,track_one,TRACKED,-0.28,1.7,-1.34,2.18,0.65,2.21,2.03,27.63,2759.4,100.0
 1796226462.506023,phase2_track,part_hinge_cover,track_one,TRACKED,-2.03,0.25,-2.86,3.52,3.54,3.92,3.13,29.18,2759.4,100.0
 1796226462.50686,phase2_track,part_itl,track_one,TRACKED,-2.75,2.03,-0.8,3.51,0.94,3.53,2.62,28.29,2759.4,100.0
@@ -235,7 +235,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226462.8111742,phase2_track,part_9505,track_one,TRACKED,2.63,1.52,4.08,5.09,1.51,5.11,3.42,29.15,2759.4,100.0
 1796226462.8119493,phase2_track,part_dpa51,track_one,TRACKED,-0.41,-0.97,2.17,2.41,1.0,2.44,2.22,27.35,2759.4,100.0
 1796226462.8126976,phase2_track,part_sirius,track_one,TRACKED,1.27,3.09,3.06,4.53,179.88,56.68,3.81,28.27,2759.4,84.0
-1796226462.8134892,phase2_track,part_pcb,track_one,TRACKED,-16.45,-7.36,7.3,19.45,179.95,64.47,10.73,26.15,2759.4,100.0
+1796226462.8134892,phase2_track,part_pcb,track_one,DIVERGED,-16.45,-7.36,7.3,19.45,179.95,64.47,10.73,26.15,2759.4,100.0
 1796226462.8142507,phase2_track,part_ik60n,track_one,TRACKED,0.68,-1.16,1.72,2.18,0.55,2.21,2.06,28.13,2759.4,100.0
 1796226462.8149831,phase2_track,part_hinge_cover,track_one,TRACKED,0.59,1.45,2.81,3.22,4.06,3.85,3.19,30.68,2759.4,100.0
 1796226462.815733,phase2_track,part_itl,track_one,TRACKED,3.66,-0.8,2.06,4.27,0.84,4.28,3.15,28.54,2759.4,100.0
@@ -245,7 +245,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226463.1217618,phase2_track,part_9505,track_one,TRACKED,-0.5,0.51,0.59,0.93,0.52,0.95,0.93,28.7,2759.4,100.0
 1796226463.122467,phase2_track,part_dpa51,track_one,TRACKED,0.63,0.56,0.07,0.84,1.0,0.92,0.9,26.76,2759.4,100.0
 1796226463.123212,phase2_track,part_sirius,track_one,TRACKED,2.25,1.26,-1.28,2.88,179.96,56.63,3.0,29.69,2759.4,89.3
-1796226463.1240134,phase2_track,part_pcb,track_one,TRACKED,-16.01,-7.04,4.36,18.03,179.97,64.03,9.16,28.2,2759.4,100.0
+1796226463.1240134,phase2_track,part_pcb,track_one,DIVERGED,-16.01,-7.04,4.36,18.03,179.97,64.03,9.16,28.2,2759.4,100.0
 1796226463.1247363,phase2_track,part_ik60n,track_one,TRACKED,0.55,0.88,-0.12,1.05,0.69,1.08,1.05,28.16,2759.4,100.0
 1796226463.125457,phase2_track,part_hinge_cover,track_one,TRACKED,-0.94,0.68,-0.62,1.31,3.74,2.6,2.27,28.67,2759.4,100.0
 1796226463.126199,phase2_track,part_itl,track_one,TRACKED,-0.32,0.97,0.33,1.08,1.01,1.14,1.08,28.28,2759.4,100.0
@@ -255,7 +255,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226463.4324074,phase2_track,part_9505,track_one,TRACKED,-1.75,-0.71,-0.57,1.98,0.29,1.98,1.75,28.16,2759.4,100.0
 1796226463.4331596,phase2_track,part_dpa51,track_one,TRACKED,1.9,1.29,-0.84,2.44,1.31,2.49,2.08,26.89,2759.4,100.0
 1796226463.4339182,phase2_track,part_sirius,track_one,TRACKED,3.28,0.25,-2.86,4.36,179.87,56.73,3.41,29.02,2759.4,89.0
-1796226463.4346752,phase2_track,part_pcb,track_one,TRACKED,-14.5,-7.57,3.05,16.64,179.85,63.6,8.36,28.03,2759.4,100.0
+1796226463.4346752,phase2_track,part_pcb,track_one,DIVERGED,-14.5,-7.57,3.05,16.64,179.85,63.6,8.36,28.03,2759.4,100.0
 1796226463.4353871,phase2_track,part_ik60n,track_one,TRACKED,1.0,1.55,-0.97,2.08,0.77,2.11,1.89,28.44,2759.4,100.0
 1796226463.4361432,phase2_track,part_hinge_cover,track_one,TRACKED,-1.17,-0.48,-1.81,2.2,3.47,2.96,2.56,28.25,2759.4,100.0
 1796226463.4368775,phase2_track,part_itl,track_one,TRACKED,-1.73,1.71,-0.1,2.44,0.91,2.46,2.04,29.49,2759.4,100.0
@@ -265,7 +265,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226463.742485,phase2_track,part_9505,track_one,TRACKED,1.76,2.4,2.81,4.09,0.8,4.1,2.93,28.07,2759.4,100.0
 1796226463.7432766,phase2_track,part_dpa51,track_one,TRACKED,-2.0,-0.88,1.74,2.79,1.05,2.81,2.39,26.39,2759.4,100.0
 1796226463.7440505,phase2_track,part_sirius,track_one,TRACKED,-0.16,4.01,1.86,4.43,179.98,56.72,3.84,27.75,2759.4,81.6
-1796226463.7448914,phase2_track,part_pcb,track_one,TRACKED,-17.69,-6.78,6.35,19.98,179.72,64.67,10.44,27.69,2759.4,100.0
+1796226463.7448914,phase2_track,part_pcb,track_one,DIVERGED,-17.69,-6.78,6.35,19.98,179.72,64.67,10.44,27.69,2759.4,100.0
 1796226463.7457323,phase2_track,part_ik60n,track_one,TRACKED,-0.32,-0.78,1.1,1.39,0.86,1.41,1.36,27.38,2759.4,100.0
 1796226463.7464888,phase2_track,part_hinge_cover,track_one,TRACKED,-0.13,2.01,1.78,2.69,3.79,3.59,3.0,33.34,2759.4,100.0
 1796226463.7473416,phase2_track,part_itl,track_one,TRACKED,2.94,-0.41,1.36,3.26,0.84,3.28,2.63,28.04,2759.4,100.0
@@ -275,7 +275,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226464.0759218,phase2_track,part_9505,track_one,TRACKED,-1.0,-1.0,0.3,1.44,0.46,1.45,1.34,29.4,2759.4,100.0
 1796226464.0767145,phase2_track,part_dpa51,track_one,TRACKED,3.14,1.12,-0.28,3.35,0.86,3.36,2.41,28.99,2759.4,100.0
 1796226464.0774662,phase2_track,part_sirius,track_one,TRACKED,4.68,-0.31,-1.8,5.03,179.81,56.78,3.58,32.0,2759.4,88.1
-1796226464.0782478,phase2_track,part_pcb,track_one,TRACKED,-13.34,-7.78,3.69,15.88,179.8,63.48,8.46,30.65,2759.4,100.0
+1796226464.0782478,phase2_track,part_pcb,track_one,DIVERGED,-13.34,-7.78,3.69,15.88,179.8,63.48,8.46,30.65,2759.4,100.0
 1796226464.0790095,phase2_track,part_ik60n,track_one,TRACKED,2.17,1.38,-0.5,2.62,0.78,2.64,2.13,29.02,2759.4,100.0
 1796226464.0797503,phase2_track,part_hinge_cover,track_one,TRACKED,0.01,-1.02,-0.94,1.39,3.82,2.78,2.43,29.51,2759.4,100.0
 1796226464.0804858,phase2_track,part_itl,track_one,TRACKED,-1.1,1.57,0.29,1.94,0.82,1.96,1.72,31.27,2759.4,100.0
@@ -285,7 +285,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226464.401193,phase2_track,part_9505,track_one,TRACKED,0.6,2.68,1.38,3.07,1.17,3.08,2.33,29.69,2759.4,100.0
 1796226464.4019346,phase2_track,part_dpa51,track_one,TRACKED,-2.85,-0.64,0.99,3.09,1.62,3.13,2.4,31.02,2759.4,100.0
 1796226464.4028075,phase2_track,part_sirius,track_one,TRACKED,-1.32,4.27,0.37,4.49,179.73,56.77,3.82,31.21,2759.4,81.0
-1796226464.4036438,phase2_track,part_pcb,track_one,TRACKED,-18.95,-6.32,5.27,20.66,179.94,64.82,10.06,33.67,2759.4,100.0
+1796226464.4036438,phase2_track,part_pcb,track_one,DIVERGED,-18.95,-6.32,5.27,20.66,179.94,64.82,10.06,33.67,2759.4,100.0
 1796226464.4043791,phase2_track,part_ik60n,track_one,TRACKED,-1.31,-0.67,0.45,1.54,0.77,1.56,1.44,29.97,2759.4,100.0
 1796226464.4051943,phase2_track,part_hinge_cover,track_one,TRACKED,-0.95,1.81,0.46,2.1,3.47,3.17,2.69,30.36,2759.4,100.0
 1796226464.4059663,phase2_track,part_itl,track_one,TRACKED,1.94,-0.15,0.58,2.03,1.25,2.11,1.85,29.74,2759.4,100.0
@@ -295,7 +295,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226464.7249594,phase2_track,part_9505,track_one,TRACKED,0.18,1.36,0.85,1.61,1.03,1.63,1.49,28.52,2759.4,100.0
 1796226464.725674,phase2_track,part_dpa51,track_one,TRACKED,-0.82,0.07,0.44,0.93,1.21,1.03,0.98,27.33,2759.4,100.0
 1796226464.726412,phase2_track,part_sirius,track_one,TRACKED,0.64,2.57,-0.52,2.7,179.49,56.64,3.12,32.92,2759.4,86.2
-1796226464.7272139,phase2_track,part_pcb,track_one,TRACKED,-16.85,-6.91,4.55,18.77,179.97,64.21,9.38,28.05,2759.4,100.0
+1796226464.7272139,phase2_track,part_pcb,track_one,DIVERGED,-16.85,-6.91,4.55,18.77,179.97,64.21,9.38,28.05,2759.4,100.0
 1796226464.7279053,phase2_track,part_ik60n,track_one,TRACKED,-0.28,-0.03,0.02,0.28,0.28,0.3,0.3,32.52,2759.4,100.0
 1796226464.7286203,phase2_track,part_hinge_cover,track_one,TRACKED,-0.83,0.73,-0.0,1.11,3.59,2.62,2.28,29.67,2759.4,100.0
 1796226464.7293606,phase2_track,part_itl,track_one,TRACKED,0.74,0.39,0.4,0.93,1.06,1.05,1.02,30.7,2759.4,100.0
@@ -305,7 +305,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226465.0389967,phase2_track,part_9505,track_one,TRACKED,-0.09,0.11,0.86,0.87,0.26,0.87,0.86,28.19,2759.4,100.0
 1796226465.0397484,phase2_track,part_dpa51,track_one,TRACKED,1.33,0.44,0.28,1.43,0.63,1.46,1.36,29.43,2759.4,100.0
 1796226465.040479,phase2_track,part_sirius,track_one,TRACKED,2.49,1.35,-0.78,2.94,179.65,56.64,3.01,31.13,2759.4,93.7
-1796226465.0412455,phase2_track,part_pcb,track_one,TRACKED,-15.12,-7.11,4.41,17.28,179.96,63.87,9.03,29.59,2759.4,100.0
+1796226465.0412455,phase2_track,part_pcb,track_one,DIVERGED,-15.12,-7.11,4.41,17.28,179.96,63.87,9.03,29.59,2759.4,100.0
 1796226465.042034,phase2_track,part_ik60n,track_one,TRACKED,1.03,0.56,0.03,1.18,0.67,1.2,1.15,29.41,2759.4,100.0
 1796226465.042772,phase2_track,part_hinge_cover,track_one,TRACKED,-0.17,0.03,-0.33,0.37,4.3,2.31,2.02,28.68,2759.4,100.0
 1796226465.0435233,phase2_track,part_itl,track_one,TRACKED,0.24,0.96,0.51,1.12,1.08,1.19,1.14,31.29,2759.4,100.0
@@ -325,7 +325,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226465.676458,phase2_track,part_9505,track_one,TRACKED,-0.17,0.97,0.57,1.14,0.46,1.14,1.1,29.65,2759.4,100.0
 1796226465.6772025,phase2_track,part_dpa51,track_one,TRACKED,-0.89,-0.03,0.13,0.9,1.13,1.0,0.96,28.36,2759.4,100.0
 1796226465.677949,phase2_track,part_sirius,track_one,TRACKED,0.43,2.45,-0.93,2.65,179.58,56.64,3.14,28.66,2759.4,90.3
-1796226465.678733,phase2_track,part_pcb,track_one,TRACKED,-17.08,-7.01,4.2,18.93,179.79,64.2,9.3,27.81,2759.4,100.0
+1796226465.678733,phase2_track,part_pcb,track_one,DIVERGED,-17.08,-7.01,4.2,18.93,179.79,64.2,9.3,27.81,2759.4,100.0
 1796226465.6794665,phase2_track,part_ik60n,track_one,TRACKED,-0.32,0.12,-0.06,0.35,0.67,0.44,0.44,30.2,2759.4,100.0
 1796226465.6802077,phase2_track,part_hinge_cover,track_one,TRACKED,-0.58,0.66,-0.68,1.12,3.21,2.33,2.08,30.57,2759.4,100.0
 1796226465.6809335,phase2_track,part_itl,track_one,TRACKED,0.5,0.51,0.28,0.77,0.57,0.81,0.79,30.44,2759.4,100.0
@@ -335,7 +335,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226466.0028849,phase2_track,part_9505,track_one,TRACKED,-0.03,0.13,1.25,1.25,0.55,1.26,1.21,29.17,2759.4,100.0
 1796226466.0036168,phase2_track,part_dpa51,track_one,TRACKED,1.89,0.72,0.43,2.07,1.27,2.13,1.84,31.39,2759.4,100.0
 1796226466.0043817,phase2_track,part_sirius,track_one,TRACKED,3.13,1.26,-0.16,3.38,179.35,56.65,3.11,32.16,2759.4,93.8
-1796226466.0052123,phase2_track,part_pcb,track_one,TRACKED,-14.62,-7.18,4.81,16.98,179.61,63.83,9.17,32.42,2759.4,100.0
+1796226466.0052123,phase2_track,part_pcb,track_one,DIVERGED,-14.62,-7.18,4.81,16.98,179.61,63.83,9.17,32.42,2759.4,100.0
 1796226466.0059366,phase2_track,part_ik60n,track_one,TRACKED,1.66,1.02,0.15,1.95,0.73,1.97,1.73,35.1,2759.4,100.0
 1796226466.0067046,phase2_track,part_hinge_cover,track_one,TRACKED,0.27,-0.09,-0.06,0.29,3.35,2.07,1.84,27.61,2759.4,100.0
 1796226466.0074193,phase2_track,part_itl,track_one,TRACKED,0.32,1.21,0.72,1.44,1.09,1.5,1.39,28.0,2759.4,100.0
@@ -355,7 +355,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226466.6473153,phase2_track,part_9505,track_one,TRACKED,-0.24,0.9,0.29,0.98,0.2,0.98,0.95,29.33,2759.4,100.0
 1796226466.6480806,phase2_track,part_dpa51,track_one,TRACKED,-0.92,0.12,-0.08,0.93,0.98,1.0,0.96,29.21,2759.4,100.0
 1796226466.6488533,phase2_track,part_sirius,track_one,TRACKED,0.65,2.3,-1.16,2.66,179.58,56.63,3.1,28.21,2759.4,92.2
-1796226466.6496248,phase2_track,part_pcb,track_one,TRACKED,-17.48,-7.12,4.45,19.39,179.83,64.32,9.48,30.54,2759.4,100.0
+1796226466.6496248,phase2_track,part_pcb,track_one,DIVERGED,-17.48,-7.12,4.45,19.39,179.83,64.32,9.48,30.54,2759.4,100.0
 1796226466.650341,phase2_track,part_ik60n,track_one,TRACKED,-0.27,-0.04,-0.18,0.33,0.32,0.34,0.34,29.38,2759.4,100.0
 1796226466.6510541,phase2_track,part_hinge_cover,track_one,TRACKED,-0.55,0.52,-0.79,1.09,3.23,2.3,2.05,27.91,2759.4,100.0
 1796226466.6517463,phase2_track,part_itl,track_one,TRACKED,0.49,0.37,0.39,0.72,0.7,0.78,0.77,28.81,2759.4,100.0
@@ -365,7 +365,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226466.977196,phase2_track,part_9505,track_one,TRACKED,0.73,0.28,2.06,2.2,0.5,2.21,1.98,30.0,2759.4,100.0
 1796226466.977974,phase2_track,part_dpa51,track_one,TRACKED,3.48,1.31,0.99,3.84,1.09,3.87,2.7,30.32,2759.4,100.0
 1796226466.9787621,phase2_track,part_sirius,track_one,TRACKED,4.7,0.98,0.95,4.9,179.41,56.72,3.56,30.41,2759.4,94.1
-1796226466.9795554,phase2_track,part_pcb,track_one,TRACKED,-13.29,-7.0,5.8,16.11,179.97,63.8,9.41,33.92,2759.4,100.0
+1796226466.9795554,phase2_track,part_pcb,track_one,DIVERGED,-13.29,-7.0,5.8,16.11,179.97,63.8,9.41,33.92,2759.4,100.0
 1796226466.9803188,phase2_track,part_ik60n,track_one,TRACKED,2.79,1.53,0.76,3.27,0.72,3.28,2.49,33.7,2759.4,100.0
 1796226466.9810865,phase2_track,part_hinge_cover,track_one,TRACKED,1.43,-0.28,1.01,1.77,3.93,3.0,2.52,34.72,2759.4,100.0
 1796226466.981879,phase2_track,part_itl,track_one,TRACKED,0.73,1.65,1.12,2.12,0.92,2.14,1.91,27.78,2759.4,100.0
@@ -375,7 +375,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226467.314518,phase2_track,part_9505,track_one,TRACKED,-2.83,-0.17,-0.88,2.97,0.81,2.99,2.26,29.99,2759.4,100.0
 1796226467.3156695,phase2_track,part_dpa51,track_one,TRACKED,2.44,2.81,-0.27,3.73,1.17,3.76,2.51,33.34,2759.4,100.0
 1796226467.3166714,phase2_track,part_sirius,track_one,TRACKED,3.6,0.21,-2.08,4.17,179.66,56.71,3.36,32.3,2759.4,94.2
-1796226467.3178027,phase2_track,part_pcb,track_one,TRACKED,-14.24,-6.65,3.7,16.15,179.92,63.71,8.55,28.85,2759.4,100.0
+1796226467.3178027,phase2_track,part_pcb,track_one,DIVERGED,-14.24,-6.65,3.7,16.15,179.92,63.71,8.55,28.85,2759.4,100.0
 1796226467.318905,phase2_track,part_ik60n,track_one,TRACKED,0.92,2.91,-0.48,3.09,0.99,3.12,2.44,29.31,2759.4,100.0
 1796226467.3199558,phase2_track,part_hinge_cover,track_one,TRACKED,-1.08,-0.5,-1.88,2.22,3.27,2.93,2.55,29.16,2759.4,100.0
 1796226467.3210716,phase2_track,part_itl,track_one,TRACKED,-3.38,2.99,-0.46,4.54,1.19,4.56,2.9,30.25,2759.4,100.0
@@ -385,7 +385,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226467.6651013,phase2_track,part_9505,track_one,TRACKED,2.39,1.79,2.01,3.6,1.05,3.61,2.68,29.69,2759.4,100.0
 1796226467.6658225,phase2_track,part_dpa51,track_one,TRACKED,-0.36,-0.49,1.01,1.18,1.27,1.22,1.16,27.6,2759.4,100.0
 1796226467.6665595,phase2_track,part_sirius,track_one,TRACKED,1.15,3.23,0.76,3.52,179.82,56.66,3.32,28.63,2759.4,92.0
-1796226467.6673715,phase2_track,part_pcb,track_one,TRACKED,-16.2,-7.12,5.46,18.51,179.71,64.17,9.74,31.7,2759.4,100.0
+1796226467.6673715,phase2_track,part_pcb,track_one,DIVERGED,-16.2,-7.12,5.46,18.51,179.71,64.17,9.74,31.7,2759.4,100.0
 1796226467.6680865,phase2_track,part_ik60n,track_one,TRACKED,0.88,-0.7,0.82,1.39,1.37,1.51,1.45,31.02,2759.4,100.0
 1796226467.6688306,phase2_track,part_hinge_cover,track_one,TRACKED,1.01,0.92,0.84,1.6,3.49,2.81,2.45,28.78,2759.4,100.0
 1796226467.669596,phase2_track,part_itl,track_one,TRACKED,2.9,-0.08,1.07,3.09,0.56,3.1,2.5,29.22,2759.4,100.0
@@ -395,7 +395,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226467.9844449,phase2_track,part_9505,track_one,TRACKED,0.18,0.67,0.74,1.01,0.73,1.03,1.01,32.06,2759.4,100.0
 1796226467.9851704,phase2_track,part_dpa51,track_one,TRACKED,0.25,0.33,0.31,0.52,1.41,0.8,0.79,28.86,2759.4,100.0
 1796226467.985904,phase2_track,part_sirius,track_one,TRACKED,1.97,1.74,-0.69,2.71,179.86,56.62,2.99,27.71,2759.4,94.5
-1796226467.9866753,phase2_track,part_pcb,track_one,TRACKED,-15.95,-7.0,4.5,17.99,179.94,64.01,9.21,30.86,2759.4,100.0
+1796226467.9866753,phase2_track,part_pcb,track_one,DIVERGED,-15.95,-7.0,4.5,17.99,179.94,64.01,9.21,30.86,2759.4,100.0
 1796226467.9873989,phase2_track,part_ik60n,track_one,TRACKED,0.53,0.07,0.26,0.59,0.86,0.66,0.65,29.33,2759.4,100.0
 1796226467.9881158,phase2_track,part_hinge_cover,track_one,TRACKED,0.01,0.15,-0.27,0.31,3.45,2.18,1.93,28.85,2759.4,100.0
 1796226467.988816,phase2_track,part_itl,track_one,TRACKED,0.29,0.63,0.4,0.8,0.96,0.87,0.84,29.64,2759.4,100.0
@@ -405,7 +405,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226468.3067572,phase2_track,part_9505,track_one,TRACKED,-1.6,-0.81,-0.02,1.79,1.11,1.82,1.62,29.48,2759.4,100.0
 1796226468.3075116,phase2_track,part_dpa51,track_one,TRACKED,1.62,0.94,-0.27,1.9,1.54,2.03,1.77,27.36,2759.4,100.0
 1796226468.3086252,phase2_track,part_sirius,track_one,TRACKED,3.23,-0.23,-1.67,3.64,179.97,56.69,3.3,29.88,2759.4,95.4
-1796226468.3097878,phase2_track,part_pcb,track_one,TRACKED,-15.1,-7.53,3.87,17.31,179.81,63.76,8.8,30.94,2759.4,100.0
+1796226468.3097878,phase2_track,part_pcb,track_one,DIVERGED,-15.1,-7.53,3.87,17.31,179.81,63.76,8.8,30.94,2759.4,100.0
 1796226468.3108177,phase2_track,part_ik60n,track_one,TRACKED,0.8,0.94,-0.27,1.26,0.68,1.29,1.23,31.27,2759.4,100.0
 1796226468.3119173,phase2_track,part_hinge_cover,track_one,TRACKED,-0.43,-1.16,-1.22,1.74,3.54,2.67,2.38,30.0,2759.4,100.0
 1796226468.3130255,phase2_track,part_itl,track_one,TRACKED,-2.0,1.4,0.14,2.45,0.9,2.47,2.06,29.78,2759.4,100.0
@@ -415,7 +415,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226468.6398895,phase2_track,part_9505,track_one,TRACKED,2.68,2.63,1.47,4.03,0.8,4.04,2.68,27.71,2759.4,100.0
 1796226468.64069,phase2_track,part_dpa51,track_one,TRACKED,-1.78,-0.71,0.96,2.14,1.49,2.2,1.9,32.06,2759.4,100.0
 1796226468.6416368,phase2_track,part_sirius,track_one,TRACKED,-0.2,4.24,0.52,4.28,179.99,56.74,3.64,37.9,2759.4,88.7
-1796226468.642478,phase2_track,part_pcb,track_one,TRACKED,-17.86,-6.5,5.41,19.77,179.86,64.55,9.96,31.17,2759.4,100.0
+1796226468.642478,phase2_track,part_pcb,track_one,DIVERGED,-17.86,-6.5,5.41,19.77,179.86,64.55,9.96,31.17,2759.4,100.0
 1796226468.6432443,phase2_track,part_ik60n,track_one,TRACKED,-0.12,-1.19,0.76,1.42,1.1,1.48,1.41,29.0,2759.4,100.0
 1796226468.6439974,phase2_track,part_hinge_cover,track_one,TRACKED,0.66,1.81,0.55,2.01,3.71,3.09,2.64,28.67,2759.4,100.0
 1796226468.644768,phase2_track,part_itl,track_one,TRACKED,3.62,-0.3,0.74,3.7,1.08,3.73,2.69,31.02,2759.4,100.0
@@ -425,7 +425,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226468.9799364,phase2_track,part_9505,track_one,TRACKED,0.83,1.52,0.9,1.95,1.03,1.97,1.76,29.59,2759.4,100.0
 1796226468.9806635,phase2_track,part_dpa51,track_one,TRACKED,-0.39,0.04,0.41,0.56,1.13,0.69,0.67,30.68,2759.4,100.0
 1796226468.9815075,phase2_track,part_sirius,track_one,TRACKED,1.09,2.54,-0.51,2.81,179.66,56.63,3.07,31.11,2759.4,93.3
-1796226468.9822848,phase2_track,part_pcb,track_one,TRACKED,-16.62,-6.73,4.54,18.5,179.98,64.18,9.33,29.66,2759.4,100.0
+1796226468.9822848,phase2_track,part_pcb,track_one,DIVERGED,-16.62,-6.73,4.54,18.5,179.98,64.18,9.33,29.66,2759.4,100.0
 1796226468.983041,phase2_track,part_ik60n,track_one,TRACKED,0.09,-0.33,0.3,0.46,0.96,0.59,0.59,30.5,2759.4,100.0
 1796226468.983758,phase2_track,part_hinge_cover,track_one,TRACKED,-0.15,0.73,-0.17,0.77,4.59,2.4,2.11,31.5,2759.4,100.0
 1796226468.984465,phase2_track,part_itl,track_one,TRACKED,1.38,0.32,0.48,1.5,0.95,1.55,1.45,31.73,2759.4,100.0
@@ -435,7 +435,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226469.316639,phase2_track,part_9505,track_one,TRACKED,-0.22,0.01,0.94,0.96,1.26,0.98,0.95,33.49,2759.4,100.0
 1796226469.3173509,phase2_track,part_dpa51,track_one,TRACKED,1.23,0.57,0.17,1.37,1.46,1.51,1.41,30.63,2759.4,100.0
 1796226469.318083,phase2_track,part_sirius,track_one,TRACKED,2.67,0.98,-0.9,2.98,179.95,56.64,3.04,28.92,2759.4,96.0
-1796226469.318878,phase2_track,part_pcb,track_one,TRACKED,-15.19,-7.45,4.43,17.49,179.85,63.86,9.1,31.05,2759.4,100.0
+1796226469.318878,phase2_track,part_pcb,track_one,DIVERGED,-15.19,-7.45,4.43,17.49,179.85,63.86,9.1,31.05,2759.4,100.0
 1796226469.3195724,phase2_track,part_ik60n,track_one,TRACKED,0.88,0.62,0.18,1.09,0.95,1.14,1.1,33.53,2759.4,100.0
 1796226469.320287,phase2_track,part_hinge_cover,track_one,TRACKED,-0.41,-0.55,-0.32,0.76,3.22,2.16,1.94,30.36,2759.4,100.0
 1796226469.3210273,phase2_track,part_itl,track_one,TRACKED,-0.37,0.74,0.44,0.94,0.44,0.96,0.93,29.1,2759.4,100.0
@@ -445,7 +445,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226469.6610222,phase2_track,part_9505,track_one,TRACKED,1.02,2.35,-0.03,2.56,1.07,2.58,1.99,30.27,2759.4,100.0
 1796226469.6621215,phase2_track,part_dpa51,track_one,TRACKED,-2.41,-0.64,0.3,2.51,1.26,2.57,2.08,31.47,2759.4,100.0
 1796226469.6632469,phase2_track,part_sirius,track_one,TRACKED,-1.06,4.11,-1.05,4.37,179.89,56.77,3.61,31.1,2759.4,89.6
-1796226469.6643853,phase2_track,part_pcb,track_one,TRACKED,-18.52,-6.71,4.49,20.21,179.83,64.55,9.66,34.07,2759.4,100.0
+1796226469.6643853,phase2_track,part_pcb,track_one,DIVERGED,-18.52,-6.71,4.49,20.21,179.83,64.55,9.66,34.07,2759.4,100.0
 1796226469.6653068,phase2_track,part_ik60n,track_one,TRACKED,-1.19,-1.02,0.15,1.57,1.55,1.67,1.53,30.87,2759.4,100.0
 1796226469.6661437,phase2_track,part_hinge_cover,track_one,TRACKED,-0.45,1.73,-0.78,1.95,3.93,2.99,2.58,27.7,2759.4,100.0
 1796226469.6669457,phase2_track,part_itl,track_one,TRACKED,2.05,-0.27,-0.13,2.07,0.75,2.09,1.82,28.67,2759.4,100.0
@@ -455,7 +455,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226469.9906464,phase2_track,part_9505,track_one,TRACKED,0.46,1.31,0.15,1.4,0.38,1.4,1.29,30.51,2759.4,100.0
 1796226469.99143,phase2_track,part_dpa51,track_one,TRACKED,-0.62,0.03,0.17,0.64,0.88,0.74,0.72,30.87,2759.4,100.0
 1796226469.9921799,phase2_track,part_sirius,track_one,TRACKED,0.7,2.46,-0.88,2.7,179.88,56.64,3.1,36.84,2759.4,94.5
-1796226469.9929574,phase2_track,part_pcb,track_one,TRACKED,-17.05,-7.13,4.35,18.99,179.84,64.2,9.36,31.15,2759.4,100.0
+1796226469.9929574,phase2_track,part_pcb,track_one,DIVERGED,-17.05,-7.13,4.35,18.99,179.84,64.2,9.36,31.15,2759.4,100.0
 1796226469.9937508,phase2_track,part_ik60n,track_one,TRACKED,-0.11,-0.41,0.25,0.49,1.26,0.67,0.66,28.33,2759.4,100.0
 1796226469.994477,phase2_track,part_hinge_cover,track_one,TRACKED,-0.86,0.54,-0.92,1.37,3.38,2.52,2.21,28.26,2759.4,100.0
 1796226469.9952118,phase2_track,part_itl,track_one,TRACKED,0.97,0.22,0.2,1.01,0.73,1.06,1.02,29.17,2759.4,100.0
@@ -465,7 +465,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226470.3539634,phase2_track,part_9505,track_one,TRACKED,0.33,-0.03,1.14,1.19,1.09,1.2,1.16,31.35,2759.4,100.0
 1796226470.3547723,phase2_track,part_dpa51,track_one,TRACKED,1.7,0.49,0.42,1.82,0.98,1.87,1.68,35.03,2759.4,100.0
 1796226470.3555932,phase2_track,part_sirius,track_one,TRACKED,3.03,0.94,-0.31,3.18,179.96,56.64,3.1,31.88,2759.4,96.0
-1796226470.3563719,phase2_track,part_pcb,track_one,TRACKED,-15.01,-7.42,4.7,17.39,179.92,63.86,9.17,33.83,2759.4,100.0
+1796226470.3563719,phase2_track,part_pcb,track_one,DIVERGED,-15.01,-7.42,4.7,17.39,179.92,63.86,9.17,33.83,2759.4,100.0
 1796226470.357107,phase2_track,part_ik60n,track_one,TRACKED,1.33,0.48,0.38,1.47,0.55,1.48,1.39,40.0,2759.4,100.0
 1796226470.3578584,phase2_track,part_hinge_cover,track_one,TRACKED,0.21,-0.69,0.05,0.72,3.49,2.4,2.11,38.17,2759.4,100.0
 1796226470.3585649,phase2_track,part_itl,track_one,TRACKED,0.0,0.89,0.72,1.15,0.15,1.15,1.11,36.7,2759.4,100.0
@@ -475,7 +475,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226470.7013624,phase2_track,part_9505,track_one,TRACKED,0.32,-1.24,2.7,2.99,1.5,3.02,2.52,30.36,2759.4,100.0
 1796226470.7021275,phase2_track,part_dpa51,track_one,TRACKED,4.57,1.2,0.89,4.81,1.02,4.83,2.98,33.58,2759.4,100.0
 1796226470.7029622,phase2_track,part_sirius,track_one,TRACKED,5.71,-0.51,1.1,5.84,179.78,56.83,3.95,34.82,2759.4,95.1
-1796226470.703795,phase2_track,part_pcb,track_one,TRACKED,-12.46,-7.84,5.78,15.81,179.91,63.64,9.35,37.15,2759.4,100.0
+1796226470.703795,phase2_track,part_pcb,track_one,DIVERGED,-12.46,-7.84,5.78,15.81,179.91,63.64,9.35,37.15,2759.4,100.0
 1796226470.7045412,phase2_track,part_ik60n,track_one,TRACKED,3.43,1.34,1.01,3.82,0.95,3.83,2.76,32.2,2759.4,100.0
 1796226470.7053955,phase2_track,part_hinge_cover,track_one,TRACKED,1.61,-1.44,1.28,2.51,3.4,3.37,2.78,28.3,2759.4,100.0
 1796226470.7061377,phase2_track,part_itl,track_one,TRACKED,-0.34,1.59,1.59,2.27,0.71,2.29,2.05,28.0,2759.4,100.0
@@ -485,7 +485,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226471.0470948,phase2_track,part_9505,track_one,TRACKED,0.41,2.28,-1.51,2.77,1.16,2.78,2.24,29.14,2759.4,100.0
 1796226471.0479076,phase2_track,part_dpa51,track_one,TRACKED,-3.56,-0.77,-0.45,3.67,1.75,3.76,2.57,30.21,2759.4,100.0
 1796226471.0486858,phase2_track,part_sirius,track_one,TRACKED,-2.02,3.68,-2.52,4.9,179.79,56.82,3.86,31.35,2759.4,88.1
-1796226471.0495112,phase2_track,part_pcb,track_one,TRACKED,-19.55,-6.73,3.38,20.95,179.82,64.71,9.35,33.05,2759.4,100.0
+1796226471.0495112,phase2_track,part_pcb,track_one,DIVERGED,-19.55,-6.73,3.38,20.95,179.82,64.71,9.35,33.05,2759.4,100.0
 1796226471.0502872,phase2_track,part_ik60n,track_one,TRACKED,-2.29,-1.09,-0.47,2.58,0.99,2.61,2.13,32.28,2759.4,100.0
 1796226471.0510545,phase2_track,part_hinge_cover,track_one,TRACKED,-1.25,1.35,-2.17,2.85,3.37,3.48,2.89,29.26,2759.4,100.0
 1796226471.051831,phase2_track,part_itl,track_one,TRACKED,1.0,-0.39,-0.74,1.3,0.82,1.33,1.27,29.99,2759.4,100.0
@@ -495,7 +495,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226471.3723025,phase2_track,part_9505,track_one,TRACKED,0.33,1.09,-0.31,1.18,0.59,1.19,1.12,29.32,2759.4,100.0
 1796226471.37313,phase2_track,part_dpa51,track_one,TRACKED,-1.19,-0.14,-0.11,1.2,1.58,1.4,1.3,35.32,2759.4,100.0
 1796226471.3739684,phase2_track,part_sirius,track_one,TRACKED,0.3,2.43,-1.61,2.93,179.96,56.66,3.18,30.33,2759.4,94.8
-1796226471.3748865,phase2_track,part_pcb,track_one,TRACKED,-17.47,-7.18,3.94,19.3,179.88,64.26,9.23,28.17,2759.4,100.0
+1796226471.3748865,phase2_track,part_pcb,track_one,DIVERGED,-17.47,-7.18,3.94,19.3,179.88,64.26,9.23,28.17,2759.4,100.0
 1796226471.375645,phase2_track,part_ik60n,track_one,TRACKED,-0.56,-0.5,-0.25,0.79,0.69,0.85,0.83,29.76,2759.4,100.0
 1796226471.37638,phase2_track,part_hinge_cover,track_one,TRACKED,-0.32,0.55,-1.44,1.57,3.45,2.4,2.14,28.43,2759.4,100.0
 1796226471.3771954,phase2_track,part_itl,track_one,TRACKED,0.47,0.26,-0.12,0.56,0.85,0.64,0.63,31.73,2759.4,100.0
@@ -505,7 +505,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226471.7010498,phase2_track,part_9505,track_one,TRACKED,1.07,-0.11,2.19,2.44,1.18,2.47,2.17,34.26,2759.4,100.0
 1796226471.7018406,phase2_track,part_dpa51,track_one,TRACKED,2.95,0.89,0.97,3.23,1.32,3.29,2.51,30.29,2759.4,100.0
 1796226471.7025914,phase2_track,part_sirius,track_one,TRACKED,4.55,0.73,0.83,4.68,179.89,56.71,3.54,30.55,2759.4,96.0
-1796226471.7034214,phase2_track,part_pcb,track_one,TRACKED,-13.7,-7.22,5.75,16.52,179.7,63.83,9.49,28.74,2759.4,100.0
+1796226471.7034214,phase2_track,part_pcb,track_one,DIVERGED,-13.7,-7.22,5.75,16.52,179.7,63.83,9.49,28.74,2759.4,100.0
 1796226471.7041972,phase2_track,part_ik60n,track_one,TRACKED,2.57,0.65,0.76,2.76,0.99,2.78,2.26,28.7,2759.4,100.0
 1796226471.7049315,phase2_track,part_hinge_cover,track_one,TRACKED,1.7,-0.88,0.9,2.11,3.68,3.25,2.69,29.86,2759.4,100.0
 1796226471.7056952,phase2_track,part_itl,track_one,TRACKED,0.48,1.39,1.3,1.96,0.58,1.97,1.81,30.11,2759.4,100.0
@@ -515,7 +515,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226472.0229166,phase2_track,part_9505,track_one,TRACKED,2.08,-1.03,4.64,5.19,0.99,5.2,3.51,30.32,2759.4,100.0
 1796226472.0237303,phase2_track,part_dpa51,track_one,TRACKED,6.74,2.15,2.21,7.41,0.56,7.41,3.84,29.6,2759.4,100.0
 1796226472.024795,phase2_track,part_sirius,track_one,TRACKED,7.99,-0.5,3.53,8.75,179.64,57.11,5.05,29.42,2759.4,95.4
-1796226472.025661,phase2_track,part_pcb,track_one,TRACKED,-10.41,-7.09,7.61,14.72,179.53,63.84,10.15,28.69,2759.4,100.0
+1796226472.025661,phase2_track,part_pcb,track_one,DIVERGED,-10.41,-7.09,7.61,14.72,179.53,63.84,10.15,28.69,2759.4,100.0
 1796226472.0265806,phase2_track,part_ik60n,track_one,TRACKED,5.26,2.35,2.06,6.12,0.97,6.13,3.65,29.84,2759.4,100.0
 1796226472.0274005,phase2_track,part_hinge_cover,track_one,TRACKED,3.51,-1.15,3.43,5.04,4.22,5.58,3.88,30.17,2759.4,100.0
 1796226472.0281816,phase2_track,part_itl,track_one,TRACKED,0.95,2.6,2.63,3.82,0.69,3.83,3.08,31.2,2759.4,100.0
@@ -525,7 +525,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226472.3908603,phase2_track,part_9505,track_one,TRACKED,4.05,1.02,2.14,4.69,0.65,4.69,3.01,30.78,2759.4,100.0
 1796226472.391612,phase2_track,part_dpa51,track_one,TRACKED,0.08,-1.63,0.75,1.8,1.18,1.86,1.67,30.62,2759.4,100.0
 1796226472.3924015,phase2_track,part_sirius,track_one,TRACKED,1.92,2.48,0.58,3.19,179.6,56.63,3.15,31.45,2759.4,96.1
-1796226472.3933535,phase2_track,part_pcb,track_one,TRACKED,-16.04,-7.83,5.61,18.71,179.47,64.09,9.86,29.63,2759.4,100.0
+1796226472.3933535,phase2_track,part_pcb,track_one,DIVERGED,-16.04,-7.83,5.61,18.71,179.47,64.09,9.86,29.63,2759.4,100.0
 1796226472.39416,phase2_track,part_ik60n,track_one,TRACKED,1.37,-1.86,0.75,2.43,0.96,2.47,2.11,32.32,2759.4,100.0
 1796226472.3949106,phase2_track,part_hinge_cover,track_one,TRACKED,2.35,0.5,0.54,2.47,3.78,3.51,2.84,29.07,2759.4,100.0
 1796226472.3956683,phase2_track,part_itl,track_one,TRACKED,4.53,-1.22,1.32,4.87,0.55,4.88,3.17,29.82,2759.4,100.0
@@ -535,7 +535,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226472.74753,phase2_track,part_9505,track_one,TRACKED,-0.49,0.15,0.19,0.55,1.33,0.66,0.65,34.47,2759.4,100.0
 1796226472.7482452,phase2_track,part_dpa51,track_one,TRACKED,0.73,0.74,0.18,1.06,1.21,1.2,1.15,32.72,2759.4,100.0
 1796226472.7489855,phase2_track,part_sirius,track_one,TRACKED,2.55,0.95,-1.11,2.94,179.43,56.65,3.03,33.97,2759.4,97.0
-1796226472.7498093,phase2_track,part_pcb,track_one,TRACKED,-16.27,-7.29,4.63,18.42,179.88,64.09,9.33,34.91,2759.4,100.0
+1796226472.7498093,phase2_track,part_pcb,track_one,DIVERGED,-16.27,-7.29,4.63,18.42,179.88,64.09,9.33,34.91,2759.4,100.0
 1796226472.7505126,phase2_track,part_ik60n,track_one,TRACKED,0.35,0.77,0.21,0.87,0.8,0.92,0.9,34.52,2759.4,100.0
 1796226472.7512434,phase2_track,part_hinge_cover,track_one,TRACKED,-0.45,-0.28,-1.04,1.17,3.44,2.39,2.11,30.46,2759.4,100.0
 1796226472.7520087,phase2_track,part_itl,track_one,TRACKED,-1.09,1.2,0.33,1.66,0.3,1.66,1.51,31.68,2759.4,100.0
@@ -545,7 +545,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226473.078945,phase2_track,part_9505,track_one,TRACKED,-1.98,-0.65,0.14,2.09,0.92,2.11,1.78,38.04,2759.4,100.0
 1796226473.0796735,phase2_track,part_dpa51,track_one,TRACKED,1.18,1.46,0.08,1.88,1.32,1.98,1.72,30.06,2759.4,100.0
 1796226473.0804222,phase2_track,part_sirius,track_one,TRACKED,2.84,0.3,-1.21,3.1,179.7,56.66,3.14,30.22,2759.4,96.4
-1796226473.081202,phase2_track,part_pcb,track_one,TRACKED,-15.85,-7.1,4.4,17.92,179.97,64.03,9.16,29.09,2759.4,100.0
+1796226473.081202,phase2_track,part_pcb,track_one,DIVERGED,-15.85,-7.1,4.4,17.92,179.97,64.03,9.16,29.09,2759.4,100.0
 1796226473.0819192,phase2_track,part_ik60n,track_one,TRACKED,0.37,1.71,0.12,1.75,0.73,1.77,1.61,30.3,2759.4,100.0
 1796226473.0826647,phase2_track,part_hinge_cover,track_one,TRACKED,-0.89,-0.78,-1.25,1.72,3.45,2.7,2.38,31.29,2759.4,100.0
 1796226473.0834038,phase2_track,part_itl,track_one,TRACKED,-2.69,1.88,0.25,3.3,0.84,3.31,2.45,30.75,2759.4,100.0
@@ -555,7 +555,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226473.4039664,phase2_track,part_9505,track_one,TRACKED,3.09,1.42,1.08,3.57,0.84,3.58,2.54,30.16,2759.4,100.0
 1796226473.4047098,phase2_track,part_dpa51,track_one,TRACKED,-0.5,-1.31,0.67,1.55,1.55,1.65,1.5,29.6,2759.4,100.0
 1796226473.405459,phase2_track,part_sirius,track_one,TRACKED,1.29,3.05,-0.14,3.31,179.49,56.66,3.16,27.6,2759.4,96.1
-1796226473.406247,phase2_track,part_pcb,track_one,TRACKED,-16.75,-7.34,5.22,19.02,179.86,64.23,9.72,28.91,2759.4,100.0
+1796226473.406247,phase2_track,part_pcb,track_one,DIVERGED,-16.75,-7.34,5.22,19.02,179.86,64.23,9.72,28.91,2759.4,100.0
 1796226473.407004,phase2_track,part_ik60n,track_one,TRACKED,0.77,-1.54,0.49,1.79,0.79,1.83,1.66,29.13,2759.4,100.0
 1796226473.4077456,phase2_track,part_hinge_cover,track_one,TRACKED,1.72,0.73,-0.38,1.91,3.43,3.01,2.58,29.78,2759.4,100.0
 1796226473.4084902,phase2_track,part_itl,track_one,TRACKED,3.81,-0.79,0.54,3.93,0.82,3.95,2.75,33.52,2759.4,100.0
@@ -565,7 +565,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226473.7221136,phase2_track,part_9505,track_one,TRACKED,1.6,0.79,0.63,1.89,0.22,1.89,1.7,28.23,2759.4,100.0
 1796226473.7228296,phase2_track,part_dpa51,track_one,TRACKED,-0.02,-0.4,0.37,0.54,1.68,0.89,0.86,27.72,2759.4,100.0
 1796226473.7235985,phase2_track,part_sirius,track_one,TRACKED,1.65,2.19,-0.67,2.83,179.74,56.63,2.99,31.62,2759.4,96.7
-1796226473.724422,phase2_track,part_pcb,track_one,TRACKED,-16.51,-7.25,4.86,18.68,179.94,64.17,9.48,29.62,2759.4,100.0
+1796226473.724422,phase2_track,part_pcb,track_one,DIVERGED,-16.51,-7.25,4.86,18.68,179.94,64.17,9.48,29.62,2759.4,100.0
 1796226473.725139,phase2_track,part_ik60n,track_one,TRACKED,0.72,-0.37,0.2,0.83,0.83,0.9,0.88,30.88,2759.4,100.0
 1796226473.7258973,phase2_track,part_hinge_cover,track_one,TRACKED,0.93,0.21,-0.65,1.16,3.53,2.55,2.25,28.78,2759.4,100.0
 1796226473.7266622,phase2_track,part_itl,track_one,TRACKED,1.64,0.19,0.4,1.7,0.8,1.74,1.59,29.14,2759.4,100.0
@@ -575,7 +575,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226474.0505202,phase2_track,part_9505,track_one,TRACKED,0.03,0.15,0.74,0.75,0.58,0.78,0.77,31.45,2759.4,100.0
 1796226474.0512404,phase2_track,part_dpa51,track_one,TRACKED,0.79,0.49,0.31,0.98,1.03,1.09,1.06,30.85,2759.4,100.0
 1796226474.0519814,phase2_track,part_sirius,track_one,TRACKED,2.49,1.14,-0.6,2.8,179.76,56.64,3.03,30.39,2759.4,96.7
-1796226474.0527844,phase2_track,part_pcb,track_one,TRACKED,-16.0,-7.62,4.87,18.38,179.94,64.05,9.42,30.7,2759.4,100.0
+1796226474.0527844,phase2_track,part_pcb,track_one,DIVERGED,-16.0,-7.62,4.87,18.38,179.94,64.05,9.42,30.7,2759.4,100.0
 1796226474.0534875,phase2_track,part_ik60n,track_one,TRACKED,0.79,0.44,0.27,0.94,0.54,0.97,0.94,29.94,2759.4,100.0
 1796226474.0542295,phase2_track,part_hinge_cover,track_one,TRACKED,-0.07,-0.28,-0.52,0.59,3.54,2.32,2.05,27.52,2759.4,100.0
 1796226474.054954,phase2_track,part_itl,track_one,TRACKED,-0.3,1.04,0.54,1.21,0.57,1.23,1.17,30.15,2759.4,100.0
@@ -585,7 +585,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226474.3904889,phase2_track,part_9505,track_one,TRACKED,-1.19,-0.44,1.37,1.86,0.46,1.87,1.72,30.17,2759.4,100.0
 1796226474.3912508,phase2_track,part_dpa51,track_one,TRACKED,1.63,1.16,0.32,2.03,1.26,2.11,1.83,30.27,2759.4,100.0
 1796226474.3920124,phase2_track,part_sirius,track_one,TRACKED,3.2,-0.04,-0.39,3.22,179.68,56.66,3.24,35.56,2759.4,96.4
-1796226474.392803,phase2_track,part_pcb,track_one,TRACKED,-15.34,-7.36,4.9,17.7,179.97,63.97,9.3,30.87,2759.4,100.0
+1796226474.392803,phase2_track,part_pcb,track_one,DIVERGED,-15.34,-7.36,4.9,17.7,179.97,63.97,9.3,30.87,2759.4,100.0
 1796226474.393552,phase2_track,part_ik60n,track_one,TRACKED,0.8,1.2,0.48,1.52,0.7,1.55,1.45,31.38,2759.4,100.0
 1796226474.394297,phase2_track,part_hinge_cover,track_one,TRACKED,-0.46,-0.93,-0.26,1.07,3.6,2.59,2.28,31.17,2759.4,100.0
 1796226474.3950772,phase2_track,part_itl,track_one,TRACKED,-1.87,1.52,1.02,2.61,0.23,2.62,2.21,31.29,2759.4,100.0
@@ -595,7 +595,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226474.7200856,phase2_track,part_9505,track_one,TRACKED,2.46,1.72,-0.21,3.01,0.78,3.02,2.22,30.24,2759.4,100.0
 1796226474.7208211,phase2_track,part_dpa51,track_one,TRACKED,-1.34,-1.07,0.35,1.75,1.66,1.88,1.65,30.86,2759.4,100.0
 1796226474.7216122,phase2_track,part_sirius,track_one,TRACKED,0.65,3.04,-0.95,3.25,179.95,56.67,3.16,29.46,2759.4,95.2
-1796226474.7224336,phase2_track,part_pcb,track_one,TRACKED,-17.52,-7.47,4.64,19.6,179.95,64.28,9.56,28.91,2759.4,100.0
+1796226474.7224336,phase2_track,part_pcb,track_one,DIVERGED,-17.52,-7.47,4.64,19.6,179.95,64.28,9.56,28.91,2759.4,100.0
 1796226474.7231808,phase2_track,part_ik60n,track_one,TRACKED,0.16,-1.2,0.06,1.21,0.76,1.25,1.19,30.47,2759.4,100.0
 1796226474.7239614,phase2_track,part_hinge_cover,track_one,TRACKED,0.87,1.1,-1.35,1.95,3.88,2.86,2.49,31.81,2759.4,100.0
 1796226474.7247217,phase2_track,part_itl,track_one,TRACKED,3.14,-0.68,-0.31,3.23,0.53,3.24,2.46,31.71,2759.4,100.0
@@ -605,7 +605,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226475.0570874,phase2_track,part_9505,track_one,TRACKED,1.21,0.79,0.12,1.45,0.32,1.45,1.34,30.86,2759.4,100.0
 1796226475.0581954,phase2_track,part_dpa51,track_one,TRACKED,-0.49,-0.4,0.3,0.7,1.52,0.94,0.9,30.36,2759.4,100.0
 1796226475.0593548,phase2_track,part_sirius,track_one,TRACKED,1.55,2.14,-0.96,2.81,179.84,56.64,3.01,28.94,2759.4,96.7
-1796226475.0605686,phase2_track,part_pcb,track_one,TRACKED,-16.73,-7.16,4.75,18.8,179.96,64.16,9.46,31.18,2759.4,100.0
+1796226475.0605686,phase2_track,part_pcb,track_one,DIVERGED,-16.73,-7.16,4.75,18.8,179.96,64.16,9.46,31.18,2759.4,100.0
 1796226475.061672,phase2_track,part_ik60n,track_one,TRACKED,0.19,-0.35,0.16,0.43,0.54,0.47,0.47,31.04,2759.4,100.0
 1796226475.0627942,phase2_track,part_hinge_cover,track_one,TRACKED,0.63,0.4,-0.97,1.22,3.33,2.41,2.15,33.08,2759.4,100.0
 1796226475.0639107,phase2_track,part_itl,track_one,TRACKED,1.36,-0.03,0.09,1.36,0.43,1.38,1.29,33.07,2759.4,100.0
@@ -615,7 +615,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226475.4078352,phase2_track,part_9505,track_one,TRACKED,-0.35,-0.65,2.44,2.55,0.64,2.55,2.21,27.91,2759.4,100.0
 1796226475.4086757,phase2_track,part_dpa51,track_one,TRACKED,2.21,0.87,0.78,2.49,1.26,2.56,2.14,31.58,2759.4,100.0
 1796226475.4094236,phase2_track,part_sirius,track_one,TRACKED,3.87,0.02,0.48,3.9,179.86,56.69,3.45,30.53,2759.4,96.1
-1796226475.410227,phase2_track,part_pcb,track_one,TRACKED,-14.39,-7.75,5.53,17.25,179.66,63.84,9.44,29.38,2759.4,100.0
+1796226475.410227,phase2_track,part_pcb,track_one,DIVERGED,-14.39,-7.75,5.53,17.25,179.66,63.84,9.44,29.38,2759.4,100.0
 1796226475.4110389,phase2_track,part_ik60n,track_one,TRACKED,1.5,0.92,0.86,1.96,0.72,1.98,1.79,31.87,2759.4,100.0
 1796226475.411765,phase2_track,part_hinge_cover,track_one,TRACKED,0.69,-0.73,0.87,1.33,3.7,2.61,2.27,30.13,2759.4,100.0
 1796226475.4124954,phase2_track,part_itl,track_one,TRACKED,-0.98,1.28,1.72,2.35,0.34,2.36,2.13,28.88,2759.4,100.0
@@ -625,7 +625,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226475.745591,phase2_track,part_9505,track_one,TRACKED,0.49,0.17,1.46,1.55,0.54,1.56,1.48,29.89,2759.4,100.0
 1796226475.7463307,phase2_track,part_dpa51,track_one,TRACKED,1.11,0.33,0.63,1.32,1.08,1.42,1.35,30.85,2759.4,100.0
 1796226475.7470837,phase2_track,part_sirius,track_one,TRACKED,2.95,0.81,-0.11,3.06,179.0,56.64,3.13,32.08,2759.4,97.0
-1796226475.7478733,phase2_track,part_pcb,track_one,TRACKED,-15.79,-7.52,5.37,18.3,179.35,64.07,9.68,29.24,2759.4,100.0
+1796226475.7478733,phase2_track,part_pcb,track_one,DIVERGED,-15.79,-7.52,5.37,18.3,179.35,64.07,9.68,29.24,2759.4,100.0
 1796226475.7486155,phase2_track,part_ik60n,track_one,TRACKED,1.18,0.46,0.52,1.37,0.19,1.37,1.3,31.03,2759.4,100.0
 1796226475.7493355,phase2_track,part_hinge_cover,track_one,TRACKED,0.33,-0.11,0.34,0.49,3.63,2.29,2.01,27.53,2759.4,100.0
 1796226475.750107,phase2_track,part_itl,track_one,TRACKED,0.3,0.76,0.99,1.28,0.31,1.29,1.24,28.96,2759.4,100.0
@@ -635,7 +635,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226476.0593781,phase2_track,part_9505,track_one,TRACKED,0.62,-0.44,3.6,3.67,0.26,3.68,2.82,29.5,2759.4,100.0
 1796226476.0601382,phase2_track,part_dpa51,track_one,TRACKED,2.99,1.08,1.3,3.44,0.72,3.45,2.63,31.16,2759.4,100.0
 1796226476.0609405,phase2_track,part_sirius,track_one,TRACKED,4.67,0.18,1.68,4.97,179.09,56.74,3.79,28.99,2759.4,95.8
-1796226476.0620568,phase2_track,part_pcb,track_one,TRACKED,-13.93,-7.31,6.58,17.05,179.51,63.97,9.87,28.86,2759.4,100.0
+1796226476.0620568,phase2_track,part_pcb,track_one,DIVERGED,-13.93,-7.31,6.58,17.05,179.51,63.97,9.87,28.86,2759.4,100.0
 1796226476.0631769,phase2_track,part_ik60n,track_one,TRACKED,2.34,1.14,1.38,2.95,0.56,2.95,2.46,27.16,2759.4,100.0
 1796226476.0642374,phase2_track,part_hinge_cover,track_one,TRACKED,1.08,-0.51,2.13,2.44,3.78,3.25,2.71,28.26,2759.4,100.0
 1796226476.0654063,phase2_track,part_itl,track_one,TRACKED,0.11,1.55,2.39,2.85,0.29,2.85,2.51,29.36,2759.4,100.0
@@ -645,7 +645,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226476.3852968,phase2_track,part_9505,track_one,TRACKED,0.37,1.15,-2.67,2.93,0.75,2.94,2.46,30.74,2759.4,100.0
 1796226476.3860726,phase2_track,part_dpa51,track_one,TRACKED,-2.57,-1.17,-0.51,2.87,1.35,2.94,2.26,30.31,2759.4,100.0
 1796226476.3868406,phase2_track,part_sirius,track_one,TRACKED,-0.56,2.2,-3.23,3.95,179.63,56.73,3.56,30.36,2759.4,94.0
-1796226476.387614,phase2_track,part_pcb,track_one,TRACKED,-19.02,-7.75,3.33,20.81,179.52,64.45,9.26,29.18,2759.4,100.0
+1796226476.387614,phase2_track,part_pcb,track_one,DIVERGED,-19.02,-7.75,3.33,20.81,179.52,64.45,9.26,29.18,2759.4,100.0
 1796226476.3883786,phase2_track,part_ik60n,track_one,TRACKED,-1.35,-1.2,-1.01,2.07,0.33,2.07,1.89,28.25,2759.4,100.0
 1796226476.3891845,phase2_track,part_hinge_cover,track_one,TRACKED,-1.0,0.44,-3.01,3.2,3.14,3.42,2.84,32.48,2759.4,100.0
 1796226476.3902895,phase2_track,part_itl,track_one,TRACKED,0.94,-0.72,-1.69,2.06,0.74,2.07,1.92,30.16,2759.4,100.0
@@ -655,7 +655,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226476.7026937,phase2_track,part_9505,track_one,TRACKED,0.59,0.73,-0.84,1.26,0.63,1.26,1.21,28.88,2759.4,100.0
 1796226476.7034118,phase2_track,part_dpa51,track_one,TRACKED,-0.94,-0.59,-0.01,1.11,1.29,1.26,1.18,29.9,2759.4,100.0
 1796226476.7041593,phase2_track,part_sirius,track_one,TRACKED,0.71,1.52,-1.96,2.58,179.85,56.65,3.15,30.47,2759.4,96.4
-1796226476.7050316,phase2_track,part_pcb,track_one,TRACKED,-17.68,-7.52,4.15,19.65,179.95,64.26,9.38,31.04,2759.4,100.0
+1796226476.7050316,phase2_track,part_pcb,track_one,DIVERGED,-17.68,-7.52,4.15,19.65,179.95,64.26,9.38,31.04,2759.4,100.0
 1796226476.705745,phase2_track,part_ik60n,track_one,TRACKED,-0.2,-0.55,-0.23,0.63,0.48,0.67,0.66,28.66,2759.4,100.0
 1796226476.7064655,phase2_track,part_hinge_cover,track_one,TRACKED,-0.46,0.53,-1.59,1.74,3.36,2.54,2.23,27.51,2759.4,100.0
 1796226476.7072048,phase2_track,part_itl,track_one,TRACKED,0.49,-0.07,-0.4,0.63,0.93,0.7,0.69,28.09,2759.4,100.0
@@ -665,7 +665,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226477.0154624,phase2_track,part_9505,track_one,TRACKED,1.1,0.45,1.24,1.72,0.23,1.72,1.61,31.07,2759.4,100.0
 1796226477.0161762,phase2_track,part_dpa51,track_one,TRACKED,0.76,0.14,0.68,1.03,0.78,1.1,1.08,28.62,2759.4,100.0
 1796226477.0169156,phase2_track,part_sirius,track_one,TRACKED,2.59,1.0,-0.42,2.81,179.36,56.63,3.04,27.64,2759.4,96.4
-1796226477.017728,phase2_track,part_pcb,track_one,TRACKED,-16.05,-7.34,5.27,18.41,179.85,64.11,9.61,29.36,2759.4,100.0
+1796226477.017728,phase2_track,part_pcb,track_one,DIVERGED,-16.05,-7.34,5.27,18.41,179.85,64.11,9.61,29.36,2759.4,100.0
 1796226477.018472,phase2_track,part_ik60n,track_one,TRACKED,0.9,0.32,0.54,1.09,0.38,1.1,1.07,30.41,2759.4,100.0
 1796226477.0192432,phase2_track,part_hinge_cover,track_one,TRACKED,0.3,0.26,-0.0,0.4,3.67,2.31,2.04,28.65,2759.4,100.0
 1796226477.0200047,phase2_track,part_itl,track_one,TRACKED,0.62,0.69,0.8,1.22,0.52,1.24,1.2,27.63,2759.4,100.0
@@ -675,7 +675,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226477.3322783,phase2_track,part_9505,track_one,TRACKED,1.5,0.15,3.97,4.25,0.9,4.26,3.1,26.93,2759.4,100.0
 1796226477.3330297,phase2_track,part_dpa51,track_one,TRACKED,3.07,1.18,1.72,3.71,0.57,3.72,2.81,28.92,2759.4,100.0
 1796226477.3337798,phase2_track,part_sirius,track_one,TRACKED,4.82,0.73,2.11,5.31,179.32,56.75,3.85,28.61,2759.4,96.4
-1796226477.3346076,phase2_track,part_pcb,track_one,TRACKED,-14.04,-7.18,6.92,17.21,179.91,64.06,10.13,27.59,2759.4,100.0
+1796226477.3346076,phase2_track,part_pcb,track_one,DIVERGED,-14.04,-7.18,6.92,17.21,179.91,64.06,10.13,27.59,2759.4,100.0
 1796226477.3353465,phase2_track,part_ik60n,track_one,TRACKED,2.65,1.28,1.76,3.43,1.06,3.47,2.79,31.74,2759.4,100.0
 1796226477.3360808,phase2_track,part_hinge_cover,track_one,TRACKED,1.45,0.33,2.75,3.13,3.8,3.79,3.11,29.84,2759.4,100.0
 1796226477.3368695,phase2_track,part_itl,track_one,TRACKED,1.16,1.51,2.64,3.25,0.24,3.25,2.82,30.6,2759.4,100.0
@@ -685,7 +685,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226477.645015,phase2_track,part_9505,track_one,TRACKED,-0.64,0.55,-4.31,4.4,0.76,4.4,3.14,28.88,2759.4,93.9
 1796226477.6458044,phase2_track,part_dpa51,track_one,TRACKED,-3.89,-1.79,-1.23,4.46,1.18,4.49,2.88,28.18,2759.4,100.0
 1796226477.646553,phase2_track,part_sirius,track_one,TRACKED,-1.77,1.55,-5.09,5.61,179.51,56.84,4.22,29.68,2759.4,90.8
-1796226477.6473227,phase2_track,part_pcb,track_one,TRACKED,-20.37,-8.06,2.06,22.0,179.83,64.65,9.11,31.74,2759.4,100.0
+1796226477.6473227,phase2_track,part_pcb,track_one,DIVERGED,-20.37,-8.06,2.06,22.0,179.83,64.65,9.11,31.74,2759.4,100.0
 1796226477.6480913,phase2_track,part_ik60n,track_one,TRACKED,-2.81,-2.01,-1.56,3.79,0.5,3.8,2.87,29.62,2759.4,100.0
 1796226477.6488607,phase2_track,part_hinge_cover,track_one,TRACKED,-2.67,0.15,-4.57,5.3,3.15,5.45,4.0,28.15,2759.4,99.7
 1796226477.6496224,phase2_track,part_itl,track_one,TRACKED,-0.48,-1.15,-2.53,2.82,0.75,2.83,2.51,27.59,2759.4,100.0
@@ -695,7 +695,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226477.9473968,phase2_track,part_9505,track_one,TRACKED,1.35,0.37,2.73,3.07,1.12,3.09,2.55,30.65,2759.4,100.0
 1796226477.9481587,phase2_track,part_dpa51,track_one,TRACKED,1.99,0.74,1.28,2.48,0.87,2.51,2.2,29.01,2759.4,100.0
 1796226477.948936,phase2_track,part_sirius,track_one,TRACKED,4.01,1.08,1.06,4.28,179.78,56.69,3.45,26.16,2759.4,95.5
-1796226477.9497344,phase2_track,part_pcb,track_one,TRACKED,-14.97,-7.22,6.37,17.8,179.68,64.1,10.0,28.45,2759.4,100.0
+1796226477.9497344,phase2_track,part_pcb,track_one,DIVERGED,-14.97,-7.22,6.37,17.8,179.68,64.1,10.0,28.45,2759.4,100.0
 1796226477.9504879,phase2_track,part_ik60n,track_one,TRACKED,2.03,1.05,1.13,2.55,0.35,2.55,2.21,27.34,2759.4,100.0
 1796226477.9512146,phase2_track,part_hinge_cover,track_one,TRACKED,0.82,0.32,1.56,1.79,3.84,2.9,2.47,25.47,2759.4,100.0
 1796226477.9519508,phase2_track,part_itl,track_one,TRACKED,0.91,1.35,1.95,2.54,0.51,2.54,2.29,27.54,2759.4,100.0
@@ -705,7 +705,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226478.2749054,phase2_track,part_9505,track_one,TRACKED,0.65,0.47,0.39,0.89,0.24,0.9,0.87,30.28,2759.4,100.0
 1796226478.2757032,phase2_track,part_dpa51,track_one,TRACKED,0.04,-0.21,0.44,0.49,0.82,0.59,0.58,27.99,2759.4,100.0
 1796226478.2764387,phase2_track,part_sirius,track_one,TRACKED,1.9,1.37,-1.11,2.59,179.83,56.64,2.99,30.56,2759.4,96.4
-1796226478.2772195,phase2_track,part_pcb,track_one,TRACKED,-16.76,-7.45,4.75,18.95,179.68,64.13,9.52,29.39,2759.4,100.0
+1796226478.2772195,phase2_track,part_pcb,track_one,DIVERGED,-16.76,-7.45,4.75,18.95,179.68,64.13,9.52,29.39,2759.4,100.0
 1796226478.2779944,phase2_track,part_ik60n,track_one,TRACKED,0.27,0.02,0.12,0.29,0.28,0.32,0.32,30.5,2759.4,100.0
 1796226478.2787163,phase2_track,part_hinge_cover,track_one,TRACKED,-0.22,0.29,-0.66,0.75,3.42,2.26,2.0,25.83,2759.4,100.0
 1796226478.2794206,phase2_track,part_itl,track_one,TRACKED,0.55,0.72,0.29,0.95,0.86,1.02,0.99,31.29,2759.4,100.0
@@ -715,7 +715,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226478.58136,phase2_track,part_9505,track_one,TRACKED,0.34,0.81,-2.12,2.29,0.53,2.31,2.06,28.15,2759.4,100.0
 1796226478.5821586,phase2_track,part_dpa51,track_one,TRACKED,-2.08,-0.96,-0.39,2.32,1.05,2.37,1.98,27.83,2759.4,100.0
 1796226478.582951,phase2_track,part_sirius,track_one,TRACKED,-0.15,1.81,-2.98,3.49,179.67,56.7,3.45,29.34,2759.4,93.8
-1796226478.5837815,phase2_track,part_pcb,track_one,TRACKED,-19.0,-7.63,3.46,20.76,179.61,64.48,9.37,29.23,2759.4,100.0
+1796226478.5837815,phase2_track,part_pcb,track_one,DIVERGED,-19.0,-7.63,3.46,20.76,179.61,64.48,9.37,29.23,2759.4,100.0
 1796226478.584511,phase2_track,part_ik60n,track_one,TRACKED,-1.21,-0.89,-0.69,1.66,0.6,1.67,1.56,27.88,2759.4,100.0
 1796226478.5853083,phase2_track,part_hinge_cover,track_one,TRACKED,-0.99,0.5,-2.82,3.03,3.08,3.28,2.75,25.86,2759.4,100.0
 1796226478.586072,phase2_track,part_itl,track_one,TRACKED,0.44,-0.55,-1.25,1.44,0.58,1.45,1.39,28.52,2759.4,100.0
@@ -725,7 +725,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226478.8900099,phase2_track,part_9505,track_one,TRACKED,1.19,-0.26,4.83,4.98,0.25,4.98,3.37,30.22,2759.4,100.0
 1796226478.890823,phase2_track,part_dpa51,track_one,TRACKED,4.01,1.4,1.77,4.6,0.65,4.61,3.09,29.73,2759.4,100.0
 1796226478.8915784,phase2_track,part_sirius,track_one,TRACKED,5.63,0.11,2.71,6.25,179.29,56.83,4.2,28.38,2759.4,96.4
-1796226478.8923862,phase2_track,part_pcb,track_one,TRACKED,-13.35,-7.19,7.24,16.8,179.58,64.05,10.26,28.21,2759.4,100.0
+1796226478.8923862,phase2_track,part_pcb,track_one,DIVERGED,-13.35,-7.19,7.24,16.8,179.58,64.05,10.26,28.21,2759.4,100.0
 1796226478.89322,phase2_track,part_ik60n,track_one,TRACKED,3.15,1.75,1.85,4.05,0.54,4.06,3.05,28.29,2759.4,100.0
 1796226478.8939648,phase2_track,part_hinge_cover,track_one,TRACKED,1.68,-0.37,3.2,3.64,3.65,4.1,3.31,26.25,2759.4,100.0
 1796226478.8947647,phase2_track,part_itl,track_one,TRACKED,0.49,1.97,3.19,3.78,0.21,3.78,3.15,29.12,2759.4,100.0
@@ -735,7 +735,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226479.199566,phase2_track,part_9505,track_one,TRACKED,0.87,-0.08,2.53,2.68,0.96,2.69,2.31,27.89,2759.4,100.0
 1796226479.20065,phase2_track,part_dpa51,track_one,TRACKED,1.91,0.63,0.96,2.23,0.83,2.27,2.01,27.86,2759.4,100.0
 1796226479.2017727,phase2_track,part_sirius,track_one,TRACKED,3.68,0.73,0.62,3.81,179.4,56.68,3.36,27.42,2759.4,96.4
-1796226479.202952,phase2_track,part_pcb,track_one,TRACKED,-15.26,-7.49,5.85,17.98,179.74,64.06,9.79,27.87,2759.4,100.0
+1796226479.202952,phase2_track,part_pcb,track_one,DIVERGED,-15.26,-7.49,5.85,17.98,179.74,64.06,9.79,27.87,2759.4,100.0
 1796226479.2040267,phase2_track,part_ik60n,track_one,TRACKED,1.84,0.87,0.82,2.19,0.59,2.21,1.95,27.65,2759.4,100.0
 1796226479.205125,phase2_track,part_hinge_cover,track_one,TRACKED,0.83,-0.19,1.11,1.4,3.83,2.7,2.32,26.34,2759.4,100.0
 1796226479.2061982,phase2_track,part_itl,track_one,TRACKED,0.34,0.94,1.52,1.82,0.27,1.82,1.71,30.2,2759.4,100.0
@@ -745,7 +745,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226479.5222533,phase2_track,part_9505,track_one,TRACKED,0.77,0.41,0.66,1.1,0.28,1.1,1.07,29.64,2759.4,100.0
 1796226479.5232534,phase2_track,part_dpa51,track_one,TRACKED,0.37,-0.08,0.45,0.59,1.06,0.75,0.74,29.82,2759.4,100.0
 1796226479.5243661,phase2_track,part_sirius,track_one,TRACKED,1.92,1.18,-0.72,2.36,179.6,56.62,3.0,27.28,2759.4,96.4
-1796226479.5255668,phase2_track,part_pcb,track_one,TRACKED,-16.44,-7.45,4.94,18.71,179.49,64.13,9.57,29.74,2759.4,100.0
+1796226479.5255668,phase2_track,part_pcb,track_one,DIVERGED,-16.44,-7.45,4.94,18.71,179.49,64.13,9.57,29.74,2759.4,100.0
 1796226479.526627,phase2_track,part_ik60n,track_one,TRACKED,0.45,-0.04,0.3,0.55,0.31,0.55,0.55,29.07,2759.4,100.0
 1796226479.527722,phase2_track,part_hinge_cover,track_one,TRACKED,-0.08,0.2,-0.39,0.44,3.59,2.18,1.93,26.82,2759.4,100.0
 1796226479.5288072,phase2_track,part_itl,track_one,TRACKED,0.55,0.53,0.41,0.87,0.58,0.9,0.89,26.91,2759.4,100.0
@@ -755,7 +755,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226479.832725,phase2_track,part_9505,track_one,TRACKED,1.12,0.89,-1.09,1.8,0.44,1.81,1.67,28.25,2759.4,100.0
 1796226479.833445,phase2_track,part_dpa51,track_one,TRACKED,-1.45,-0.7,-0.04,1.61,1.29,1.71,1.53,30.0,2759.4,100.0
 1796226479.8342507,phase2_track,part_sirius,track_one,TRACKED,0.72,2.12,-2.02,3.01,179.7,56.66,3.15,28.11,2759.4,95.8
-1796226479.8350322,phase2_track,part_pcb,track_one,TRACKED,-17.35,-7.8,4.02,19.45,179.95,64.13,9.28,27.34,2759.4,100.0
+1796226479.8350322,phase2_track,part_pcb,track_one,DIVERGED,-17.35,-7.8,4.02,19.45,179.95,64.13,9.28,27.34,2759.4,100.0
 1796226479.8357487,phase2_track,part_ik60n,track_one,TRACKED,-0.37,-0.94,-0.3,1.06,0.38,1.07,1.04,27.7,2759.4,100.0
 1796226479.836546,phase2_track,part_hinge_cover,track_one,TRACKED,-0.11,0.75,-1.81,1.96,3.63,2.7,2.36,27.24,2759.4,100.0
 1796226479.8372688,phase2_track,part_itl,track_one,TRACKED,1.3,-0.2,-0.77,1.53,0.64,1.54,1.44,29.96,2759.4,100.0
@@ -765,7 +765,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226480.172236,phase2_track,part_9505,track_one,TRACKED,-1.3,-0.98,2.0,2.57,0.96,2.58,2.21,30.83,2759.4,100.0
 1796226480.1730254,phase2_track,part_dpa51,track_one,TRACKED,2.53,1.34,0.56,2.92,0.91,2.95,2.29,29.52,2759.4,100.0
 1796226480.1737788,phase2_track,part_sirius,track_one,TRACKED,4.08,-0.59,0.04,4.12,179.94,56.72,3.51,27.21,2759.4,95.8
-1796226480.1746435,phase2_track,part_pcb,track_one,TRACKED,-14.43,-7.49,5.54,17.18,179.91,63.89,9.45,28.23,2759.4,100.0
+1796226480.1746435,phase2_track,part_pcb,track_one,DIVERGED,-14.43,-7.49,5.54,17.18,179.91,63.89,9.45,28.23,2759.4,100.0
 1796226480.1753664,phase2_track,part_ik60n,track_one,TRACKED,1.26,1.57,0.65,2.12,0.76,2.14,1.86,28.22,2759.4,100.0
 1796226480.1760952,phase2_track,part_hinge_cover,track_one,TRACKED,-0.22,-1.23,0.5,1.34,3.87,2.76,2.41,30.67,2759.4,100.0
 1796226480.1769307,phase2_track,part_itl,track_one,TRACKED,-2.15,1.75,1.57,3.18,0.79,3.2,2.61,27.76,2759.4,100.0
@@ -775,7 +775,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226480.4699223,phase2_track,part_9505,track_one,TRACKED,-0.2,0.1,0.92,0.95,0.66,0.95,0.93,31.31,2759.4,100.0
 1796226480.4706695,phase2_track,part_dpa51,track_one,TRACKED,0.99,0.55,0.35,1.18,1.36,1.36,1.29,28.43,2759.4,100.0
 1796226480.4714358,phase2_track,part_sirius,track_one,TRACKED,2.62,0.76,-0.56,2.79,179.78,56.64,3.05,28.08,2759.4,96.7
-1796226480.4722412,phase2_track,part_pcb,track_one,TRACKED,-15.68,-7.43,4.93,18.04,179.96,64.02,9.38,28.33,2759.4,100.0
+1796226480.4722412,phase2_track,part_pcb,track_one,DIVERGED,-15.68,-7.43,4.93,18.04,179.96,64.02,9.38,28.33,2759.4,100.0
 1796226480.4729924,phase2_track,part_ik60n,track_one,TRACKED,0.72,0.55,0.3,0.95,0.67,0.99,0.96,28.29,2759.4,100.0
 1796226480.4737349,phase2_track,part_hinge_cover,track_one,TRACKED,0.08,-0.43,-0.3,0.53,3.57,2.36,2.07,27.59,2759.4,100.0
 1796226480.4744546,phase2_track,part_itl,track_one,TRACKED,-0.36,0.89,0.72,1.2,0.62,1.22,1.16,28.71,2759.4,100.0
@@ -785,7 +785,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226480.7965825,phase2_track,part_9505,track_one,TRACKED,0.68,0.49,0.6,1.03,0.16,1.04,1.01,29.7,2759.4,100.0
 1796226480.7972915,phase2_track,part_dpa51,track_one,TRACKED,0.19,-0.08,0.36,0.41,1.29,0.71,0.7,30.49,2759.4,100.0
 1796226480.7980318,phase2_track,part_sirius,track_one,TRACKED,2.02,1.71,-0.64,2.72,179.88,56.63,2.97,30.41,2759.4,96.4
-1796226480.7988403,phase2_track,part_pcb,track_one,TRACKED,-16.53,-7.22,4.75,18.65,179.96,64.15,9.45,30.78,2759.4,100.0
+1796226480.7988403,phase2_track,part_pcb,track_one,DIVERGED,-16.53,-7.22,4.75,18.65,179.96,64.15,9.45,30.78,2759.4,100.0
 1796226480.79954,phase2_track,part_ik60n,track_one,TRACKED,0.65,-0.1,0.37,0.76,0.96,0.83,0.82,28.1,2759.4,100.0
 1796226480.8002627,phase2_track,part_hinge_cover,track_one,TRACKED,0.67,0.13,-0.64,0.94,3.5,2.38,2.11,25.39,2759.4,100.0
 1796226480.8009987,phase2_track,part_itl,track_one,TRACKED,0.87,0.4,0.39,1.03,0.51,1.06,1.03,29.68,2759.4,100.0
@@ -795,7 +795,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226481.1137803,phase2_track,part_9505,track_one,TRACKED,2.53,1.27,0.65,2.91,0.71,2.92,2.24,27.96,2759.4,100.0
 1796226481.1144981,phase2_track,part_dpa51,track_one,TRACKED,-0.57,-1.0,0.46,1.24,1.77,1.42,1.31,29.39,2759.4,100.0
 1796226481.1152442,phase2_track,part_sirius,track_one,TRACKED,1.39,2.84,-0.44,3.19,179.94,56.65,3.08,26.31,2759.4,95.5
-1796226481.116071,phase2_track,part_pcb,track_one,TRACKED,-16.79,-7.43,5.01,19.03,179.94,64.21,9.62,28.27,2759.4,100.0
+1796226481.116071,phase2_track,part_pcb,track_one,DIVERGED,-16.79,-7.43,5.01,19.03,179.94,64.21,9.62,28.27,2759.4,100.0
 1796226481.1168466,phase2_track,part_ik60n,track_one,TRACKED,0.61,-1.17,0.28,1.35,0.6,1.37,1.3,28.49,2759.4,100.0
 1796226481.11768,phase2_track,part_hinge_cover,track_one,TRACKED,1.27,0.69,-0.58,1.55,3.51,2.79,2.45,31.55,2759.4,100.0
 1796226481.1184509,phase2_track,part_itl,track_one,TRACKED,2.98,-0.54,0.25,3.04,0.65,3.05,2.35,31.73,2759.4,100.0
@@ -805,7 +805,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226481.4325721,phase2_track,part_9505,track_one,TRACKED,-2.11,-0.56,0.72,2.3,1.02,2.32,1.93,27.73,2759.4,100.0
 1796226481.4333074,phase2_track,part_dpa51,track_one,TRACKED,1.65,1.55,0.17,2.27,1.37,2.36,1.96,29.51,2759.4,100.0
 1796226481.4340951,phase2_track,part_sirius,track_one,TRACKED,3.33,-0.09,-1.08,3.5,179.82,56.68,3.24,27.61,2759.4,96.4
-1796226481.434878,phase2_track,part_pcb,track_one,TRACKED,-15.58,-7.22,4.5,17.75,179.77,63.99,9.14,35.03,2759.4,100.0
+1796226481.434878,phase2_track,part_pcb,track_one,DIVERGED,-15.58,-7.22,4.5,17.75,179.77,63.99,9.14,35.03,2759.4,100.0
 1796226481.435595,phase2_track,part_ik60n,track_one,TRACKED,0.47,1.73,0.2,1.81,0.74,1.83,1.65,27.38,2759.4,100.0
 1796226481.4363523,phase2_track,part_hinge_cover,track_one,TRACKED,-1.02,-1.09,-0.83,1.71,3.57,2.92,2.54,28.52,2759.4,100.0
 1796226481.4370995,phase2_track,part_itl,track_one,TRACKED,-2.91,2.0,0.55,3.57,0.47,3.58,2.6,27.17,2759.4,100.0
@@ -815,7 +815,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226481.7454953,phase2_track,part_9505,track_one,TRACKED,-1.1,-0.09,0.37,1.17,0.14,1.17,1.11,28.54,2759.4,100.0
 1796226481.7462156,phase2_track,part_dpa51,track_one,TRACKED,0.98,0.93,0.23,1.37,1.05,1.46,1.36,28.39,2759.4,100.0
 1796226481.7470486,phase2_track,part_sirius,track_one,TRACKED,2.62,0.57,-1.07,2.89,179.59,56.65,3.06,28.43,2759.4,97.0
-1796226481.747912,phase2_track,part_pcb,track_one,TRACKED,-15.95,-7.32,4.56,18.13,179.92,64.04,9.26,27.67,2759.4,100.0
+1796226481.747912,phase2_track,part_pcb,track_one,DIVERGED,-15.95,-7.32,4.56,18.13,179.92,64.04,9.26,27.67,2759.4,100.0
 1796226481.7486863,phase2_track,part_ik60n,track_one,TRACKED,0.39,1.14,0.05,1.2,0.62,1.23,1.17,28.95,2759.4,100.0
 1796226481.7497482,phase2_track,part_hinge_cover,track_one,TRACKED,-0.66,-0.37,-1.03,1.28,3.51,2.5,2.19,28.29,2759.4,100.0
 1796226481.7504995,phase2_track,part_itl,track_one,TRACKED,-1.56,1.36,0.4,2.11,0.51,2.12,1.84,30.49,2759.4,100.0
@@ -825,7 +825,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226482.0559494,phase2_track,part_9505,track_one,TRACKED,0.99,0.2,0.68,1.22,0.61,1.24,1.19,26.72,2759.4,100.0
 1796226482.0567212,phase2_track,part_dpa51,track_one,TRACKED,0.33,-0.07,0.4,0.52,1.5,0.88,0.86,28.81,2759.4,100.0
 1796226482.0574927,phase2_track,part_sirius,track_one,TRACKED,2.13,1.77,-0.63,2.84,179.44,56.63,2.98,29.41,2759.4,96.4
-1796226482.0583422,phase2_track,part_pcb,track_one,TRACKED,-16.41,-7.16,4.92,18.57,179.94,64.14,9.49,27.49,2759.4,100.0
+1796226482.0583422,phase2_track,part_pcb,track_one,DIVERGED,-16.41,-7.16,4.92,18.57,179.94,64.14,9.49,27.49,2759.4,100.0
 1796226482.0590672,phase2_track,part_ik60n,track_one,TRACKED,0.6,-0.17,0.36,0.72,1.1,0.82,0.8,28.41,2759.4,100.0
 1796226482.0597942,phase2_track,part_hinge_cover,track_one,TRACKED,0.4,0.07,-0.71,0.82,3.52,2.32,2.05,30.56,2759.4,100.0
 1796226482.0605586,phase2_track,part_itl,track_one,TRACKED,0.81,0.41,0.49,1.03,0.26,1.03,1.01,28.43,2759.4,100.0
@@ -835,7 +835,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226482.3875082,phase2_track,part_9505,track_one,TRACKED,3.28,1.11,1.5,3.78,1.02,3.79,2.66,28.13,2759.4,100.0
 1796226482.3886144,phase2_track,part_dpa51,track_one,TRACKED,0.05,-1.22,0.61,1.37,1.49,1.48,1.37,33.83,2759.4,100.0
 1796226482.3897192,phase2_track,part_sirius,track_one,TRACKED,1.96,2.45,0.04,3.14,179.29,56.63,3.06,31.33,2759.4,95.5
-1796226482.3909113,phase2_track,part_pcb,track_one,TRACKED,-16.41,-7.75,5.36,18.93,179.76,64.14,9.76,30.56,2759.4,100.0
+1796226482.3909113,phase2_track,part_pcb,track_one,DIVERGED,-16.41,-7.75,5.36,18.93,179.76,64.14,9.76,30.56,2759.4,100.0
 1796226482.3919675,phase2_track,part_ik60n,track_one,TRACKED,1.07,-1.37,0.5,1.81,0.62,1.82,1.66,29.87,2759.4,100.0
 1796226482.3930776,phase2_track,part_hinge_cover,track_one,TRACKED,1.63,0.69,0.05,1.77,3.69,3.07,2.62,29.81,2759.4,100.0
 1796226482.394218,phase2_track,part_itl,track_one,TRACKED,3.37,-0.76,0.9,3.57,0.88,3.59,2.68,29.94,2759.4,100.0
@@ -845,7 +845,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226482.717474,phase2_track,part_9505,track_one,TRACKED,-0.81,0.27,-0.17,0.87,0.89,0.93,0.9,34.78,2759.4,100.0
 1796226482.7181864,phase2_track,part_dpa51,track_one,TRACKED,0.37,0.96,0.12,1.04,1.51,1.25,1.19,33.23,2759.4,100.0
 1796226482.7189388,phase2_track,part_sirius,track_one,TRACKED,2.36,1.07,-1.31,2.91,179.53,56.64,3.03,28.49,2759.4,96.1
-1796226482.7197692,phase2_track,part_pcb,track_one,TRACKED,-15.98,-7.03,4.44,18.01,179.9,64.04,9.18,28.68,2759.4,100.0
+1796226482.7197692,phase2_track,part_pcb,track_one,DIVERGED,-15.98,-7.03,4.44,18.01,179.9,64.04,9.18,28.68,2759.4,100.0
 1796226482.7204757,phase2_track,part_ik60n,track_one,TRACKED,0.11,1.06,0.04,1.07,0.62,1.1,1.06,27.69,2759.4,100.0
 1796226482.7212434,phase2_track,part_hinge_cover,track_one,TRACKED,-0.68,-0.04,-1.21,1.39,3.52,2.52,2.21,27.05,2759.4,100.0
 1796226482.721977,phase2_track,part_itl,track_one,TRACKED,-1.44,1.5,0.04,2.08,0.49,2.09,1.81,29.08,2759.4,100.0
@@ -855,7 +855,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226483.0500994,phase2_track,part_9505,track_one,TRACKED,1.83,-0.57,4.31,4.71,0.66,4.72,3.31,28.12,2759.4,100.0
 1796226483.0510123,phase2_track,part_dpa51,track_one,TRACKED,6.1,2.11,2.16,6.81,0.62,6.82,3.69,28.36,2759.4,100.0
 1796226483.051813,phase2_track,part_sirius,track_one,TRACKED,7.46,0.22,3.41,8.2,179.89,57.02,4.8,26.78,2759.4,95.2
-1796226483.0526562,phase2_track,part_pcb,track_one,TRACKED,-10.62,-7.06,7.58,14.83,179.82,63.84,10.12,28.47,2759.4,100.0
+1796226483.0526562,phase2_track,part_pcb,track_one,DIVERGED,-10.62,-7.06,7.58,14.83,179.82,63.84,10.12,28.47,2759.4,100.0
 1796226483.053414,phase2_track,part_ik60n,track_one,TRACKED,4.9,2.13,1.97,5.7,1.4,5.72,3.54,36.36,2759.4,100.0
 1796226483.0541747,phase2_track,part_hinge_cover,track_one,TRACKED,3.54,-0.76,3.1,4.76,3.76,5.3,3.69,36.69,2759.4,100.0
 1796226483.0549507,phase2_track,part_itl,track_one,TRACKED,1.3,2.46,2.49,3.73,0.56,3.74,3.03,30.13,2759.4,100.0
@@ -865,7 +865,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226483.3666086,phase2_track,part_9505,track_one,TRACKED,0.75,0.05,1.81,1.96,0.77,1.97,1.8,28.61,2759.4,100.0
 1796226483.3673556,phase2_track,part_dpa51,track_one,TRACKED,2.51,0.93,0.95,2.84,1.0,2.88,2.33,28.86,2759.4,100.0
 1796226483.3681495,phase2_track,part_sirius,track_one,TRACKED,4.2,0.94,0.72,4.36,179.83,56.7,3.43,29.46,2759.4,96.0
-1796226483.368968,phase2_track,part_pcb,track_one,TRACKED,-14.07,-6.94,5.75,16.71,179.87,63.9,9.51,28.85,2759.4,100.0
+1796226483.368968,phase2_track,part_pcb,track_one,DIVERGED,-14.07,-6.94,5.75,16.71,179.87,63.9,9.51,28.85,2759.4,100.0
 1796226483.3697755,phase2_track,part_ik60n,track_one,TRACKED,2.31,0.55,0.89,2.53,0.76,2.55,2.16,30.21,2759.4,100.0
 1796226483.3705266,phase2_track,part_hinge_cover,track_one,TRACKED,1.36,-0.3,0.96,1.69,3.71,2.97,2.51,27.97,2759.4,100.0
 1796226483.3712811,phase2_track,part_itl,track_one,TRACKED,0.63,1.26,1.23,1.87,0.34,1.87,1.75,36.29,2759.4,100.0
@@ -875,7 +875,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226483.6955917,phase2_track,part_9505,track_one,TRACKED,0.37,0.46,0.3,0.67,1.08,0.73,0.71,30.83,2759.4,100.0
 1796226483.6963131,phase2_track,part_dpa51,track_one,TRACKED,-0.14,0.13,0.09,0.22,1.38,0.67,0.66,29.68,2759.4,100.0
 1796226483.6970477,phase2_track,part_sirius,track_one,TRACKED,1.4,1.93,-1.08,2.62,179.51,56.63,2.99,30.42,2759.4,96.4
-1796226483.697858,phase2_track,part_pcb,track_one,TRACKED,-16.69,-7.0,4.4,18.62,179.78,64.15,9.32,33.36,2759.4,100.0
+1796226483.697858,phase2_track,part_pcb,track_one,DIVERGED,-16.69,-7.0,4.4,18.62,179.78,64.15,9.32,33.36,2759.4,100.0
 1796226483.6985464,phase2_track,part_ik60n,track_one,TRACKED,0.34,-0.16,-0.03,0.38,0.68,0.46,0.46,29.11,2759.4,100.0
 1796226483.6992679,phase2_track,part_hinge_cover,track_one,TRACKED,0.04,0.16,-0.79,0.81,3.48,2.2,1.96,28.46,2759.4,100.0
 1796226483.7000299,phase2_track,part_itl,track_one,TRACKED,0.55,0.38,0.24,0.71,0.39,0.73,0.72,28.49,2759.4,100.0
@@ -885,7 +885,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226484.0167503,phase2_track,part_9505,track_one,TRACKED,0.01,1.64,-1.6,2.29,0.33,2.29,2.01,28.97,2759.4,100.0
 1796226484.0174897,phase2_track,part_dpa51,track_one,TRACKED,-3.45,-0.83,-0.64,3.6,1.62,3.67,2.56,27.62,2759.4,100.0
 1796226484.0182388,phase2_track,part_sirius,track_one,TRACKED,-1.73,3.43,-2.78,4.75,179.42,56.79,3.82,32.11,2759.4,89.1
-1796226484.0190377,phase2_track,part_pcb,track_one,TRACKED,-19.5,-7.1,3.12,20.99,179.96,64.62,9.27,29.71,2759.4,100.0
+1796226484.0190377,phase2_track,part_pcb,track_one,DIVERGED,-19.5,-7.1,3.12,20.99,179.96,64.62,9.27,29.71,2759.4,100.0
 1796226484.0197754,phase2_track,part_ik60n,track_one,TRACKED,-1.98,-1.18,-0.75,2.42,0.54,2.43,2.07,30.05,2759.4,100.0
 1796226484.020554,phase2_track,part_hinge_cover,track_one,TRACKED,-1.35,1.2,-2.54,3.11,3.28,3.56,2.95,30.26,2759.4,100.0
 1796226484.021295,phase2_track,part_itl,track_one,TRACKED,0.61,-0.34,-0.8,1.06,1.06,1.12,1.08,29.31,2759.4,100.0
@@ -895,7 +895,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226484.3391547,phase2_track,part_9505,track_one,TRACKED,0.95,-1.1,3.28,3.59,1.13,3.6,2.82,28.27,2759.4,100.0
 1796226484.339919,phase2_track,part_dpa51,track_one,TRACKED,5.41,1.51,1.32,5.77,1.08,5.79,3.29,31.53,2759.4,100.0
 1796226484.3407357,phase2_track,part_sirius,track_one,TRACKED,6.77,-0.82,1.91,7.08,179.97,56.95,4.38,31.78,2759.4,94.5
-1796226484.3415325,phase2_track,part_pcb,track_one,TRACKED,-11.34,-7.85,6.38,15.2,179.77,63.65,9.56,28.46,2759.4,100.0
+1796226484.3415325,phase2_track,part_pcb,track_one,DIVERGED,-11.34,-7.85,6.38,15.2,179.77,63.65,9.56,28.46,2759.4,100.0
 1796226484.3422873,phase2_track,part_ik60n,track_one,TRACKED,4.11,1.57,1.38,4.61,0.63,4.62,3.09,29.34,2759.4,100.0
 1796226484.3430853,phase2_track,part_hinge_cover,track_one,TRACKED,1.88,-1.49,1.91,3.07,3.42,3.76,3.01,31.33,2759.4,100.0
 1796226484.343831,phase2_track,part_itl,track_one,TRACKED,0.14,1.74,2.04,2.68,0.34,2.69,2.38,29.61,2759.4,100.0
@@ -905,7 +905,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226484.654763,phase2_track,part_9505,track_one,TRACKED,0.45,-0.17,1.57,1.64,1.84,1.66,1.53,28.81,2759.4,100.0
 1796226484.6555133,phase2_track,part_dpa51,track_one,TRACKED,2.14,0.63,0.56,2.3,1.41,2.4,2.04,28.24,2759.4,100.0
 1796226484.6562564,phase2_track,part_sirius,track_one,TRACKED,3.6,0.74,0.17,3.68,179.86,56.67,3.26,28.65,2759.4,96.0
-1796226484.6570563,phase2_track,part_pcb,track_one,TRACKED,-14.55,-7.38,5.11,17.09,179.9,63.85,9.28,29.19,2759.4,100.0
+1796226484.6570563,phase2_track,part_pcb,track_one,DIVERGED,-14.55,-7.38,5.11,17.09,179.9,63.85,9.28,29.19,2759.4,100.0
 1796226484.6577835,phase2_track,part_ik60n,track_one,TRACKED,1.66,0.58,0.59,1.86,0.58,1.87,1.7,28.98,2759.4,100.0
 1796226484.6584978,phase2_track,part_hinge_cover,track_one,TRACKED,0.53,-0.48,0.26,0.76,3.19,2.23,1.96,27.89,2759.4,100.0
 1796226484.659238,phase2_track,part_itl,track_one,TRACKED,0.17,1.05,0.86,1.37,0.51,1.38,1.31,32.14,2759.4,100.0
@@ -915,7 +915,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226484.9717681,phase2_track,part_9505,track_one,TRACKED,0.31,1.13,0.08,1.18,1.63,1.25,1.17,28.37,2759.4,100.0
 1796226484.9724915,phase2_track,part_dpa51,track_one,TRACKED,-0.84,-0.04,-0.01,0.84,1.39,1.04,0.99,30.47,2759.4,100.0
 1796226484.9732475,phase2_track,part_sirius,track_one,TRACKED,0.63,2.46,-1.15,2.79,179.6,56.65,3.12,29.51,2759.4,94.8
-1796226484.9740605,phase2_track,part_pcb,track_one,TRACKED,-17.16,-7.22,4.4,19.13,179.91,64.23,9.4,29.92,2759.4,100.0
+1796226484.9740605,phase2_track,part_pcb,track_one,DIVERGED,-17.16,-7.22,4.4,19.13,179.91,64.23,9.4,29.92,2759.4,100.0
 1796226484.9747658,phase2_track,part_ik60n,track_one,TRACKED,-0.21,-0.24,0.08,0.33,0.56,0.38,0.38,29.93,2759.4,100.0
 1796226484.9754956,phase2_track,part_hinge_cover,track_one,TRACKED,-0.47,0.68,-0.77,1.13,3.6,2.4,2.14,28.21,2759.4,100.0
 1796226484.9762292,phase2_track,part_itl,track_one,TRACKED,0.79,0.25,0.06,0.83,0.49,0.85,0.83,28.51,2759.4,100.0
@@ -925,7 +925,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226485.3108454,phase2_track,part_9505,track_one,TRACKED,1.19,1.83,0.47,2.24,0.59,2.24,1.88,33.13,2759.4,100.0
 1796226485.3115635,phase2_track,part_dpa51,track_one,TRACKED,-1.2,-0.3,0.39,1.3,1.28,1.4,1.3,29.09,2759.4,100.0
 1796226485.3123608,phase2_track,part_sirius,track_one,TRACKED,0.19,3.27,-0.71,3.35,179.85,56.68,3.26,26.7,2759.4,92.0
-1796226485.3131974,phase2_track,part_pcb,track_one,TRACKED,-17.21,-6.68,4.57,19.01,179.91,64.29,9.44,28.03,2759.4,100.0
+1796226485.3131974,phase2_track,part_pcb,track_one,DIVERGED,-17.21,-6.68,4.57,19.01,179.91,64.29,9.44,28.03,2759.4,100.0
 1796226485.3139057,phase2_track,part_ik60n,track_one,TRACKED,-0.34,-0.48,0.36,0.69,0.94,0.76,0.75,29.67,2759.4,100.0
 1796226485.3147533,phase2_track,part_hinge_cover,track_one,TRACKED,-0.32,1.15,-0.46,1.28,3.92,2.67,2.34,26.76,2759.4,100.0
 1796226485.315561,phase2_track,part_itl,track_one,TRACKED,1.67,0.04,0.28,1.7,0.6,1.72,1.56,28.78,2759.4,100.0
@@ -935,7 +935,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226485.623033,phase2_track,part_9505,track_one,TRACKED,-1.49,-1.46,0.48,2.14,0.39,2.15,1.83,27.21,2759.4,100.0
 1796226485.6237764,phase2_track,part_dpa51,track_one,TRACKED,3.17,1.16,-0.07,3.38,1.17,3.42,2.44,28.9,2759.4,100.0
 1796226485.624518,phase2_track,part_sirius,track_one,TRACKED,4.38,-1.01,-1.16,4.65,179.87,56.77,3.57,28.73,2759.4,94.2
-1796226485.6253073,phase2_track,part_pcb,track_one,TRACKED,-13.53,-7.93,4.16,16.23,179.83,63.53,8.74,28.03,2759.4,100.0
+1796226485.6253073,phase2_track,part_pcb,track_one,DIVERGED,-13.53,-7.93,4.16,16.23,179.83,63.53,8.74,28.03,2759.4,100.0
 1796226485.6260314,phase2_track,part_ik60n,track_one,TRACKED,1.65,1.33,0.08,2.12,1.1,2.15,1.84,32.08,2759.4,100.0
 1796226485.6267667,phase2_track,part_hinge_cover,track_one,TRACKED,-0.65,-1.73,-0.39,1.89,3.83,3.0,2.58,31.2,2759.4,100.0
 1796226485.6278627,phase2_track,part_itl,track_one,TRACKED,-2.13,1.52,0.68,2.7,0.65,2.71,2.22,30.37,2759.4,100.0
@@ -945,7 +945,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226485.9411645,phase2_track,part_9505,track_one,TRACKED,-0.82,-0.18,0.59,1.03,0.14,1.03,1.0,28.54,2759.4,100.0
 1796226485.9418864,phase2_track,part_dpa51,track_one,TRACKED,1.49,0.64,0.01,1.62,1.09,1.69,1.53,27.06,2759.4,100.0
 1796226485.942642,phase2_track,part_sirius,track_one,TRACKED,2.74,0.34,-1.19,3.01,179.85,56.65,3.13,31.72,2759.4,95.7
-1796226485.9434547,phase2_track,part_pcb,track_one,TRACKED,-15.26,-7.33,4.31,17.47,179.82,63.84,9.02,29.74,2759.4,100.0
+1796226485.9434547,phase2_track,part_pcb,track_one,DIVERGED,-15.26,-7.33,4.31,17.47,179.82,63.84,9.02,29.74,2759.4,100.0
 1796226485.944162,phase2_track,part_ik60n,track_one,TRACKED,0.81,0.58,-0.08,1.0,0.63,1.03,0.99,29.3,2759.4,100.0
 1796226485.9449146,phase2_track,part_hinge_cover,track_one,TRACKED,-0.39,-0.83,-0.62,1.11,3.34,2.43,2.16,26.51,2759.4,100.0
 1796226485.945638,phase2_track,part_itl,track_one,TRACKED,-0.92,0.95,0.55,1.43,0.78,1.46,1.36,28.88,2759.4,100.0
@@ -955,7 +955,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226486.2526374,phase2_track,part_9505,track_one,TRACKED,0.81,0.96,0.83,1.51,0.47,1.51,1.43,27.33,2759.4,100.0
 1796226486.2533624,phase2_track,part_dpa51,track_one,TRACKED,-0.06,0.06,0.45,0.46,1.26,0.69,0.67,28.85,2759.4,100.0
 1796226486.2541144,phase2_track,part_sirius,track_one,TRACKED,1.3,2.16,-0.44,2.56,179.78,56.62,3.03,28.79,2759.4,94.5
-1796226486.2549152,phase2_track,part_pcb,track_one,TRACKED,-16.23,-7.04,4.78,18.33,179.92,64.11,9.4,27.25,2759.4,100.0
+1796226486.2549152,phase2_track,part_pcb,track_one,DIVERGED,-16.23,-7.04,4.78,18.33,179.92,64.11,9.4,27.25,2759.4,100.0
 1796226486.2556496,phase2_track,part_ik60n,track_one,TRACKED,0.38,-0.15,0.32,0.52,1.09,0.68,0.67,29.1,2759.4,100.0
 1796226486.2563677,phase2_track,part_hinge_cover,track_one,TRACKED,-0.25,0.54,-0.2,0.63,3.57,2.19,1.96,27.95,2759.4,100.0
 1796226486.2570853,phase2_track,part_itl,track_one,TRACKED,1.05,0.38,0.47,1.21,0.33,1.22,1.18,26.89,2759.4,100.0
@@ -965,7 +965,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226486.5741131,phase2_track,part_9505,track_one,TRACKED,2.52,2.22,1.85,3.83,0.98,3.85,2.7,28.9,2759.4,100.0
 1796226486.5748377,phase2_track,part_dpa51,track_one,TRACKED,-0.87,-0.6,1.06,1.5,1.36,1.54,1.43,28.55,2759.4,100.0
 1796226486.575616,phase2_track,part_sirius,track_one,TRACKED,0.58,3.7,0.7,3.81,179.75,56.69,3.46,29.08,2759.4,90.8
-1796226486.5764067,phase2_track,part_pcb,track_one,TRACKED,-16.84,-6.68,5.5,18.94,179.91,64.33,9.83,31.49,2759.4,100.0
+1796226486.5764067,phase2_track,part_pcb,track_one,DIVERGED,-16.84,-6.68,5.5,18.94,179.91,64.33,9.83,31.49,2759.4,100.0
 1796226486.577128,phase2_track,part_ik60n,track_one,TRACKED,0.39,-0.95,0.82,1.31,0.76,1.35,1.3,31.54,2759.4,100.0
 1796226486.577888,phase2_track,part_hinge_cover,track_one,TRACKED,1.32,1.43,0.66,2.06,3.46,3.1,2.64,28.3,2759.4,100.0
 1796226486.5786366,phase2_track,part_itl,track_one,TRACKED,3.33,-0.21,1.0,3.49,0.87,3.51,2.67,27.84,2759.4,100.0
@@ -975,7 +975,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226486.93088,phase2_track,part_9505,track_one,TRACKED,-2.63,-1.01,-0.71,2.91,0.57,2.92,2.25,30.67,2759.4,100.0
 1796226486.9316275,phase2_track,part_dpa51,track_one,TRACKED,1.59,1.43,-0.64,2.24,1.65,2.35,1.98,35.97,2759.4,100.0
 1796226486.9323866,phase2_track,part_sirius,track_one,TRACKED,2.95,-0.5,-2.54,3.93,179.92,56.71,3.45,34.19,2759.4,95.7
-1796226486.9331713,phase2_track,part_pcb,track_one,TRACKED,-15.19,-7.73,3.34,17.37,179.88,63.71,8.62,32.72,2759.4,100.0
+1796226486.9331713,phase2_track,part_pcb,track_one,DIVERGED,-15.19,-7.73,3.34,17.37,179.88,63.71,8.62,32.72,2759.4,100.0
 1796226486.9338973,phase2_track,part_ik60n,track_one,TRACKED,0.45,1.36,-0.66,1.58,0.81,1.61,1.51,29.22,2759.4,100.0
 1796226486.9347174,phase2_track,part_hinge_cover,track_one,TRACKED,-1.33,-1.39,-1.91,2.71,3.27,3.35,2.85,31.48,2759.4,100.0
 1796226486.9354763,phase2_track,part_itl,track_one,TRACKED,-3.17,1.75,-0.2,3.63,0.61,3.63,2.6,35.07,2759.4,100.0
@@ -985,7 +985,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226487.2680905,phase2_track,part_9505,track_one,TRACKED,-0.71,0.24,0.21,0.78,0.92,0.82,0.8,33.4,2759.4,100.0
 1796226487.269138,phase2_track,part_dpa51,track_one,TRACKED,0.51,0.57,-0.0,0.76,1.4,0.99,0.96,28.65,2759.4,100.0
 1796226487.270258,phase2_track,part_sirius,track_one,TRACKED,2.01,1.18,-1.27,2.66,179.92,56.63,3.01,28.0,2759.4,96.3
-1796226487.2714808,phase2_track,part_pcb,track_one,TRACKED,-16.17,-7.26,4.36,18.25,179.96,64.04,9.2,26.68,2759.4,100.0
+1796226487.2714808,phase2_track,part_pcb,track_one,DIVERGED,-16.17,-7.26,4.36,18.25,179.96,64.04,9.2,26.68,2759.4,100.0
 1796226487.2725446,phase2_track,part_ik60n,track_one,TRACKED,0.38,0.72,-0.08,0.82,0.77,0.87,0.85,30.14,2759.4,100.0
 1796226487.2736776,phase2_track,part_hinge_cover,track_one,TRACKED,-0.54,-0.18,-0.82,0.99,3.43,2.35,2.08,37.56,2759.4,100.0
 1796226487.2746472,phase2_track,part_itl,track_one,TRACKED,-0.45,0.94,0.2,1.06,0.49,1.08,1.02,28.65,2759.4,100.0
@@ -995,7 +995,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226487.584273,phase2_track,part_9505,track_one,TRACKED,1.74,1.3,1.76,2.8,0.26,2.8,2.34,28.61,2759.4,100.0
 1796226487.58505,phase2_track,part_dpa51,track_one,TRACKED,0.11,-0.25,0.82,0.86,1.81,1.07,1.02,28.66,2759.4,100.0
 1796226487.5857995,phase2_track,part_sirius,track_one,TRACKED,1.65,2.43,0.38,2.97,179.12,56.63,3.13,26.76,2759.4,92.9
-1796226487.586595,phase2_track,part_pcb,track_one,TRACKED,-16.07,-7.14,5.62,18.46,179.77,64.14,9.79,29.55,2759.4,100.0
+1796226487.586595,phase2_track,part_pcb,track_one,DIVERGED,-16.07,-7.14,5.62,18.46,179.77,64.14,9.79,29.55,2759.4,100.0
 1796226487.5873702,phase2_track,part_ik60n,track_one,TRACKED,0.87,-0.75,0.65,1.32,1.17,1.38,1.32,30.88,2759.4,100.0
 1796226487.5881064,phase2_track,part_hinge_cover,track_one,TRACKED,0.97,0.71,0.58,1.33,3.61,2.66,2.33,26.19,2759.4,100.0
 1796226487.588846,phase2_track,part_itl,track_one,TRACKED,2.4,0.06,1.1,2.64,0.35,2.64,2.27,28.6,2759.4,100.0
@@ -1005,7 +1005,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226487.8970714,phase2_track,part_9505,track_one,TRACKED,4.16,1.66,3.6,5.74,1.06,5.75,3.55,30.04,2759.4,100.0
 1796226487.8978286,phase2_track,part_dpa51,track_one,TRACKED,0.26,-1.37,1.56,2.09,1.43,2.13,1.94,29.89,2759.4,100.0
 1796226487.89862,phase2_track,part_sirius,track_one,TRACKED,1.98,3.34,2.43,4.58,179.39,56.68,3.67,28.7,2759.4,92.3
-1796226487.8994727,phase2_track,part_pcb,track_one,TRACKED,-15.42,-6.91,6.6,18.14,179.95,64.23,10.16,27.59,2759.4,100.0
+1796226487.8994727,phase2_track,part_pcb,track_one,DIVERGED,-15.42,-6.91,6.6,18.14,179.95,64.23,10.16,27.59,2759.4,100.0
 1796226487.9002197,phase2_track,part_ik60n,track_one,TRACKED,1.6,-1.5,1.45,2.63,0.94,2.66,2.33,30.21,2759.4,100.0
 1796226487.9010205,phase2_track,part_hinge_cover,track_one,TRACKED,2.73,0.92,2.14,3.59,3.61,4.24,3.27,29.25,2759.4,100.0
 1796226487.901794,phase2_track,part_itl,track_one,TRACKED,5.13,-1.14,2.0,5.62,0.93,5.64,3.52,27.34,2759.4,100.0
@@ -1015,7 +1015,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226488.2259371,phase2_track,part_9505,track_one,TRACKED,-3.28,-0.06,-1.86,3.77,0.68,3.78,2.67,27.03,2759.4,100.0
 1796226488.2266681,phase2_track,part_dpa51,track_one,TRACKED,0.24,1.78,-1.03,2.07,1.6,2.17,1.92,28.6,2759.4,100.0
 1796226488.2274554,phase2_track,part_sirius,track_one,TRACKED,1.68,0.61,-3.26,3.72,179.89,56.68,3.39,28.74,2759.4,93.5
-1796226488.228237,phase2_track,part_pcb,track_one,TRACKED,-16.44,-6.75,2.81,18.0,179.72,63.99,8.53,32.44,2759.4,100.0
+1796226488.228237,phase2_track,part_pcb,track_one,DIVERGED,-16.44,-6.75,2.81,18.0,179.72,63.99,8.53,32.44,2759.4,100.0
 1796226488.228995,phase2_track,part_ik60n,track_one,TRACKED,-0.53,2.05,-0.98,2.33,0.92,2.36,2.09,34.19,2759.4,100.0
 1796226488.229794,phase2_track,part_hinge_cover,track_one,TRACKED,-2.39,-0.4,-2.78,3.68,3.4,4.14,3.26,31.21,2759.4,100.0
 1796226488.2305486,phase2_track,part_itl,track_one,TRACKED,-3.58,2.13,-0.8,4.24,0.96,4.26,2.89,33.59,2759.4,100.0
@@ -1025,7 +1025,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226488.5461988,phase2_track,part_9505,track_one,TRACKED,-0.28,0.64,0.48,0.84,0.33,0.85,0.83,28.97,2759.4,100.0
 1796226488.5469563,phase2_track,part_dpa51,track_one,TRACKED,0.34,0.59,0.01,0.68,1.37,0.91,0.89,29.81,2759.4,100.0
 1796226488.5477076,phase2_track,part_sirius,track_one,TRACKED,1.68,1.86,-0.96,2.68,179.4,56.62,2.99,31.28,2759.4,94.4
-1796226488.548492,phase2_track,part_pcb,track_one,TRACKED,-15.94,-7.17,4.33,18.01,179.76,64.01,9.13,29.57,2759.4,100.0
+1796226488.548492,phase2_track,part_pcb,track_one,DIVERGED,-15.94,-7.17,4.33,18.01,179.76,64.01,9.13,29.57,2759.4,100.0
 1796226488.5492032,phase2_track,part_ik60n,track_one,TRACKED,0.29,0.5,-0.05,0.58,0.39,0.6,0.6,29.57,2759.4,100.0
 1796226488.5499206,phase2_track,part_hinge_cover,track_one,TRACKED,-0.58,0.09,-0.7,0.91,3.52,2.31,2.04,27.68,2759.4,100.0
 1796226488.5506213,phase2_track,part_itl,track_one,TRACKED,0.09,0.7,0.39,0.81,0.8,0.85,0.83,27.15,2759.4,100.0
@@ -1035,7 +1035,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226488.8566582,phase2_track,part_9505,track_one,TRACKED,-0.77,1.41,-0.77,1.78,0.82,1.82,1.63,28.33,2759.4,100.0
 1796226488.857404,phase2_track,part_dpa51,track_one,TRACKED,-3.29,-0.63,-0.84,3.46,1.15,3.49,2.53,28.99,2759.4,100.0
 1796226488.858173,phase2_track,part_sirius,track_one,TRACKED,-1.62,3.09,-2.47,4.28,179.46,56.75,3.72,30.31,2759.4,86.4
-1796226488.8589816,phase2_track,part_pcb,track_one,TRACKED,-19.34,-7.6,3.28,21.03,179.9,64.55,9.35,28.23,2759.4,100.0
+1796226488.8589816,phase2_track,part_pcb,track_one,DIVERGED,-19.34,-7.6,3.28,21.03,179.9,64.55,9.35,28.23,2759.4,100.0
 1796226488.8597236,phase2_track,part_ik60n,track_one,TRACKED,-2.26,-0.98,-0.69,2.56,0.94,2.59,2.15,27.22,2759.4,100.0
 1796226488.8604658,phase2_track,part_hinge_cover,track_one,TRACKED,-2.23,1.02,-1.72,2.99,3.47,3.66,2.89,28.28,2759.4,100.0
 1796226488.8612034,phase2_track,part_itl,track_one,TRACKED,0.08,-0.48,-0.13,0.51,0.88,0.61,0.6,28.03,2759.4,100.0
@@ -1045,7 +1045,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226489.1767704,phase2_track,part_9505,track_one,TRACKED,-1.5,2.36,-1.88,3.37,1.32,3.39,2.54,33.65,2759.4,100.0
 1796226489.177927,phase2_track,part_dpa51,track_one,TRACKED,-6.9,-1.76,-1.4,7.26,1.41,7.28,3.59,30.53,2759.4,100.0
 1796226489.1791275,phase2_track,part_sirius,track_one,TRACKED,-5.22,4.37,-3.98,7.89,179.9,57.16,5.07,29.47,2759.4,75.2
-1796226489.180318,phase2_track,part_pcb,track_one,TRACKED,-22.69,-7.32,2.38,23.96,179.75,65.43,9.72,26.69,2759.4,100.0
+1796226489.180318,phase2_track,part_pcb,track_one,DIVERGED,-22.69,-7.32,2.38,23.96,179.75,65.43,9.72,26.69,2759.4,100.0
 1796226489.1814947,phase2_track,part_ik60n,track_one,TRACKED,-5.01,-2.08,-1.4,5.6,1.0,5.62,3.35,28.61,2759.4,100.0
 1796226489.1826644,phase2_track,part_hinge_cover,track_one,TRACKED,-3.82,1.48,-2.84,4.99,3.68,5.41,3.55,29.07,2759.4,100.0
 1796226489.183795,phase2_track,part_itl,track_one,TRACKED,-0.17,-1.34,-0.76,1.54,1.35,1.67,1.54,27.26,2759.4,100.0
@@ -1055,7 +1055,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226489.506448,phase2_track,part_9505,track_one,TRACKED,-0.16,0.53,0.9,1.05,0.89,1.07,1.04,31.04,2759.4,100.0
 1796226489.507153,phase2_track,part_dpa51,track_one,TRACKED,0.41,0.28,0.25,0.56,1.52,0.83,0.82,30.23,2759.4,100.0
 1796226489.5079432,phase2_track,part_sirius,track_one,TRACKED,1.77,1.78,-0.69,2.6,179.54,56.62,2.98,30.77,2759.4,93.2
-1796226489.5087256,phase2_track,part_pcb,track_one,TRACKED,-15.55,-7.11,4.36,17.64,179.95,63.94,9.09,27.3,2759.4,100.0
+1796226489.5087256,phase2_track,part_pcb,track_one,DIVERGED,-15.55,-7.11,4.36,17.64,179.95,63.94,9.09,27.3,2759.4,100.0
 1796226489.509422,phase2_track,part_ik60n,track_one,TRACKED,0.62,0.52,-0.06,0.81,0.45,0.83,0.82,28.79,2759.4,100.0
 1796226489.5101721,phase2_track,part_hinge_cover,track_one,TRACKED,-0.28,0.23,-0.4,0.54,3.45,2.14,1.9,27.89,2759.4,100.0
 1796226489.510894,phase2_track,part_itl,track_one,TRACKED,0.48,0.81,0.49,1.06,0.56,1.07,1.04,28.32,2759.4,100.0
@@ -1075,7 +1075,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226490.135149,phase2_track,part_9505,track_one,TRACKED,-0.13,-0.08,1.25,1.26,0.54,1.26,1.21,30.16,2759.4,100.0
 1796226490.135892,phase2_track,part_dpa51,track_one,TRACKED,2.39,0.79,0.48,2.56,0.83,2.58,2.1,28.69,2759.4,100.0
 1796226490.1366885,phase2_track,part_sirius,track_one,TRACKED,3.61,0.6,-0.37,3.68,179.52,56.67,3.23,26.49,2759.4,92.8
-1796226490.1374657,phase2_track,part_pcb,track_one,TRACKED,-14.08,-7.23,4.69,16.51,179.92,63.73,8.99,27.65,2759.4,100.0
+1796226490.1374657,phase2_track,part_pcb,track_one,DIVERGED,-14.08,-7.23,4.69,16.51,179.92,63.73,8.99,27.65,2759.4,100.0
 1796226490.1382086,phase2_track,part_ik60n,track_one,TRACKED,1.99,1.08,0.11,2.27,0.45,2.28,1.91,30.46,2759.4,100.0
 1796226490.1389682,phase2_track,part_hinge_cover,track_one,TRACKED,0.77,-0.36,-0.04,0.85,3.26,2.29,2.02,30.72,2759.4,100.0
 1796226490.139693,phase2_track,part_itl,track_one,TRACKED,0.16,1.23,0.76,1.45,0.65,1.47,1.37,27.13,2759.4,100.0
@@ -1085,7 +1085,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226490.4536195,phase2_track,part_9505,track_one,TRACKED,0.13,1.06,0.71,1.28,0.55,1.3,1.24,28.9,2759.4,100.0
 1796226490.4543633,phase2_track,part_dpa51,track_one,TRACKED,-0.34,0.09,0.35,0.49,1.1,0.67,0.65,30.09,2759.4,100.0
 1796226490.4551291,phase2_track,part_sirius,track_one,TRACKED,1.21,2.2,-0.79,2.63,179.59,56.63,3.02,28.11,2759.4,91.2
-1796226490.4559224,phase2_track,part_pcb,track_one,TRACKED,-16.82,-6.81,4.38,18.67,179.95,64.2,9.3,28.57,2759.4,100.0
+1796226490.4559224,phase2_track,part_pcb,track_one,DIVERGED,-16.82,-6.81,4.38,18.67,179.95,64.2,9.3,28.57,2759.4,100.0
 1796226490.4566603,phase2_track,part_ik60n,track_one,TRACKED,0.21,0.26,-0.02,0.34,0.52,0.39,0.38,30.08,2759.4,100.0
 1796226490.4573746,phase2_track,part_hinge_cover,track_one,TRACKED,-0.66,0.57,-0.26,0.91,3.5,2.41,2.12,26.53,2759.4,100.0
 1796226490.458097,phase2_track,part_itl,track_one,TRACKED,0.56,0.71,0.49,1.03,1.22,1.15,1.11,29.22,2759.4,100.0
@@ -1095,7 +1095,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226490.7766745,phase2_track,part_9505,track_one,TRACKED,0.16,2.31,0.72,2.43,0.64,2.44,1.98,27.83,2759.4,100.0
 1796226490.7774699,phase2_track,part_dpa51,track_one,TRACKED,-3.2,-0.64,0.48,3.3,1.34,3.34,2.42,28.16,2759.4,100.0
 1796226490.7782438,phase2_track,part_sirius,track_one,TRACKED,-1.68,3.92,-0.65,4.31,179.5,56.76,3.73,28.78,2759.4,78.9
-1796226490.779036,phase2_track,part_pcb,track_one,TRACKED,-19.18,-6.91,4.53,20.89,179.94,64.71,9.79,28.52,2759.4,100.0
+1796226490.779036,phase2_track,part_pcb,track_one,DIVERGED,-19.18,-6.91,4.53,20.89,179.94,64.71,9.79,28.52,2759.4,100.0
 1796226490.7797801,phase2_track,part_ik60n,track_one,TRACKED,-1.8,-0.65,0.16,1.92,0.81,1.94,1.7,32.61,2759.4,100.0
 1796226490.780519,phase2_track,part_hinge_cover,track_one,TRACKED,-0.97,1.9,-0.39,2.17,3.85,3.24,2.72,28.06,2759.4,100.0
 1796226490.7812898,phase2_track,part_itl,track_one,TRACKED,1.3,-0.18,0.28,1.34,0.85,1.39,1.3,30.95,2759.4,100.0
@@ -1105,7 +1105,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226491.109578,phase2_track,part_9505,track_one,TRACKED,-0.43,-0.01,0.87,0.97,0.27,0.98,0.95,28.79,2759.4,100.0
 1796226491.1103892,phase2_track,part_dpa51,track_one,TRACKED,1.63,0.5,0.21,1.71,0.84,1.74,1.57,30.1,2759.4,100.0
 1796226491.1113222,phase2_track,part_sirius,track_one,TRACKED,3.14,0.91,-0.95,3.4,179.72,56.66,3.08,31.21,2759.4,92.3
-1796226491.1121225,phase2_track,part_pcb,track_one,TRACKED,-14.77,-7.24,4.25,16.99,179.94,63.77,8.9,31.76,2759.4,100.0
+1796226491.1121225,phase2_track,part_pcb,track_one,DIVERGED,-14.77,-7.24,4.25,16.99,179.94,63.77,8.9,31.76,2759.4,100.0
 1796226491.1128328,phase2_track,part_ik60n,track_one,TRACKED,1.21,0.94,-0.06,1.54,0.73,1.57,1.45,33.31,2759.4,100.0
 1796226491.11354,phase2_track,part_hinge_cover,track_one,TRACKED,-0.08,-0.33,-0.27,0.43,3.81,2.39,2.09,28.03,2759.4,100.0
 1796226491.114262,phase2_track,part_itl,track_one,TRACKED,-0.17,1.14,0.5,1.26,0.71,1.28,1.2,27.89,2759.4,100.0
@@ -1115,7 +1115,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226491.4350178,phase2_track,part_9505,track_one,TRACKED,0.1,1.31,1.17,1.76,0.69,1.77,1.63,32.75,2759.4,100.0
 1796226491.4361997,phase2_track,part_dpa51,track_one,TRACKED,-0.74,0.05,0.57,0.93,1.17,1.03,0.98,30.5,2759.4,100.0
 1796226491.437605,phase2_track,part_sirius,track_one,TRACKED,0.81,2.57,-0.31,2.72,179.59,56.63,3.12,29.7,2759.4,86.1
-1796226491.4387848,phase2_track,part_pcb,track_one,TRACKED,-16.79,-6.64,4.72,18.66,179.8,64.25,9.46,29.19,2759.4,100.0
+1796226491.4387848,phase2_track,part_pcb,track_one,DIVERGED,-16.79,-6.64,4.72,18.66,179.8,64.25,9.46,29.19,2759.4,100.0
 1796226491.439835,phase2_track,part_ik60n,track_one,TRACKED,-0.02,0.17,0.27,0.32,0.98,0.45,0.45,28.46,2759.4,100.0
 1796226491.440935,phase2_track,part_hinge_cover,track_one,TRACKED,-0.93,0.94,0.22,1.34,3.69,2.8,2.42,27.43,2759.4,100.0
 1796226491.4419498,phase2_track,part_itl,track_one,TRACKED,1.02,0.36,0.52,1.2,0.81,1.26,1.21,30.11,2759.4,100.0
@@ -1125,7 +1125,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226491.74734,phase2_track,part_9505,track_one,TRACKED,1.08,2.34,1.76,3.12,0.79,3.13,2.43,28.01,2759.4,100.0
 1796226491.7481124,phase2_track,part_dpa51,track_one,TRACKED,-2.3,-0.42,1.27,2.66,1.23,2.69,2.25,29.2,2759.4,100.0
 1796226491.7489662,phase2_track,part_sirius,track_one,TRACKED,-0.6,3.88,0.74,3.99,179.77,56.72,3.68,28.74,2759.4,81.9
-1796226491.749848,phase2_track,part_pcb,track_one,TRACKED,-17.95,-6.58,5.55,19.9,179.92,64.63,10.01,27.79,2759.4,100.0
+1796226491.749848,phase2_track,part_pcb,track_one,DIVERGED,-17.95,-6.58,5.55,19.9,179.92,64.63,10.01,27.79,2759.4,100.0
 1796226491.7506266,phase2_track,part_ik60n,track_one,TRACKED,-0.85,-0.47,0.71,1.2,0.8,1.24,1.19,26.6,2759.4,100.0
 1796226491.7515423,phase2_track,part_hinge_cover,track_one,TRACKED,-1.15,1.88,0.96,2.4,3.89,3.55,2.92,27.08,2759.4,100.0
 1796226491.7523565,phase2_track,part_itl,track_one,TRACKED,2.17,-0.03,0.81,2.32,1.29,2.4,2.07,27.26,2759.4,100.0
@@ -1135,7 +1135,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226492.077229,phase2_track,part_9505,track_one,TRACKED,-0.53,0.54,0.67,1.01,0.58,1.02,0.99,33.97,2759.4,100.0
 1796226492.077971,phase2_track,part_dpa51,track_one,TRACKED,0.6,0.41,0.11,0.73,1.25,0.9,0.88,29.24,2759.4,100.0
 1796226492.0788026,phase2_track,part_sirius,track_one,TRACKED,2.08,1.51,-1.05,2.78,179.85,56.64,2.98,28.15,2759.4,90.3
-1796226492.0796294,phase2_track,part_pcb,track_one,TRACKED,-15.6,-7.35,4.32,17.77,179.83,63.93,9.11,26.25,2759.4,100.0
+1796226492.0796294,phase2_track,part_pcb,track_one,DIVERGED,-15.6,-7.35,4.32,17.77,179.83,63.93,9.11,26.25,2759.4,100.0
 1796226492.0803254,phase2_track,part_ik60n,track_one,TRACKED,0.49,0.71,0.01,0.86,0.42,0.88,0.86,32.35,2759.4,100.0
 1796226492.0810854,phase2_track,part_hinge_cover,track_one,TRACKED,-0.8,0.43,-0.39,0.99,3.73,2.39,2.1,29.5,2759.4,100.0
 1796226492.0818143,phase2_track,part_itl,track_one,TRACKED,0.05,1.0,0.43,1.09,0.7,1.12,1.07,33.69,2759.4,100.0
@@ -1145,7 +1145,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226492.393404,phase2_track,part_9505,track_one,TRACKED,0.76,1.52,1.83,2.5,0.8,2.51,2.18,32.22,2759.4,100.0
 1796226492.3941486,phase2_track,part_dpa51,track_one,TRACKED,-0.75,-0.11,1.04,1.28,0.88,1.32,1.27,30.04,2759.4,100.0
 1796226492.3948972,phase2_track,part_sirius,track_one,TRACKED,0.83,2.6,0.58,2.79,179.55,56.63,3.23,31.61,2759.4,85.8
-1796226492.3957028,phase2_track,part_pcb,track_one,TRACKED,-16.72,-7.12,5.48,18.98,179.94,64.28,9.81,28.07,2759.4,100.0
+1796226492.3957028,phase2_track,part_pcb,track_one,DIVERGED,-16.72,-7.12,5.48,18.98,179.94,64.28,9.81,28.07,2759.4,100.0
 1796226492.3964038,phase2_track,part_ik60n,track_one,TRACKED,0.15,-0.17,0.57,0.61,0.33,0.62,0.62,26.42,2759.4,100.0
 1796226492.3971336,phase2_track,part_hinge_cover,track_one,TRACKED,-0.36,1.22,0.7,1.45,3.75,2.88,2.5,30.44,2759.4,100.0
 1796226492.3979023,phase2_track,part_itl,track_one,TRACKED,1.62,0.2,0.92,1.88,0.94,1.91,1.76,28.94,2759.4,100.0
@@ -1155,7 +1155,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226492.7124577,phase2_track,part_9505,track_one,TRACKED,2.25,2.15,3.36,4.58,1.19,4.59,3.17,29.98,2759.4,100.0
 1796226492.7133973,phase2_track,part_dpa51,track_one,TRACKED,-1.42,-0.95,2.0,2.63,0.79,2.65,2.34,28.3,2759.4,100.0
 1796226492.7141852,phase2_track,part_sirius,track_one,TRACKED,0.19,3.89,2.53,4.64,179.97,56.72,3.92,28.43,2759.4,84.1
-1796226492.7150228,phase2_track,part_pcb,track_one,TRACKED,-17.17,-6.98,6.89,19.78,179.85,64.62,10.62,28.44,2759.4,100.0
+1796226492.7150228,phase2_track,part_pcb,track_one,DIVERGED,-17.17,-6.98,6.89,19.78,179.85,64.62,10.62,28.44,2759.4,100.0
 1796226492.715775,phase2_track,part_ik60n,track_one,TRACKED,0.18,-1.09,1.44,1.82,0.65,1.84,1.76,28.67,2759.4,100.0
 1796226492.7165067,phase2_track,part_hinge_cover,track_one,TRACKED,-0.06,2.09,2.44,3.22,4.15,3.92,3.22,28.19,2759.4,100.0
 1796226492.7173305,phase2_track,part_itl,track_one,TRACKED,3.48,-0.42,1.75,3.92,0.98,3.94,2.96,37.5,2759.4,100.0
@@ -1165,7 +1165,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226493.0200093,phase2_track,part_9505,track_one,TRACKED,-0.71,0.51,0.25,0.91,0.84,0.94,0.91,27.22,2759.4,100.0
 1796226493.020709,phase2_track,part_dpa51,track_one,TRACKED,0.59,0.66,-0.09,0.89,1.07,0.97,0.94,28.55,2759.4,100.0
 1796226493.0214365,phase2_track,part_sirius,track_one,TRACKED,2.15,1.35,-1.56,2.97,179.89,56.64,3.01,27.63,2759.4,87.7
-1796226493.0222347,phase2_track,part_pcb,track_one,TRACKED,-15.76,-6.91,3.82,17.62,179.92,63.93,8.86,26.21,2759.4,100.0
+1796226493.0222347,phase2_track,part_pcb,track_one,DIVERGED,-15.76,-6.91,3.82,17.62,179.92,63.93,8.86,26.21,2759.4,100.0
 1796226493.0229259,phase2_track,part_ik60n,track_one,TRACKED,0.13,0.65,-0.19,0.69,0.46,0.72,0.71,33.62,2759.4,100.0
 1796226493.0236456,phase2_track,part_hinge_cover,track_one,TRACKED,-0.77,0.37,-0.97,1.29,3.73,2.64,2.29,27.71,2759.4,100.0
 1796226493.0243876,phase2_track,part_itl,track_one,TRACKED,-0.54,1.12,0.2,1.26,0.66,1.28,1.2,28.52,2759.4,100.0
@@ -1175,7 +1175,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226493.331175,phase2_track,part_9505,track_one,TRACKED,0.91,0.86,2.17,2.5,0.6,2.51,2.2,28.37,2759.4,100.0
 1796226493.3319697,phase2_track,part_dpa51,track_one,TRACKED,0.21,-0.15,1.07,1.1,0.68,1.13,1.11,28.17,2759.4,100.0
 1796226493.3327088,phase2_track,part_sirius,track_one,TRACKED,1.55,2.24,0.62,2.79,180.0,56.62,3.14,28.66,2759.4,86.9
-1796226493.3334801,phase2_track,part_pcb,track_one,TRACKED,-16.23,-7.21,5.6,18.63,179.91,64.21,9.8,26.89,2759.4,100.0
+1796226493.3334801,phase2_track,part_pcb,track_one,DIVERGED,-16.23,-7.21,5.6,18.63,179.91,64.21,9.8,26.89,2759.4,100.0
 1796226493.334257,phase2_track,part_ik60n,track_one,TRACKED,0.21,0.02,0.81,0.84,0.41,0.86,0.85,30.65,2759.4,100.0
 1796226493.3349721,phase2_track,part_hinge_cover,track_one,TRACKED,-0.2,0.93,0.91,1.32,3.73,2.71,2.36,28.85,2759.4,100.0
 1796226493.3356965,phase2_track,part_itl,track_one,TRACKED,1.47,0.15,1.14,1.87,0.74,1.88,1.76,29.24,2759.4,100.0
@@ -1185,7 +1185,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226493.6403327,phase2_track,part_9505,track_one,TRACKED,3.1,1.21,4.37,5.49,0.87,5.5,3.57,28.02,2759.4,100.0
 1796226493.641108,phase2_track,part_dpa51,track_one,TRACKED,0.07,-1.41,2.4,2.78,1.07,2.83,2.49,27.33,2759.4,100.0
 1796226493.641856,phase2_track,part_sirius,track_one,TRACKED,1.82,2.83,3.56,4.9,179.79,56.69,3.91,28.93,2759.4,85.5
-1796226493.6426744,phase2_track,part_pcb,track_one,TRACKED,-15.83,-7.52,7.68,19.13,179.76,64.45,10.9,28.13,2759.4,100.0
+1796226493.6426744,phase2_track,part_pcb,track_one,DIVERGED,-15.83,-7.52,7.68,19.13,179.76,64.45,10.9,28.13,2759.4,100.0
 1796226493.6434443,phase2_track,part_ik60n,track_one,TRACKED,1.34,-1.32,2.0,2.75,0.9,2.79,2.49,28.18,2759.4,100.0
 1796226493.6441827,phase2_track,part_hinge_cover,track_one,TRACKED,1.19,1.07,3.46,3.81,3.87,4.17,3.42,28.05,2759.4,100.0
 1796226493.6449628,phase2_track,part_itl,track_one,TRACKED,4.11,-1.03,2.31,4.83,0.7,4.83,3.38,30.22,2759.4,100.0
@@ -1195,7 +1195,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226493.9504793,phase2_track,part_9505,track_one,TRACKED,-0.0,0.35,0.84,0.91,0.5,0.92,0.9,28.1,2759.4,100.0
 1796226493.951248,phase2_track,part_dpa51,track_one,TRACKED,1.76,0.9,0.81,2.14,1.21,2.21,1.94,28.58,2759.4,100.0
 1796226493.9520009,phase2_track,part_sirius,track_one,TRACKED,3.34,1.37,-0.37,3.63,179.8,56.66,3.1,27.67,2759.4,89.5
-1796226493.9528303,phase2_track,part_pcb,track_one,TRACKED,-15.1,-6.85,5.07,17.34,179.95,63.97,9.32,30.09,2759.4,100.0
+1796226493.9528303,phase2_track,part_pcb,track_one,DIVERGED,-15.1,-6.85,5.07,17.34,179.95,63.97,9.32,30.09,2759.4,100.0
 1796226493.953593,phase2_track,part_ik60n,track_one,TRACKED,1.23,1.11,0.55,1.75,0.94,1.78,1.63,30.59,2759.4,100.0
 1796226493.9543524,phase2_track,part_hinge_cover,track_one,TRACKED,-0.64,0.55,-0.13,0.85,3.53,2.45,2.15,27.28,2759.4,100.0
 1796226493.9551315,phase2_track,part_itl,track_one,TRACKED,-0.04,1.44,0.34,1.48,1.04,1.53,1.38,29.05,2759.4,100.0
@@ -1205,7 +1205,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226494.2578459,phase2_track,part_9505,track_one,TRACKED,-0.22,1.3,1.2,1.78,1.07,1.82,1.66,26.47,2759.4,100.0
 1796226494.2585797,phase2_track,part_dpa51,track_one,TRACKED,-3.05,-1.34,-1.0,3.48,1.31,3.52,2.55,30.53,2759.4,100.0
 1796226494.259322,phase2_track,part_sirius,track_one,TRACKED,-1.43,2.92,-1.78,3.7,179.16,56.72,3.59,28.14,2759.4,81.5
-1796226494.260119,phase2_track,part_pcb,track_one,TRACKED,-19.3,-7.57,3.7,21.06,179.81,64.58,9.5,31.29,2759.4,100.0
+1796226494.260119,phase2_track,part_pcb,track_one,DIVERGED,-19.3,-7.57,3.7,21.06,179.81,64.58,9.5,31.29,2759.4,100.0
 1796226494.2608438,phase2_track,part_ik60n,track_one,TRACKED,-2.03,-1.23,-0.56,2.44,1.05,2.47,2.05,27.72,2759.4,100.0
 1796226494.2615628,phase2_track,part_hinge_cover,track_one,TRACKED,-2.36,0.9,-0.54,2.59,3.72,3.6,2.82,27.58,2759.4,100.0
 1796226494.262291,phase2_track,part_itl,track_one,TRACKED,0.63,-0.89,0.69,1.29,0.93,1.33,1.26,28.24,2759.4,100.0
@@ -1215,7 +1215,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226494.584862,phase2_track,part_9505,track_one,TRACKED,-0.09,2.37,1.63,2.88,1.36,2.92,2.31,31.87,2759.4,100.0
 1796226494.5856292,phase2_track,part_dpa51,track_one,TRACKED,-8.39,-3.6,-2.76,9.54,2.17,9.57,4.38,27.18,2759.4,100.0
 1796226494.5864182,phase2_track,part_sirius,track_one,TRACKED,-6.49,5.09,-2.85,8.73,179.9,57.31,5.27,30.22,2759.4,72.5
-1796226494.5872087,phase2_track,part_pcb,track_one,TRACKED,-23.84,-8.0,2.33,25.25,179.93,65.7,10.05,32.0,2759.4,100.0
+1796226494.5872087,phase2_track,part_pcb,track_one,DIVERGED,-23.84,-8.0,2.33,25.25,179.93,65.7,10.05,32.0,2759.4,100.0
 1796226494.5879622,phase2_track,part_ik60n,track_one,TRACKED,-5.74,-3.95,-1.93,7.23,1.16,7.24,3.8,31.56,2759.4,100.0
 1796226494.5887196,phase2_track,part_hinge_cover,track_one,TRACKED,-4.13,2.54,-0.76,4.91,4.17,5.63,3.34,27.95,2759.4,100.0
 1796226494.5894527,phase2_track,part_itl,track_one,TRACKED,1.8,-3.18,1.14,3.83,1.69,3.88,2.72,29.52,2759.4,100.0
@@ -1225,7 +1225,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226494.8923051,phase2_track,part_9505,track_one,TRACKED,-0.14,0.44,0.6,0.76,0.54,0.76,0.75,26.87,2759.4,100.0
 1796226494.8930173,phase2_track,part_dpa51,track_one,TRACKED,0.99,0.78,0.65,1.41,0.91,1.48,1.38,28.83,2759.4,100.0
 1796226494.8937845,phase2_track,part_sirius,track_one,TRACKED,2.65,1.86,-0.85,3.35,179.93,56.66,2.99,28.97,2759.4,88.1
-1796226494.8945847,phase2_track,part_pcb,track_one,TRACKED,-15.18,-7.3,4.87,17.53,179.84,63.92,9.28,28.51,2759.4,100.0
+1796226494.8945847,phase2_track,part_pcb,track_one,DIVERGED,-15.18,-7.3,4.87,17.53,179.84,63.92,9.28,28.51,2759.4,100.0
 1796226494.8952837,phase2_track,part_ik60n,track_one,TRACKED,0.48,0.64,0.2,0.82,0.71,0.88,0.86,29.8,2759.4,100.0
 1796226494.8960438,phase2_track,part_hinge_cover,track_one,TRACKED,-0.76,0.56,-0.19,0.96,3.41,2.42,2.13,27.55,2759.4,100.0
 1796226494.8967497,phase2_track,part_itl,track_one,TRACKED,-0.1,0.92,0.4,1.01,0.79,1.05,1.0,26.78,2759.4,100.0
@@ -1235,7 +1235,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226495.2097206,phase2_track,part_9505,track_one,TRACKED,0.04,1.6,1.36,2.1,0.76,2.12,1.89,27.0,2759.4,100.0
 1796226495.2106512,phase2_track,part_dpa51,track_one,TRACKED,-3.51,-1.22,-0.84,3.81,1.08,3.82,2.62,31.78,2759.4,100.0
 1796226495.2113984,phase2_track,part_sirius,track_one,TRACKED,-1.96,3.3,-1.54,4.14,179.94,56.76,3.72,29.95,2759.4,80.3
-1796226495.2121656,phase2_track,part_pcb,track_one,TRACKED,-19.5,-7.62,3.95,21.3,179.87,64.64,9.67,29.81,2759.4,100.0
+1796226495.2121656,phase2_track,part_pcb,track_one,DIVERGED,-19.5,-7.62,3.95,21.3,179.87,64.64,9.67,29.81,2759.4,100.0
 1796226495.2129755,phase2_track,part_ik60n,track_one,TRACKED,-2.29,-1.19,-0.56,2.64,1.4,2.69,2.15,28.8,2759.4,100.0
 1796226495.2137203,phase2_track,part_hinge_cover,track_one,TRACKED,-2.12,1.57,-0.12,2.64,3.68,3.66,2.87,26.66,2759.4,100.0
 1796226495.2144277,phase2_track,part_itl,track_one,TRACKED,0.95,-0.88,0.78,1.51,1.03,1.55,1.45,28.37,2759.4,100.0
@@ -1245,7 +1245,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226495.5326734,phase2_track,part_9505,track_one,TRACKED,0.46,3.46,2.56,4.33,1.72,4.37,2.91,33.98,2759.4,100.0
 1796226495.533462,phase2_track,part_dpa51,track_one,TRACKED,-8.85,-3.33,-2.31,9.73,1.79,9.75,4.28,29.13,2759.4,100.0
 1796226495.534257,phase2_track,part_sirius,track_one,TRACKED,-6.9,5.96,-1.64,9.27,179.59,57.41,5.34,28.21,2759.4,73.7
-1796226495.5350351,phase2_track,part_pcb,track_one,TRACKED,-24.05,-7.07,3.02,25.25,179.95,65.9,10.26,27.64,2759.4,100.0
+1796226495.5350351,phase2_track,part_pcb,track_one,DIVERGED,-24.05,-7.07,3.02,25.25,179.95,65.9,10.26,27.64,2759.4,100.0
 1796226495.5358028,phase2_track,part_ik60n,track_one,TRACKED,-5.64,-3.61,-1.55,6.87,1.12,6.88,3.63,27.96,2759.4,100.0
 1796226495.536542,phase2_track,part_hinge_cover,track_one,TRACKED,-3.71,2.97,0.22,4.75,4.38,5.55,3.38,32.3,2759.4,100.0
 1796226495.5372915,phase2_track,part_itl,track_one,TRACKED,2.4,-2.98,1.41,4.07,1.51,4.11,2.86,30.84,2759.4,100.0
@@ -1255,7 +1255,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226495.8600624,phase2_track,part_9505,track_one,TRACKED,-0.36,0.19,0.5,0.65,0.48,0.66,0.65,32.48,2759.4,100.0
 1796226495.8607912,phase2_track,part_dpa51,track_one,TRACKED,0.86,0.83,0.47,1.29,0.57,1.3,1.24,35.84,2759.4,100.0
 1796226495.8615148,phase2_track,part_sirius,track_one,TRACKED,2.4,1.7,-0.82,3.05,179.82,56.64,2.97,27.23,2759.4,88.9
-1796226495.8622863,phase2_track,part_pcb,track_one,TRACKED,-15.52,-7.12,4.94,17.78,179.93,64.02,9.36,28.03,2759.4,100.0
+1796226495.8622863,phase2_track,part_pcb,track_one,DIVERGED,-15.52,-7.12,4.94,17.78,179.93,64.02,9.36,28.03,2759.4,100.0
 1796226495.8630352,phase2_track,part_ik60n,track_one,TRACKED,0.42,0.8,0.31,0.95,0.43,0.97,0.95,28.46,2759.4,100.0
 1796226495.8637516,phase2_track,part_hinge_cover,track_one,TRACKED,-0.62,0.34,-0.52,0.88,3.77,2.46,2.16,29.57,2759.4,100.0
 1796226495.864452,phase2_track,part_itl,track_one,TRACKED,-0.17,0.98,0.38,1.07,0.89,1.12,1.06,28.82,2759.4,100.0
@@ -1265,7 +1265,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226496.1727695,phase2_track,part_9505,track_one,TRACKED,0.43,2.23,1.77,2.88,0.9,2.9,2.34,28.45,2759.4,100.0
 1796226496.1735363,phase2_track,part_dpa51,track_one,TRACKED,-3.9,-1.17,-0.72,4.13,1.21,4.15,2.7,28.96,2759.4,100.0
 1796226496.1742887,phase2_track,part_sirius,track_one,TRACKED,-2.42,4.3,-0.85,5.0,179.54,56.84,3.92,29.87,2759.4,81.0
-1796226496.1751058,phase2_track,part_pcb,track_one,TRACKED,-19.94,-7.45,4.44,21.74,179.75,64.82,9.96,28.26,2759.4,100.0
+1796226496.1751058,phase2_track,part_pcb,track_one,DIVERGED,-19.94,-7.45,4.44,21.74,179.75,64.82,9.96,28.26,2759.4,100.0
 1796226496.1758466,phase2_track,part_ik60n,track_one,TRACKED,-2.48,-1.31,-0.44,2.84,1.04,2.87,2.23,27.88,2759.4,100.0
 1796226496.1765711,phase2_track,part_hinge_cover,track_one,TRACKED,-1.81,1.82,-0.05,2.57,3.83,3.7,2.94,29.26,2759.4,100.0
 1796226496.1773367,phase2_track,part_itl,track_one,TRACKED,1.38,-0.86,0.99,1.9,1.37,1.97,1.79,32.6,2759.4,100.0
@@ -1275,7 +1275,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226496.498167,phase2_track,part_9505,track_one,TRACKED,1.37,3.84,3.17,5.17,1.61,5.19,3.23,29.15,2759.4,100.0
 1796226496.4989772,phase2_track,part_dpa51,track_one,TRACKED,-8.01,-2.71,-1.67,8.62,1.41,8.63,3.89,28.26,2759.4,100.0
 1796226496.4998202,phase2_track,part_sirius,track_one,TRACKED,-6.18,6.38,-0.33,8.89,179.97,57.36,5.16,29.85,2759.4,74.1
-1796226496.500617,phase2_track,part_pcb,track_one,TRACKED,-23.63,-6.82,4.17,24.94,179.76,65.92,10.62,28.94,2759.4,100.0
+1796226496.500617,phase2_track,part_pcb,track_one,DIVERGED,-23.63,-6.82,4.17,24.94,179.76,65.92,10.62,28.94,2759.4,100.0
 1796226496.5013635,phase2_track,part_ik60n,track_one,TRACKED,-4.94,-3.21,-0.93,5.97,0.99,5.98,3.3,34.17,2759.4,100.0
 1796226496.5021086,phase2_track,part_hinge_cover,track_one,TRACKED,-3.21,3.29,0.94,4.69,4.19,5.48,3.48,28.88,2759.4,100.0
 1796226496.5028684,phase2_track,part_itl,track_one,TRACKED,2.81,-2.39,1.75,4.08,1.34,4.11,2.98,29.36,2759.4,100.0
@@ -1285,7 +1285,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226496.810469,phase2_track,part_9505,track_one,TRACKED,-0.29,0.42,0.15,0.53,0.73,0.59,0.58,28.51,2759.4,100.0
 1796226496.8115335,phase2_track,part_dpa51,track_one,TRACKED,0.79,0.7,0.64,1.23,0.11,1.23,1.19,26.9,2759.4,100.0
 1796226496.8126488,phase2_track,part_sirius,track_one,TRACKED,2.15,0.77,-0.31,2.31,180.0,56.62,3.04,28.27,2759.4,91.2
-1796226496.8137338,phase2_track,part_pcb,track_one,TRACKED,-15.45,-6.79,4.94,17.59,179.72,64.05,9.36,29.42,2759.4,100.0
+1796226496.8137338,phase2_track,part_pcb,track_one,DIVERGED,-15.45,-6.79,4.94,17.59,179.72,64.05,9.36,29.42,2759.4,100.0
 1796226496.8147898,phase2_track,part_ik60n,track_one,TRACKED,0.43,0.93,0.27,1.06,0.39,1.08,1.04,31.67,2759.4,100.0
 1796226496.8158882,phase2_track,part_hinge_cover,track_one,TRACKED,-0.92,0.44,-0.92,1.37,3.95,2.84,2.42,26.41,2759.4,100.0
 1796226496.8168838,phase2_track,part_itl,track_one,TRACKED,-0.21,0.87,0.24,0.92,1.19,1.05,1.0,28.56,2759.4,100.0
@@ -1295,7 +1295,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226497.139494,phase2_track,part_9505,track_one,TRACKED,0.31,1.8,1.52,2.38,1.01,2.41,2.07,29.6,2759.4,100.0
 1796226497.140225,phase2_track,part_dpa51,track_one,TRACKED,-2.41,-0.43,-0.12,2.45,1.17,2.48,2.0,29.76,2759.4,100.0
 1796226497.1409826,phase2_track,part_sirius,track_one,TRACKED,-0.99,3.27,-0.39,3.44,179.46,56.69,3.51,26.69,2759.4,84.4
-1796226497.1418066,phase2_track,part_pcb,track_one,TRACKED,-18.25,-6.37,5.06,19.98,179.81,64.63,9.85,28.44,2759.4,100.0
+1796226497.1418066,phase2_track,part_pcb,track_one,DIVERGED,-18.25,-6.37,5.06,19.98,179.81,64.63,9.85,28.44,2759.4,100.0
 1796226497.142515,phase2_track,part_ik60n,track_one,TRACKED,-1.54,-0.25,-0.13,1.57,0.74,1.6,1.46,26.96,2759.4,100.0
 1796226497.1432648,phase2_track,part_hinge_cover,track_one,TRACKED,-1.17,1.77,0.09,2.12,4.12,3.53,2.92,28.02,2759.4,100.0
 1796226497.1440125,phase2_track,part_itl,track_one,TRACKED,1.02,-0.41,0.93,1.44,1.54,1.55,1.47,28.94,2759.4,100.0
@@ -1305,7 +1305,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226497.450549,phase2_track,part_9505,track_one,TRACKED,1.83,3.88,3.62,5.61,1.9,5.64,3.41,29.44,2759.4,100.0
 1796226497.4517195,phase2_track,part_dpa51,track_one,TRACKED,-6.59,-1.9,-0.87,6.91,1.64,6.94,3.37,28.16,2759.4,100.0
 1796226497.4528615,phase2_track,part_sirius,track_one,TRACKED,-4.87,6.01,0.57,7.75,179.67,57.17,4.85,29.63,2759.4,74.2
-1796226497.4540122,phase2_track,part_pcb,track_one,TRACKED,-22.25,-7.15,4.92,23.88,179.96,65.54,10.64,29.83,2759.4,100.0
+1796226497.4540122,phase2_track,part_pcb,track_one,DIVERGED,-22.25,-7.15,4.92,23.88,179.96,65.54,10.64,29.83,2759.4,100.0
 1796226497.4551709,phase2_track,part_ik60n,track_one,TRACKED,-4.02,-2.32,-0.29,4.65,1.19,4.67,2.86,29.25,2759.4,100.0
 1796226497.4563046,phase2_track,part_hinge_cover,track_one,TRACKED,-2.18,3.49,1.85,4.51,4.83,5.53,3.85,26.67,2759.4,100.0
 1796226497.4574816,phase2_track,part_itl,track_one,TRACKED,3.02,-1.94,2.0,4.11,1.49,4.14,3.06,29.45,2759.4,100.0
@@ -1315,7 +1315,7 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226497.7690861,phase2_track,part_9505,track_one,TRACKED,-0.38,0.31,-0.03,0.49,0.75,0.57,0.56,28.37,2759.4,100.0
 1796226497.7698033,phase2_track,part_dpa51,track_one,TRACKED,0.79,1.01,0.47,1.36,0.52,1.39,1.3,28.51,2759.4,100.0
 1796226497.770525,phase2_track,part_sirius,track_one,TRACKED,2.18,1.48,-0.86,2.77,179.78,56.64,2.99,30.02,2759.4,91.3
-1796226497.771333,phase2_track,part_pcb,track_one,TRACKED,-15.47,-6.49,4.58,17.39,179.96,64.02,9.15,28.13,2759.4,100.0
+1796226497.771333,phase2_track,part_pcb,track_one,DIVERGED,-15.47,-6.49,4.58,17.39,179.96,64.02,9.15,28.13,2759.4,100.0
 1796226497.772125,phase2_track,part_ik60n,track_one,TRACKED,0.3,0.94,0.21,1.0,0.41,1.02,0.99,31.17,2759.4,100.0
 1796226497.7734141,phase2_track,part_hinge_cover,track_one,TRACKED,-0.5,0.33,-0.86,1.05,3.89,2.63,2.27,26.46,2759.4,100.0
 1796226497.77413,phase2_track,part_itl,track_one,TRACKED,-0.48,0.74,0.18,0.9,1.15,1.02,0.97,28.71,2759.4,100.0
@@ -1325,12 +1325,12 @@ timestamp,phase,part_id,method,status,dx_mm,dy_mm,dz_mm,trans_err_mm,rot_err_deg
 1796226498.0721574,phase2_track,part_9505,track_one,TRACKED,0.86,2.23,2.36,3.36,1.12,3.37,2.61,27.25,2759.4,100.0
 1796226498.0729122,phase2_track,part_dpa51,track_one,TRACKED,-3.12,-0.61,-0.17,3.18,1.35,3.22,2.33,31.64,2759.4,100.0
 1796226498.0737813,phase2_track,part_sirius,track_one,TRACKED,-1.56,3.86,0.32,4.17,179.67,56.75,3.79,30.06,2759.4,82.8
-1796226498.074795,phase2_track,part_pcb,track_one,TRACKED,-18.63,-6.45,5.1,20.36,179.8,64.71,9.98,27.38,2759.4,100.0
+1796226498.074795,phase2_track,part_pcb,track_one,DIVERGED,-18.63,-6.45,5.1,20.36,179.8,64.71,9.98,27.38,2759.4,100.0
 1796226498.075556,phase2_track,part_ik60n,track_one,TRACKED,-1.78,-0.85,0.02,1.97,0.56,1.98,1.73,26.14,2759.4,100.0
 1796226498.0763018,phase2_track,part_hinge_cover,track_one,TRACKED,-1.27,2.15,1.08,2.72,4.45,4.05,3.24,27.4,2759.4,100.0
 1796226498.0771894,phase2_track,part_itl,track_one,TRACKED,1.69,-0.65,1.37,2.27,0.96,2.29,2.06,27.06,2759.4,100.0
 1796226596.4362814,phase4_reid,part_pcb_cover,track_one,RE-IDENTIFIED,-2.24,2.4,-0.02,3.28,1.9,3.67,2.82,98.86,2759.4,100.0
-1796226596.437074,phase4_reid,part_pcb,track_one,RE-IDENTIFIED,42.83,-68.74,-12.72,81.99,176.29,107.85,34.5,66.01,2759.4,100.0
+1796226596.437074,phase4_reid,part_pcb,track_one,DIVERGED,42.83,-68.74,-12.72,81.99,176.29,107.85,34.5,66.01,2759.4,100.0
 1796226596.437821,phase4_reid,part_hinge_cover,track_one,RE-IDENTIFIED,-0.61,0.89,-0.09,1.08,4.97,3.4,2.78,68.41,2759.4,100.0
 1796226596.4386103,phase4_reid,part_hinge,track_one,RE-IDENTIFIED,0.26,0.14,-0.59,0.66,4.63,2.58,2.15,62.85,2759.4,100.0
 1796226596.4393227,phase4_reid,part_lc1d25,track_one,RE-IDENTIFIED,1.23,-0.82,0.64,1.61,2.26,1.99,1.84,63.99,2759.4,87.0

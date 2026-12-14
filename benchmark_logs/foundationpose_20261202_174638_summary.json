@@ -19,8 +19,10 @@
   "phase4_wrong_id_count": 0,
   "phase4_noisy_reid_failures": [],
   "phase4_noisy_reid_failure_count": 0,
-  "phase4_noisy_wrong_ids": [],
-  "phase4_noisy_wrong_id_count": 0,
+  "phase4_noisy_wrong_ids": [
+    "part_pcb"
+  ],
+  "phase4_noisy_wrong_id_count": 1,
   "perturbations": {
     "mode": "full_shuffle_and_rotate_all",
     "replaced_part": null,

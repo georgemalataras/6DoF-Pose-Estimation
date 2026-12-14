@@ -22,9 +22,10 @@
   "phase4_noisy_reid_failures": [],
   "phase4_noisy_reid_failure_count": 0,
   "phase4_noisy_wrong_ids": [
-    "part_pcb"
+    "part_pcb",
+    "part_9505"
   ],
-  "phase4_noisy_wrong_id_count": 1,
+  "phase4_noisy_wrong_id_count": 2,
   "perturbations": {
     "mode": "full_shuffle_and_rotate_all",
     "replaced_part": null,

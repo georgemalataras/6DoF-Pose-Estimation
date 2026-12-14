@@ -89,7 +89,7 @@ class MultiPartMegaPoseEngine:
             rigid_objects.append(
                 RigidObject(label=pid, mesh_path=mesh_path, mesh_units="m")
             )
-            mesh = trimesh.load(str(mesh_path))
+            mesh = trimesh.load(str(mesh_path), force="mesh")
             bbox_center = 0.5 * (mesh.bounds[0] + mesh.bounds[1])
             T_b2c = np.eye(4, dtype=np.float64)
             T_b2c[:3, 3] = bbox_center
@@ -177,56 +177,61 @@ class MultiPartMegaPoseEngine:
     def estimate_batch(self, rgb: np.ndarray, depth: np.ndarray, K: np.ndarray, masks: dict, iteration: int = 5) -> dict:
         results = {}
         torch.cuda.reset_peak_memory_stats()
-        obs = self._make_observation(rgb, depth, K)
-        for part_id, mask in masks.items():
-            if part_id not in self.manifest_by_id:
-                continue
-            mask_bool = np.asarray(mask, dtype=bool)
-            if mask_bool.sum() < 20:
-                continue
-            bbox = self._mask_to_bbox(mask_bool)
-            t0 = time.perf_counter()
-            try:
-                pose_centered, pose_bottom = self._run_full_registration(
-                    obs, part_id, bbox, iteration=iteration
-                )
-                dt_ms = (time.perf_counter() - t0) * 1000.0
-                vram_mb = torch.cuda.max_memory_allocated() / (1024.0 * 1024.0)
-                results[part_id] = {
-                    "pose_centered_in_cam": pose_centered,
-                    "pose_bottom_in_cam": pose_bottom,
-                    "latency_ms": dt_ms,
-                    "vram_mb": vram_mb,
-                    "method": "megapose_register",
-                }
-            except Exception as e:
-                print(f"[MegaPoseServer] Error estimating {part_id}: {e}", flush=True)
+        with torch.no_grad():
+            obs = self._make_observation(rgb, depth, K)
+            for part_id, mask in masks.items():
+                if part_id not in self.manifest_by_id:
+                    continue
+                mask_bool = np.asarray(mask, dtype=bool)
+                if mask_bool.sum() < 20:
+                    continue
+                bbox = self._mask_to_bbox(mask_bool)
+                t0 = time.perf_counter()
+                try:
+                    pose_centered, pose_bottom = self._run_full_registration(
+                        obs, part_id, bbox, iteration=iteration
+                    )
+                    dt_ms = (time.perf_counter() - t0) * 1000.0
+                    vram_mb = torch.cuda.max_memory_allocated() / (1024.0 * 1024.0)
+                    results[part_id] = {
+                        "pose_centered_in_cam": pose_centered,
+                        "pose_bottom_in_cam": pose_bottom,
+                        "latency_ms": dt_ms,
+                        "vram_mb": vram_mb,
+                        "method": "megapose_register",
+                    }
+                except Exception as e:
+                    print(f"[MegaPoseServer] Error estimating {part_id}: {e}", flush=True)
+        torch.cuda.empty_cache()
         return results
 
     def track_step(self, rgb: np.ndarray, depth: np.ndarray, K: np.ndarray, cam_pred_poses: dict, iteration: int = 2) -> dict:
         """Continuous tracking via MegaPose forward_refiner() seeded from FK-predicted camera poses."""
         results = {}
-        obs = self._make_observation(rgb, depth, K)
-        for part_id, T_cam_pred in cam_pred_poses.items():
-            if part_id not in self.manifest_by_id:
-                continue
-            t0 = time.perf_counter()
-            try:
-                pose_centered, pose_bottom = self._run_refiner_only(
-                    obs, part_id, T_cam_pred, iteration=iteration
-                )
-                dt_ms = (time.perf_counter() - t0) * 1000.0
-                results[part_id] = {
-                    "pose_centered_in_cam": pose_centered,
-                    "pose_bottom_in_cam": pose_bottom,
-                    "latency_ms": dt_ms,
-                    "vram_mb": torch.cuda.max_memory_allocated() / (1024.0 * 1024.0),
-                    "method": "megapose_refiner_track",
-                }
-            except Exception as e:
-                print(f"[MegaPoseServer] track_step error for {part_id}: {e}", flush=True)
+        with torch.no_grad():
+            obs = self._make_observation(rgb, depth, K)
+            for part_id, T_cam_pred in cam_pred_poses.items():
+                if part_id not in self.manifest_by_id:
+                    continue
+                t0 = time.perf_counter()
+                try:
+                    pose_centered, pose_bottom = self._run_refiner_only(
+                        obs, part_id, T_cam_pred, iteration=iteration
+                    )
+                    dt_ms = (time.perf_counter() - t0) * 1000.0
+                    results[part_id] = {
+                        "pose_centered_in_cam": pose_centered,
+                        "pose_bottom_in_cam": pose_bottom,
+                        "latency_ms": dt_ms,
+                        "vram_mb": torch.cuda.max_memory_allocated() / (1024.0 * 1024.0),
+                        "method": "megapose_refiner_track",
+                    }
+                except Exception as e:
+                    print(f"[MegaPoseServer] track_step error for {part_id}: {e}", flush=True)
+        torch.cuda.empty_cache()
         return results
 
+    @torch.no_grad()
     def reid_and_register(
         self,
         rgb: np.ndarray,
@@ -342,6 +347,7 @@ class MultiPartMegaPoseEngine:
                         print(f"[MegaPoseServer] Score candidate error ({pid}, blob {b_idx}): {e}", flush=True)
 
             ambig_ms = (time.perf_counter() - t_start_ambig) * 1000.0
+            score_mat = np.nan_to_num(score_mat, nan=-1e6, posinf=1e6, neginf=-1e6)
             row_ind, col_ind = linear_sum_assignment(-score_mat)
             per_match_ms = ambig_ms / max(len(row_ind), 1)
             for r_i, c_j in zip(row_ind, col_ind):
@@ -362,6 +368,7 @@ class MultiPartMegaPoseEngine:
                 used_blobs.add(b_idx)
                 matched_parts.add(pid)
 
+        torch.cuda.empty_cache()
         return results
 
 
