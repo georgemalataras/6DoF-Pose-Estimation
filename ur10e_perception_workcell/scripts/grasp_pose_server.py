@@ -144,9 +144,9 @@ class UnifiedGraspEngine:
         if len(pts) > 2048:
             pts = pts[np.linspace(0, len(pts) - 1, 2048, dtype=int)]
 
-        # Run GraspGen in world coordinates (object-centered internally by GraspGen)
+        # Run GraspGen in world coordinates with full 200-sample batch so top-down tabletop grasps aren't pruned before table filtering
         grasps_t, scores_t = GraspGenSampler.run_inference(
-            pts, sampler, grasp_threshold=-1.0, num_grasps=96, topk_num_grasps=max(top_k * 2, 24)
+            pts, sampler, grasp_threshold=-1.0, num_grasps=200, topk_num_grasps=200
         )
         grasps_np = grasps_t.detach().cpu().numpy() if torch.is_tensor(grasps_t) else np.asarray(grasps_t)
         scores_np = scores_t.detach().cpu().numpy() if torch.is_tensor(scores_t) else np.asarray(scores_t)
@@ -156,12 +156,19 @@ class UnifiedGraspEngine:
         f_thick = spec.get("finger_thick", 0.014)
         est_w = min(spec.get("max_width", 0.08), float(np.percentile(np.linalg.norm(pts[:, :2] - pts[:, :2].mean(0), axis=1), 80)) * 1.6)
 
+        # Convert GraspGen gripper-base pose -> unified TCP pinch/contact center along +Z:
+        #   robotiq_2f_140 depth = 0.195m (pinch center at +0.185m), single_suction_cup_30mm depth = 0.069m
+        tcp_offset_z = 0.069 if variant == "suction" else 0.185
+
         out_grasps = []
         for T_g, sc in zip(grasps_np, scores_np):
-            T = np.asarray(T_g, dtype=np.float64)
+            T = np.asarray(T_g, dtype=np.float64).copy()
             # Reject grasps approaching from BELOW the table (+Z pointing upward)
             if T[2, 2] > -0.25:
                 continue
+            T[:3, 3] = T[:3, 3] + T[:3, 2] * tcp_offset_z
+            if T[2, 3] < table_z + 0.012:
+                T[2, 3] = table_z + 0.012
             collides = _check_finger_collision(T, est_w, scene_tree, f_thick, table_z)
             out_grasps.append({
                 "pose": T,
@@ -216,11 +223,17 @@ class UnifiedGraspEngine:
         spec = GRIPPER_SPECS.get(gripper, GRIPPER_SPECS["robotiq_2f85"])
         f_thick = spec.get("finger_thick", 0.014)
 
+        # Convert Contact-GraspNet Panda base pose -> unified TCP pinch center (gripper_depth = 0.1034m along +Z)
+        cgn_tcp_offset_z = 0.1034
+
         out_grasps = []
         for i in range(len(g_cam)):
             T_w = T_w_c @ np.asarray(g_cam[i], dtype=np.float64)
             if T_w[2, 2] > -0.20:
                 continue
+            T_w[:3, 3] = T_w[:3, 3] + T_w[:3, 2] * cgn_tcp_offset_z
+            if T_w[2, 3] < table_z + 0.012:
+                T_w[2, 3] = table_z + 0.012
             w = float(w_cam[i]) if i < len(w_cam) else 0.06
             collides = _check_finger_collision(T_w, w, scene_tree, f_thick, table_z)
             out_grasps.append({

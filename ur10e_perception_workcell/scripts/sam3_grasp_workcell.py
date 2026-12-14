@@ -35,16 +35,16 @@ import numpy as np
 import rclpy
 import tf2_ros
 from ament_index_python.packages import get_package_share_directory
-from builtin_interfaces.msg import Duration
+from builtin_interfaces.msg import Duration, Time as BuiltinTime
 from control_msgs.action import FollowJointTrajectory
 from geometry_msgs.msg import Point, TransformStamped
 from rclpy.action import ActionClient
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
-from rclpy.qos import QoSProfile, ReliabilityPolicy
+from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from rosgraph_msgs.msg import Clock
 from scipy.spatial.transform import Rotation as R
-from sensor_msgs.msg import CameraInfo, Image, JointState, PointCloud2
+from sensor_msgs.msg import CameraInfo, Image, JointState
 from std_msgs.msg import ColorRGBA
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 from visualization_msgs.msg import Marker, MarkerArray
@@ -174,15 +174,24 @@ class UR10eGraspKinematics(UR10eCamKinematics):
 
 
 class CameraSubNode(Node):
-    """Dedicated starvation-free ROS 2 node ONLY for RGB, Depth & CameraInfo (zero /clock or /joint_states load!)."""
+    """Dedicated starvation-free ROS 2 node ONLY for RGB, Depth & CameraInfo.
+
+    CRITICAL: Uses RELIABLE QoS (matching ros_gz_bridge's RELIABLE publisher) so CycloneDDS
+    automatically retransmits any dropped loopback UDP fragment on 1 MB images instead of
+    silently discarding entire RGB frames (which caused stale grey-wall frames under BEST_EFFORT).
+    """
 
     def __init__(self, parent_node):
         super().__init__(f"sam3_cam_sub_{int(time.time()) % 10000}")
         self._parent = parent_node
-        qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
-        self.create_subscription(Image, "/wrist_camera/image", parent_node._on_rgb, qos)
-        self.create_subscription(Image, "/wrist_camera/depth_image", parent_node._on_depth, qos)
-        self.create_subscription(CameraInfo, "/wrist_camera/camera_info", parent_node._on_info, qos)
+        cam_qos = QoSProfile(
+            history=HistoryPolicy.KEEP_LAST,
+            depth=1,
+            reliability=ReliabilityPolicy.RELIABLE,
+        )
+        self.create_subscription(Image, "/wrist_camera/image", parent_node._on_rgb, cam_qos)
+        self.create_subscription(Image, "/wrist_camera/depth_image", parent_node._on_depth, cam_qos)
+        self.create_subscription(CameraInfo, "/wrist_camera/camera_info", parent_node._on_info, cam_qos)
 
 
 class Sam3GraspSessionNode(Node):
@@ -220,18 +229,17 @@ class Sam3GraspSessionNode(Node):
         self._inv_entries = []
         self._inv_centers = []
 
-        qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
-        self.create_subscription(PointCloud2, "/wrist_camera/points", self._on_points, qos)
+        clock_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
         self.create_subscription(JointState, "/joint_states", self._on_joints, 1)
-        self.create_subscription(Clock, "/clock", self._on_clock, qos)
+        self.create_subscription(Clock, "/clock", self._on_clock, clock_qos)
 
         # Dedicated camera node spun on its OWN executor thread so /clock (1000Hz) & /joint_states (500Hz)
         # can NEVER starve or delay /wrist_camera/image or /wrist_camera/depth_image!
+        # Note: RViz2 subscribes directly to /wrist_camera/points from C++ ros_gz_bridge (zero 50MB/s Python UDP flood).
         self._cam_node = CameraSubNode(self)
 
         self._traj_client = ActionClient(self, FollowJointTrajectory, "/joint_trajectory_controller/follow_joint_trajectory")
         self._grip_client = ActionClient(self, FollowJointTrajectory, "/robotiq_gripper_controller/follow_joint_trajectory")
-        self._active_pc_pub = self.create_publisher(PointCloud2, "/wrist_camera/active_points", 5)
         self._marker_pub = self.create_publisher(MarkerArray, "/foundationpose/markers", 10)
         self._tf_broadcaster = tf2_ros.TransformBroadcaster(self)
 
@@ -286,8 +294,13 @@ class Sam3GraspSessionNode(Node):
     def _on_clock(self, msg: Clock):
         self._sim_clock_sec = msg.clock.sec + msg.clock.nanosec * 1e-9
 
-    def _on_points(self, msg: PointCloud2):
-        self._active_pc_pub.publish(msg)
+    def _sim_now_msg(self) -> BuiltinTime:
+        """Return current Gazebo /clock sim_time so RViz2 (use_sim_time:=True) stays 100% synced."""
+        if self._sim_clock_sec > 0.0:
+            sec = int(self._sim_clock_sec)
+            nsec = int((self._sim_clock_sec - sec) * 1e9)
+            return BuiltinTime(sec=sec, nanosec=nsec)
+        return self.get_clock().now().to_msg()
 
     def _on_rgb(self, msg: Image):
         arr = np.frombuffer(msg.data, dtype=np.uint8).reshape(msg.height, msg.width, -1)
@@ -342,7 +355,7 @@ class Sam3GraspSessionNode(Node):
             time.sleep(0.35)
 
     def _publish_viz(self):
-        now = self.get_clock().now().to_msg()
+        now = self._sim_now_msg()
         arr = MarkerArray()
         dm = Marker()
         dm.header.frame_id = "world"
@@ -426,9 +439,10 @@ class Sam3GraspSessionNode(Node):
             self._tf_broadcaster.sendTransform(tfs)
         self._marker_pub.publish(arr)
 
-    def _capture_rgbd(self, min_rgb_stamp: float = -1.0):
+    def _capture_rgbd(self, min_rgb_stamp: float = -1.0, timeout_sec: float = 12.0):
+        """Capture a strictly time-synced (RGB, Depth, K, q) tuple. NEVER returns unsynced pairs!"""
         t0 = time.time()
-        while not self.app.should_exit_session() and (time.time() - t0) < 8.0:
+        while not self.app.should_exit_session() and (time.time() - t0) < timeout_sec:
             rgb = self._latest_rgb
             depth = self._latest_depth
             info = self._camera_info
@@ -441,14 +455,18 @@ class Sam3GraspSessionNode(Node):
                 and info is not None
                 and joints is not None
                 and r_st > min_rgb_stamp
+                and d_st > min_rgb_stamp
                 and abs(r_st - d_st) < 0.25
             ):
                 q = self._lookup_joints(d_st)
                 return rgb.copy(), depth.copy(), info.copy(), list(q)
             time.sleep(0.02)
-        if self._latest_rgb is not None and self._latest_depth is not None and self._camera_info is not None and self._current_joints is not None:
-            q = self._lookup_joints(self._latest_depth_stamp)
-            return self._latest_rgb.copy(), self._latest_depth.copy(), self._camera_info.copy(), list(q)
+        print(
+            f"[Sam3GraspNode] _capture_rgbd timeout ({timeout_sec:.1f}s): "
+            f"min_stamp={min_rgb_stamp:.2f}s rgb={self._latest_rgb_stamp:.2f}s "
+            f"depth={self._latest_depth_stamp:.2f}s sim_clock={self._sim_clock_sec:.2f}s",
+            flush=True,
+        )
         return None
 
     def send_trajectory(self, wp_list: list, sec_per_wp: float = 1.8, wait: bool = True, allow_cmd_abort: bool = False):
@@ -473,12 +491,16 @@ class Sam3GraspSessionNode(Node):
         gh = fut.result()
         res_fut = gh.get_result_async()
         if wait:
+            t_wait0 = time.time()
+            max_wait = max(8.0, len(wp_list) * sec_per_wp * 3.0 + 5.0)
             while not self.app.should_exit_session() and not res_fut.done():
-                if allow_cmd_abort and self.app.stop_cmd_ev.is_set():
+                if (allow_cmd_abort and self.app.stop_cmd_ev.is_set()) or (time.time() - t_wait0) > max_wait:
                     try:
                         gh.cancel_goal_async()
                     except Exception:
                         pass
+                    if (time.time() - t_wait0) > max_wait:
+                        print(f"[Sam3GraspNode] Trajectory wait timed out after {max_wait:.1f}s (contact/stall) -> cancelling", flush=True)
                     return gh, None
                 time.sleep(0.02)
         return gh, res_fut
@@ -579,7 +601,7 @@ class Sam3GraspSessionNode(Node):
         verified_cap = None
         t_fl = time.time()
         last_log = t_fl
-        while not self.app.should_exit_session() and (time.time() - t_fl) < 15.0:
+        while not self.app.should_exit_session() and (time.time() - t_fl) < 25.0:
             rgb = self._latest_rgb
             depth = self._latest_depth
             info = self._camera_info
@@ -605,6 +627,7 @@ class Sam3GraspSessionNode(Node):
                         flush=True,
                     )
                     verified_cap = (rgb.copy(), depth.copy(), info.copy(), list(q_chk))
+                    self.app.push_live_image(verified_cap[0], title="Synced OBSERVE_8 Tabletop — Running SAM 3...")
                     break
             if (time.time() - last_log) >= 2.5:
                 last_log = time.time()
@@ -789,12 +812,15 @@ class Sam3GraspSessionNode(Node):
                 sam3_rpc({"cmd": "unload"}, timeout=15.0)
                 g_res = qwen_rpc({"cmd": "ground", "rgb": rgb0, "prompt": prompt}, timeout=90.0)["result"]
                 qwen_rpc({"cmd": "unload"}, timeout=15.0)
-                if not g_res.get("found"):
+                bbox0 = g_res.get("bbox_2d")
+                if not bbox0 or len(bbox0) != 4:
                     self.app.set_stage("s1", "Target not found by SAM 3 or Qwen2.5-VL", "#ef4444")
                     return
-                bbox0 = g_res["bbox_px"]
                 s3_box = sam3_rpc({"cmd": "segment_by_boxes", "rgb": rgb0, "boxes": [bbox0], "threshold": 0.20}, timeout=60.0)["result"]
                 sam3_rpc({"cmd": "unload"}, timeout=15.0)
+                if not s3_box.get("packed_masks"):
+                    self.app.set_stage("s1", "SAM 3 returned empty mask for Qwen box", "#ef4444")
+                    return
                 mask0 = np.unpackbits(s3_box["packed_masks"][0])[:H * W].reshape(H, W).astype(bool)
                 sam3_score = float(s3_box["scores"][0])
                 self.app.set_stage("s1", f"Qwen -> SAM 3 Box: {g_res.get('label', prompt)[:24]} (score={sam3_score:.2f})", "#10b981")
@@ -834,7 +860,8 @@ class Sam3GraspSessionNode(Node):
                     self.send_trajectory([POSES["OBSERVE_8"]], sec_per_wp=1.8, wait=True)
                     return
                 self.send_trajectory([wp], sec_per_wp=1.15, wait=True, allow_cmd_abort=True)
-                cap_i = self._capture_rgbd()
+                wp_min_st = max(self._sim_clock_sec, self._latest_rgb_stamp) + 0.12
+                cap_i = self._capture_rgbd(min_rgb_stamp=wp_min_st, timeout_sec=6.0)
                 if cap_i is None:
                     continue
                 rgbi, depthi, Ki, qi = cap_i
@@ -880,16 +907,17 @@ class Sam3GraspSessionNode(Node):
                 "objects": [{"obj_idx": 0, "masks": fp_masks}],
                 "eval_frame_idx": -1,
                 "iteration": 5,
-            }, timeout=120.0).get("results", [])
-            fp_res = fp_results[0] if fp_results else {"ok": False, "error": "empty results"}
+            }, timeout=120.0).get("results", {})
+            fp_res = fp_results.get(0) if isinstance(fp_results, dict) else (fp_results[0] if fp_results else None)
             pose_pred_ok = False
             metrics_txt = "FP failed"
-            if fp_res.get("ok"):
+            if fp_res is not None and "pose_in_cam" in fp_res:
                 T_est_w = views[-1][4] @ fp_res["pose_in_cam"]
                 verts_w = (T_est_w[:3, :3] @ fp_res["recon_vertices"].T).T + T_est_w[:3, 3]
-                trans_mm, adds_mm, pose_pred_ok = compute_cadless_metrics(
-                    T_est_w, self.gt_poses[gt_pid], verts_w, self.gt_surface_pts[gt_pid]
-                )
+                m_dict = compute_cadless_metrics(verts_w, self.gt_surface_pts[gt_pid])
+                trans_mm = float(m_dict["trans_err_mm"])
+                adds_mm = float(m_dict["adds_mm"])
+                pose_pred_ok = bool(trans_mm < 10.0 and adds_mm < 6.0)
                 metrics_txt = f"{trans_mm:.1f} / {adds_mm:.1f} mm"
                 # Tight green PCA OBB in RViz2
                 v_c = verts_w - verts_w.mean(axis=0)
@@ -904,7 +932,7 @@ class Sam3GraspSessionNode(Node):
                 self.est_boxes[gt_pid] = (T_obb, ext, pose_pred_ok)
                 self.app.set_stage("s2", f"FoundationPose: Trans={trans_mm:.1f}mm | ADD-S={adds_mm:.1f}mm -> Pred={'GRASPABLE' if pose_pred_ok else 'NO'}", "#10b981" if pose_pred_ok else "#f59e0b")
             else:
-                self.app.set_stage("s2", f"FoundationPose failed ({fp_res.get('error', '')[:30]})", "#ef4444")
+                self.app.set_stage("s2", "FoundationPose failed (empty mesh/register)", "#ef4444")
 
             # Stage 3: 6-DoF Grasping Pose Estimation (selected model + selected end-effector!)
             self.app.current_process = f"6-DoF Grasp ({model_key})"
@@ -957,16 +985,20 @@ class Sam3GraspSessionNode(Node):
             self.app.set_phase(f"Stage 4/4 — Solving 6-DoF IK & executing physical Pick & Lift for {gt_pid}...")
             tcp_z = GRIPPER_TCP_Z.get(self.gripper_type, 0.148)
 
-            T_pre = T_grasp.copy()
-            T_pre[:3, 3] = T_grasp[:3, 3] - T_grasp[:3, 2] * 0.12
+            # Enforce safe physical tabletop clearance so fingers never jam into the solid z=0.800 table mesh
+            T_grasp_exec = T_grasp.copy()
+            T_grasp_exec[2, 3] = max(T_grasp_exec[2, 3], 0.816)
+
+            T_pre = T_grasp_exec.copy()
+            T_pre[:3, 3] = T_grasp_exec[:3, 3] - T_grasp_exec[:3, 2] * 0.12
             T_pre[2, 3] = max(T_pre[2, 3], 0.92)
 
-            T_lift = T_grasp.copy()
-            T_lift[2, 3] = max(T_grasp[2, 3] + 0.16, 0.98)
+            T_lift = T_grasp_exec.copy()
+            T_lift[2, 3] = max(T_grasp_exec[2, 3] + 0.16, 0.98)
 
             q_cur = self._current_joints or POSES["OBSERVE_8"]
             q_pre, ok_pre = self.kin.ik_tcp(T_pre, q_cur, tcp_z=tcp_z)
-            q_grp, ok_grp = self.kin.ik_tcp(T_grasp, q_pre, tcp_z=tcp_z)
+            q_grp, ok_grp = self.kin.ik_tcp(T_grasp_exec, q_pre, tcp_z=tcp_z)
             q_lft, ok_lft = self.kin.ik_tcp(T_lift, q_grp, tcp_z=tcp_z)
 
             if not (ok_pre and ok_grp and ok_lft):
@@ -993,7 +1025,8 @@ class Sam3GraspSessionNode(Node):
                 T_tcp_at_grasp = self.kin.fk_tcp(self._current_joints or q_grp, tcp_z=tcp_z)
                 T_tcp_to_part = np.linalg.inv(T_tcp_at_grasp) @ T_orig_part
                 gh, res_fut = self.send_trajectory([q_lft], sec_per_wp=1.5, wait=False, allow_cmd_abort=True)
-                while res_fut is not None and not res_fut.done() and not self.app.stop_cmd_ev.is_set() and not self.app.should_exit_session():
+                t_m0 = time.time()
+                while res_fut is not None and not res_fut.done() and (time.time() - t_m0) < 10.0 and not self.app.stop_cmd_ev.is_set() and not self.app.should_exit_session():
                     time.sleep(0.03)
                     if self._current_joints is not None:
                         T_part_live = self.kin.fk_tcp(self._current_joints, tcp_z=tcp_z) @ T_tcp_to_part
@@ -1007,7 +1040,8 @@ class Sam3GraspSessionNode(Node):
                         self._gz_set_pose(gt_pid, T_part_live)
                 # Place back cleanly
                 gh2, res_fut2 = self.send_trajectory([q_grp], sec_per_wp=1.4, wait=False, allow_cmd_abort=True)
-                while res_fut2 is not None and not res_fut2.done() and not self.app.stop_cmd_ev.is_set() and not self.app.should_exit_session():
+                t_m1 = time.time()
+                while res_fut2 is not None and not res_fut2.done() and (time.time() - t_m1) < 10.0 and not self.app.stop_cmd_ev.is_set() and not self.app.should_exit_session():
                     time.sleep(0.03)
                     if self._current_joints is not None:
                         T_part_live = self.kin.fk_tcp(self._current_joints, tcp_z=tcp_z) @ T_tcp_to_part
@@ -1497,8 +1531,8 @@ class Sam3GraspApp:
             node = Sam3GraspSessionNode(self, scene_mode, gripper, model, seed)
             if not node.wait_for_sim_ready() or self.should_exit_session():
                 return
-            threading.Timer(2.5, lambda: self.set_topmost(False)).start()
             node.setup_scene()
+            self.set_topmost(False)
             self.current_process = "Idle (Ready for command)"
             self.set_command_running_ui(False)
             while not self.should_exit_session():
