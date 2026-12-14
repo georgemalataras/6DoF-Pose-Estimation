@@ -1,0 +1,27 @@
+<?xml version="1.0" ?>
+<sdf version="1.8">
+  <model name="t3_abstract_arch">
+    <static>false</static>
+    <link name="part_link">
+      <inertial>
+        <pose>0 0 0.015 0 0 0</pose>
+        <mass>0.18</mass>
+        <inertia>
+          <ixx>0.0002</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>0.0002</iyy><iyz>0</iyz><izz>0.0003</izz>
+        </inertia>
+      </inertial>
+      <collision name="collision">
+        <geometry><mesh><uri>package://ur10e_perception_workcell/models/t3_abstract_arch/meshes/t3_abstract_arch_col.stl</uri><scale>1 1 1</scale></mesh></geometry>
+      </collision>
+      <visual name="visual">
+        <geometry><mesh><uri>package://ur10e_perception_workcell/models/t3_abstract_arch/meshes/t3_abstract_arch.stl</uri><scale>1 1 1</scale></mesh></geometry>
+        <material>
+          <ambient>0.705 0.722 0.748 1.00</ambient>
+          <diffuse>0.830 0.850 0.880 1.00</diffuse>
+          <specular>0.25 0.25 0.25 1.0</specular>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>

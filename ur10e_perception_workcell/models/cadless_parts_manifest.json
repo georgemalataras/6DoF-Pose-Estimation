@@ -1,0 +1,562 @@
+[
+  {
+    "id": "part_9505",
+    "display_name": "9505",
+    "active_initial": true,
+    "is_renee": false,
+    "textured": true,
+    "row": 0,
+    "col": 4,
+    "x": 0.72,
+    "y": -0.36,
+    "z": 0.8,
+    "extents": [
+      0.08279789611697197,
+      0.06089646928012371,
+      0.015800001099705696
+    ],
+    "rgba": [
+      0.12,
+      0.42,
+      0.78,
+      1.0
+    ],
+    "hsv_ranges": [],
+    "mesh_glb": "models/part_9505/meshes/part_9505.glb",
+    "mesh_stl": "models/part_9505/meshes/part_9505.stl",
+    "mesh_obj": "models/part_9505/meshes/part_9505.obj",
+    "thumbnail": "models/part_thumbnails/part_9505.png",
+    "test_set": 1,
+    "description": "blue industrial relay socket 9505"
+  },
+  {
+    "id": "part_dpa51",
+    "display_name": "DPA51",
+    "active_initial": true,
+    "is_renee": false,
+    "textured": true,
+    "row": 1,
+    "col": 0,
+    "x": 0.96,
+    "y": 0.36,
+    "z": 0.8,
+    "extents": [
+      0.08303001523017883,
+      0.06710775755345821,
+      0.017900001257658005
+    ],
+    "rgba": [
+      0.82,
+      0.82,
+      0.8,
+      1.0
+    ],
+    "hsv_ranges": [],
+    "mesh_glb": "models/part_dpa51/meshes/part_dpa51.glb",
+    "mesh_stl": "models/part_dpa51/meshes/part_dpa51.stl",
+    "mesh_obj": "models/part_dpa51/meshes/part_dpa51.obj",
+    "thumbnail": "models/part_thumbnails/part_dpa51.png",
+    "test_set": 1,
+    "description": "grey monitoring relay DPA51"
+  },
+  {
+    "id": "part_lc1d25",
+    "display_name": "LC1D25",
+    "active_initial": true,
+    "is_renee": false,
+    "textured": true,
+    "row": 1,
+    "col": 3,
+    "x": 0.96,
+    "y": -0.18,
+    "z": 0.8,
+    "extents": [
+      0.08477389067411423,
+      0.09291625395417213,
+      0.04485553130507469
+    ],
+    "rgba": [
+      0.14,
+      0.15,
+      0.16,
+      1.0
+    ],
+    "hsv_ranges": [],
+    "mesh_glb": "models/part_lc1d25/meshes/part_lc1d25.glb",
+    "mesh_stl": "models/part_lc1d25/meshes/part_lc1d25.stl",
+    "mesh_obj": "models/part_lc1d25/meshes/part_lc1d25.obj",
+    "thumbnail": "models/part_thumbnails/part_lc1d25.png",
+    "test_set": 1,
+    "description": "tall dark grey contactor LC1D25"
+  },
+  {
+    "id": "part_pcb",
+    "display_name": "PCB",
+    "active_initial": true,
+    "is_renee": true,
+    "textured": false,
+    "row": 0,
+    "col": 2,
+    "x": 0.72,
+    "y": 0.0,
+    "z": 0.8,
+    "extents": [
+      0.127499966,
+      0.115599915,
+      0.012282556949999999
+    ],
+    "rgba": [
+      0.0002,
+      0.8002,
+      0.0039,
+      1.0
+    ],
+    "hsv_ranges": [],
+    "mesh_glb": "models/part_pcb/meshes/part_pcb.glb",
+    "mesh_stl": "models/part_pcb/meshes/part_pcb.stl",
+    "mesh_obj": "models/part_pcb/meshes/part_pcb.obj",
+    "thumbnail": "models/part_thumbnails/part_pcb.png",
+    "test_set": 1,
+    "description": "flat green circuit board PCB"
+  },
+  {
+    "id": "part_hinge",
+    "display_name": "Hinge",
+    "active_initial": true,
+    "is_renee": true,
+    "textured": false,
+    "row": 0,
+    "col": 0,
+    "x": 0.72,
+    "y": 0.36,
+    "z": 0.8,
+    "extents": [
+      0.13664293,
+      0.03499989,
+      0.00999999
+    ],
+    "rgba": [
+      0.05,
+      0.05,
+      0.06,
+      1.0
+    ],
+    "hsv_ranges": [],
+    "mesh_glb": "models/part_hinge/meshes/part_hinge.glb",
+    "mesh_stl": "models/part_hinge/meshes/part_hinge.stl",
+    "mesh_obj": "models/part_hinge/meshes/part_hinge.obj",
+    "thumbnail": "models/part_thumbnails/part_hinge.png",
+    "test_set": 1,
+    "description": "dark elongated flat hinge"
+  },
+  {
+    "id": "part_ik60n",
+    "display_name": "IK60N",
+    "active_initial": true,
+    "is_renee": false,
+    "textured": true,
+    "row": 1,
+    "col": 1,
+    "x": 0.96,
+    "y": 0.18,
+    "z": 0.8,
+    "extents": [
+      0.09386767446994781,
+      0.07409809529781342,
+      0.017700005322694782
+    ],
+    "rgba": [
+      0.9,
+      0.9,
+      0.88,
+      1.0
+    ],
+    "hsv_ranges": [],
+    "mesh_glb": "models/part_ik60n/meshes/part_ik60n.glb",
+    "mesh_stl": "models/part_ik60n/meshes/part_ik60n.stl",
+    "mesh_obj": "models/part_ik60n/meshes/part_ik60n.obj",
+    "thumbnail": "models/part_thumbnails/part_ik60n.png",
+    "test_set": 1,
+    "description": "white industrial circuit breaker IK60N"
+  },
+  {
+    "id": "part_sirius",
+    "display_name": "SIRIUS",
+    "active_initial": true,
+    "is_renee": false,
+    "textured": true,
+    "row": 1,
+    "col": 4,
+    "x": 0.96,
+    "y": -0.36,
+    "z": 0.8,
+    "extents": [
+      0.06950020045042038,
+      0.07308624684810638,
+      0.045000204816460616
+    ],
+    "rgba": [
+      0.05,
+      0.05,
+      0.06,
+      1.0
+    ],
+    "hsv_ranges": [],
+    "mesh_glb": "models/part_sirius/meshes/part_sirius.glb",
+    "mesh_stl": "models/part_sirius/meshes/part_sirius.stl",
+    "mesh_obj": "models/part_sirius/meshes/part_sirius.obj",
+    "thumbnail": "models/part_thumbnails/part_sirius.png",
+    "test_set": 1,
+    "description": "tall dark industrial motor starter SIRIUS"
+  },
+  {
+    "id": "part_hinge_cover",
+    "display_name": "Hinge Cover",
+    "active_initial": true,
+    "is_renee": true,
+    "textured": false,
+    "row": 0,
+    "col": 1,
+    "x": 0.72,
+    "y": 0.18,
+    "z": 0.8,
+    "extents": [
+      0.15049993,
+      0.03799998,
+      0.016399979000000002
+    ],
+    "rgba": [
+      0.05,
+      0.05,
+      0.06,
+      1.0
+    ],
+    "hsv_ranges": [],
+    "mesh_glb": "models/part_hinge_cover/meshes/part_hinge_cover.glb",
+    "mesh_stl": "models/part_hinge_cover/meshes/part_hinge_cover.stl",
+    "mesh_obj": "models/part_hinge_cover/meshes/part_hinge_cover.obj",
+    "thumbnail": "models/part_thumbnails/part_hinge_cover.png",
+    "test_set": 1,
+    "description": "dark elongated protective hinge cover"
+  },
+  {
+    "id": "t2_l_bracket",
+    "display_name": "Magenta L-Bracket",
+    "test_set": 2,
+    "description": "magenta L-shaped bracket",
+    "mesh_stl": "models/t2_l_bracket/meshes/t2_l_bracket.stl",
+    "mesh_obj": "models/t2_l_bracket/meshes/t2_l_bracket.obj",
+    "thumbnail": "models/thumbnails/t2_l_bracket.png",
+    "extents": [
+      0.09,
+      0.045,
+      0.0657
+    ],
+    "rgba": [
+      0.86,
+      0.15,
+      0.47,
+      1.0
+    ]
+  },
+  {
+    "id": "t2_u_clamp",
+    "display_name": "Turquoise U-Clamp",
+    "test_set": 2,
+    "description": "turquoise U-shaped clamp",
+    "mesh_stl": "models/t2_u_clamp/meshes/t2_u_clamp.stl",
+    "mesh_obj": "models/t2_u_clamp/meshes/t2_u_clamp.obj",
+    "thumbnail": "models/thumbnails/t2_u_clamp.png",
+    "extents": [
+      0.085,
+      0.05,
+      0.052
+    ],
+    "rgba": [
+      0.08,
+      0.72,
+      0.65,
+      1.0
+    ]
+  },
+  {
+    "id": "t2_step_block",
+    "display_name": "Orange Step-Block",
+    "test_set": 2,
+    "description": "orange stepped block",
+    "mesh_stl": "models/t2_step_block/meshes/t2_step_block.stl",
+    "mesh_obj": "models/t2_step_block/meshes/t2_step_block.obj",
+    "thumbnail": "models/thumbnails/t2_step_block.png",
+    "extents": [
+      0.095,
+      0.055,
+      0.062
+    ],
+    "rgba": [
+      0.98,
+      0.45,
+      0.09,
+      1.0
+    ]
+  },
+  {
+    "id": "t2_cross_coupler",
+    "display_name": "Lime Cross-Coupler",
+    "test_set": 2,
+    "description": "lime green cross-shaped coupler",
+    "mesh_stl": "models/t2_cross_coupler/meshes/t2_cross_coupler.stl",
+    "mesh_obj": "models/t2_cross_coupler/meshes/t2_cross_coupler.obj",
+    "thumbnail": "models/thumbnails/t2_cross_coupler.png",
+    "extents": [
+      0.105,
+      0.095,
+      0.038
+    ],
+    "rgba": [
+      0.52,
+      0.8,
+      0.09,
+      1.0
+    ]
+  },
+  {
+    "id": "t2_t_housing",
+    "display_name": "White T-Housing",
+    "test_set": 2,
+    "description": "matte white T-shaped cylindrical housing",
+    "mesh_stl": "models/t2_t_housing/meshes/t2_t_housing.stl",
+    "mesh_obj": "models/t2_t_housing/meshes/t2_t_housing.obj",
+    "thumbnail": "models/thumbnails/t2_t_housing.png",
+    "extents": [
+      0.104,
+      0.095,
+      0.044
+    ],
+    "rgba": [
+      0.92,
+      0.93,
+      0.95,
+      1.0
+    ]
+  },
+  {
+    "id": "t2_y_manifold",
+    "display_name": "Indigo Y-Manifold",
+    "test_set": 2,
+    "description": "indigo Y-shaped 3-way manifold",
+    "mesh_stl": "models/t2_y_manifold/meshes/t2_y_manifold.stl",
+    "mesh_obj": "models/t2_y_manifold/meshes/t2_y_manifold.obj",
+    "thumbnail": "models/thumbnails/t2_y_manifold.png",
+    "extents": [
+      0.0963,
+      0.1013,
+      0.032
+    ],
+    "rgba": [
+      0.39,
+      0.4,
+      0.95,
+      1.0
+    ]
+  },
+  {
+    "id": "t2_c_collar",
+    "display_name": "Gold C-Collar",
+    "test_set": 2,
+    "description": "gold slotted C-shaped collar ring",
+    "mesh_stl": "models/t2_c_collar/meshes/t2_c_collar.stl",
+    "mesh_obj": "models/t2_c_collar/meshes/t2_c_collar.obj",
+    "thumbnail": "models/thumbnails/t2_c_collar.png",
+    "extents": [
+      0.1047,
+      0.0909,
+      0.032
+    ],
+    "rgba": [
+      0.92,
+      0.7,
+      0.03,
+      1.0
+    ]
+  },
+  {
+    "id": "t2_z_crank",
+    "display_name": "Coral Z-Crank",
+    "test_set": 2,
+    "description": "coral red Z-shaped offset crank",
+    "mesh_stl": "models/t2_z_crank/meshes/t2_z_crank.stl",
+    "mesh_obj": "models/t2_z_crank/meshes/t2_z_crank.obj",
+    "thumbnail": "models/thumbnails/t2_z_crank.png",
+    "extents": [
+      0.106,
+      0.068,
+      0.034
+    ],
+    "rgba": [
+      0.96,
+      0.25,
+      0.37,
+      1.0
+    ]
+  },
+  {
+    "id": "t3_helical_blob",
+    "display_name": "Twisted Helical Blob",
+    "test_set": 3,
+    "description": "curved twisted worm-like helical object",
+    "mesh_stl": "models/t3_helical_blob/meshes/t3_helical_blob.stl",
+    "mesh_obj": "models/t3_helical_blob/meshes/t3_helical_blob.obj",
+    "thumbnail": "models/thumbnails/t3_helical_blob.png",
+    "extents": [
+      0.151,
+      0.0824,
+      0.0763
+    ],
+    "rgba": [
+      0.83,
+      0.85,
+      0.88,
+      1.0
+    ]
+  },
+  {
+    "id": "t3_crystal_shard",
+    "display_name": "Faceted Crystal Shard",
+    "test_set": 3,
+    "description": "sharp angular faceted polyhedron wedge",
+    "mesh_stl": "models/t3_crystal_shard/meshes/t3_crystal_shard.stl",
+    "mesh_obj": "models/t3_crystal_shard/meshes/t3_crystal_shard.obj",
+    "thumbnail": "models/thumbnails/t3_crystal_shard.png",
+    "extents": [
+      0.1044,
+      0.0645,
+      0.0605
+    ],
+    "rgba": [
+      0.83,
+      0.85,
+      0.88,
+      1.0
+    ]
+  },
+  {
+    "id": "t3_organic_lobe",
+    "display_name": "Multi-Lobe Organic",
+    "test_set": 3,
+    "description": "lumpy multi-lobed organic peanut-like object",
+    "mesh_stl": "models/t3_organic_lobe/meshes/t3_organic_lobe.stl",
+    "mesh_obj": "models/t3_organic_lobe/meshes/t3_organic_lobe.obj",
+    "thumbnail": "models/thumbnails/t3_organic_lobe.png",
+    "extents": [
+      0.1226,
+      0.0618,
+      0.0528
+    ],
+    "rgba": [
+      0.83,
+      0.85,
+      0.88,
+      1.0
+    ]
+  },
+  {
+    "id": "t3_abstract_arch",
+    "display_name": "Perforated Abstract Arch",
+    "test_set": 3,
+    "description": "horseshoe arch shape with hollow gap",
+    "mesh_stl": "models/t3_abstract_arch/meshes/t3_abstract_arch.stl",
+    "mesh_obj": "models/t3_abstract_arch/meshes/t3_abstract_arch.obj",
+    "thumbnail": "models/thumbnails/t3_abstract_arch.png",
+    "extents": [
+      0.1176,
+      0.0565,
+      0.0666
+    ],
+    "rgba": [
+      0.83,
+      0.85,
+      0.88,
+      1.0
+    ]
+  },
+  {
+    "id": "t3_zigzag_wedge",
+    "display_name": "Serrated Zig-Zag Wedge",
+    "test_set": 3,
+    "description": "stepped zig-zag serrated block",
+    "mesh_stl": "models/t3_zigzag_wedge/meshes/t3_zigzag_wedge.stl",
+    "mesh_obj": "models/t3_zigzag_wedge/meshes/t3_zigzag_wedge.obj",
+    "thumbnail": "models/thumbnails/t3_zigzag_wedge.png",
+    "extents": [
+      0.1193,
+      0.0646,
+      0.047
+    ],
+    "rgba": [
+      0.83,
+      0.85,
+      0.88,
+      1.0
+    ]
+  },
+  {
+    "id": "t3_tri_starfish",
+    "display_name": "Tri-Prong Starfish",
+    "test_set": 3,
+    "description": "asymmetric three-armed starfish-like organic shape",
+    "mesh_stl": "models/t3_tri_starfish/meshes/t3_tri_starfish.stl",
+    "mesh_obj": "models/t3_tri_starfish/meshes/t3_tri_starfish.obj",
+    "thumbnail": "models/thumbnails/t3_tri_starfish.png",
+    "extents": [
+      0.1161,
+      0.1034,
+      0.0454
+    ],
+    "rgba": [
+      0.83,
+      0.85,
+      0.88,
+      1.0
+    ]
+  },
+  {
+    "id": "t3_twisted_ring",
+    "display_name": "Hollow Twisted Ring",
+    "test_set": 3,
+    "description": "irregular closed ring with a central hole",
+    "mesh_stl": "models/t3_twisted_ring/meshes/t3_twisted_ring.stl",
+    "mesh_obj": "models/t3_twisted_ring/meshes/t3_twisted_ring.obj",
+    "thumbnail": "models/thumbnails/t3_twisted_ring.png",
+    "extents": [
+      0.104,
+      0.083,
+      0.034
+    ],
+    "rgba": [
+      0.83,
+      0.85,
+      0.88,
+      1.0
+    ]
+  },
+  {
+    "id": "t3_spiked_spire",
+    "display_name": "Tilted Spiked Spire",
+    "test_set": 3,
+    "description": "tilted sharp spire pyramid with side fin",
+    "mesh_stl": "models/t3_spiked_spire/meshes/t3_spiked_spire.stl",
+    "mesh_obj": "models/t3_spiked_spire/meshes/t3_spiked_spire.obj",
+    "thumbnail": "models/thumbnails/t3_spiked_spire.png",
+    "extents": [
+      0.095,
+      0.07,
+      0.068
+    ],
+    "rgba": [
+      0.83,
+      0.85,
+      0.88,
+      1.0
+    ]
+  }
+]

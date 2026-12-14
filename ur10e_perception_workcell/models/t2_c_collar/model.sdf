@@ -1,0 +1,27 @@
+<?xml version="1.0" ?>
+<sdf version="1.8">
+  <model name="t2_c_collar">
+    <static>false</static>
+    <link name="part_link">
+      <inertial>
+        <pose>0 0 0.015 0 0 0</pose>
+        <mass>0.18</mass>
+        <inertia>
+          <ixx>0.0002</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>0.0002</iyy><iyz>0</iyz><izz>0.0003</izz>
+        </inertia>
+      </inertial>
+      <collision name="collision">
+        <geometry><mesh><uri>package://ur10e_perception_workcell/models/t2_c_collar/meshes/t2_c_collar_col.stl</uri><scale>1 1 1</scale></mesh></geometry>
+      </collision>
+      <visual name="visual">
+        <geometry><mesh><uri>package://ur10e_perception_workcell/models/t2_c_collar/meshes/t2_c_collar.stl</uri><scale>1 1 1</scale></mesh></geometry>
+        <material>
+          <ambient>0.782 0.595 0.025 1.00</ambient>
+          <diffuse>0.920 0.700 0.030 1.00</diffuse>
+          <specular>0.25 0.25 0.25 1.0</specular>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>
