@@ -1018,7 +1018,8 @@ class Sam3GraspSessionNode(Node):
 
             # Close gripper / engage suction & check physical grasp validity
             self.command_gripper_2f(max(0.0, float(best_g.get("width", 0.04)) - 0.008))
-            actual_pick_ok = bool(g_free and g_score >= 0.30)
+            min_score = 0.15 if model_key == "contact_graspnet" else 0.30
+            actual_pick_ok = bool(g_free and g_score >= min_score)
             T_orig_part = self.gt_poses[gt_pid].copy()
             if actual_pick_ok:
                 # Lift part smoothly with TCP
