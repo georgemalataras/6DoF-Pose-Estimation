@@ -427,21 +427,26 @@ class Sam3GraspSessionNode(Node):
         self._marker_pub.publish(arr)
 
     def _capture_rgbd(self, min_rgb_stamp: float = -1.0):
-        self._latest_rgb = None
-        self._latest_depth = None
         t0 = time.time()
-        while not self.app.should_exit_session() and (time.time() - t0) < 5.0:
+        while not self.app.should_exit_session() and (time.time() - t0) < 8.0:
+            rgb = self._latest_rgb
+            depth = self._latest_depth
+            info = self._camera_info
+            joints = self._current_joints
+            r_st = self._latest_rgb_stamp
+            d_st = self._latest_depth_stamp
             if (
-                self._latest_rgb is not None
-                and self._latest_depth is not None
-                and self._current_joints is not None
-                and self._latest_rgb_stamp > min_rgb_stamp
-                and abs(self._latest_rgb_stamp - self._latest_depth_stamp) < 0.25
+                rgb is not None
+                and depth is not None
+                and info is not None
+                and joints is not None
+                and r_st > min_rgb_stamp
+                and abs(r_st - d_st) < 0.25
             ):
-                q = self._lookup_joints(self._latest_depth_stamp)
-                return self._latest_rgb.copy(), self._latest_depth.copy(), self._camera_info.copy(), list(q)
-            time.sleep(0.015)
-        if self._latest_rgb is not None and self._latest_depth is not None and self._current_joints is not None:
+                q = self._lookup_joints(d_st)
+                return rgb.copy(), depth.copy(), info.copy(), list(q)
+            time.sleep(0.02)
+        if self._latest_rgb is not None and self._latest_depth is not None and self._camera_info is not None and self._current_joints is not None:
             q = self._lookup_joints(self._latest_depth_stamp)
             return self._latest_rgb.copy(), self._latest_depth.copy(), self._camera_info.copy(), list(q)
         return None
@@ -571,30 +576,47 @@ class Sam3GraspSessionNode(Node):
         t_sim_arrived = max(self._sim_clock_sec, self._latest_rgb_stamp)
         min_stamp = t_sim_arrived + 0.30
         self.app.set_phase("Waiting for post-OBSERVE_8 synced RGB-D tabletop frame...")
+        verified_cap = None
         t_fl = time.time()
-        while not self.app.should_exit_session() and (time.time() - t_fl) < 10.0:
+        last_log = t_fl
+        while not self.app.should_exit_session() and (time.time() - t_fl) < 15.0:
+            rgb = self._latest_rgb
+            depth = self._latest_depth
+            info = self._camera_info
+            r_st = self._latest_rgb_stamp
+            d_st = self._latest_depth_stamp
             if (
-                self._latest_rgb is not None
-                and self._latest_depth is not None
-                and self._latest_rgb_stamp >= min_stamp
-                and self._latest_depth_stamp >= min_stamp
-                and abs(self._latest_rgb_stamp - self._latest_depth_stamp) < 0.20
+                rgb is not None
+                and depth is not None
+                and info is not None
+                and r_st >= min_stamp
+                and d_st >= min_stamp
+                and abs(r_st - d_st) < 0.25
             ):
                 # Invariant 2: Verify the depth frame physically sees the tabletop + >= 1 object!
-                q_chk = self._lookup_joints(self._latest_depth_stamp)
+                q_chk = self._lookup_joints(d_st)
                 T_chk = self.kin.fk_cam_opt(q_chk)
-                boxes_chk = self._tabletop_fg_proposals(self._latest_rgb, self._latest_depth, self._camera_info, T_chk)
+                boxes_chk = self._tabletop_fg_proposals(rgb, depth, info, T_chk)
                 if len(boxes_chk) >= 1:
                     print(
                         f"[Sam3GraspNode] Synced OBSERVE_8 frame verified! "
-                        f"sim_clock={self._sim_clock_sec:.2f}s rgb={self._latest_rgb_stamp:.2f}s "
-                        f"depth={self._latest_depth_stamp:.2f}s proposals={len(boxes_chk)}",
+                        f"sim_clock={self._sim_clock_sec:.2f}s rgb={r_st:.2f}s "
+                        f"depth={d_st:.2f}s proposals={len(boxes_chk)}",
                         flush=True,
                     )
+                    verified_cap = (rgb.copy(), depth.copy(), info.copy(), list(q_chk))
                     break
+            if (time.time() - last_log) >= 2.5:
+                last_log = time.time()
+                print(
+                    f"[Sam3GraspNode] Waiting sync: sim_clock={self._sim_clock_sec:.2f}s "
+                    f"min_stamp={min_stamp:.2f}s rgb={r_st:.2f}s depth={d_st:.2f}s "
+                    f"has_rgb={rgb is not None} has_depth={depth is not None}",
+                    flush=True,
+                )
             time.sleep(0.08)
         if not self.app.should_exit_session():
-            self.build_initial_sam3_inventory(min_rgb_stamp=min_stamp - 0.05)
+            self.build_initial_sam3_inventory(min_rgb_stamp=min_stamp - 0.05, pre_captured=verified_cap)
         self.app.set_phase(f"{SCENE_MODES[self.scene_mode]} — Ready for command!")
 
     def _depth_to_world_pts(self, depth: np.ndarray, K: np.ndarray, T_w_c: np.ndarray, mask: np.ndarray = None) -> np.ndarray:
@@ -650,10 +672,10 @@ class Sam3GraspSessionNode(Node):
             boxes.append([max(0, int(x) - 4), max(0, int(y) - 4), min(W - 1, int(x + w) + 4), min(H - 1, int(y + h) + 4)])
         return boxes
 
-    def build_initial_sam3_inventory(self, min_rgb_stamp: float = -1.0):
+    def build_initial_sam3_inventory(self, min_rgb_stamp: float = -1.0, pre_captured=None):
         self.app.current_process = "SAM 3 + Qwen2.5-VL Inventory"
         self.app.set_phase("Segmenting scene with SAM 3 (FP16) & naming with Qwen2.5-VL...")
-        cap = self._capture_rgbd(min_rgb_stamp=min_rgb_stamp)
+        cap = pre_captured if pre_captured is not None else self._capture_rgbd(min_rgb_stamp=min_rgb_stamp)
         if cap is None or self.app.should_exit_session():
             print(f"[Sam3GraspNode] build_initial_sam3_inventory aborted: cap={cap is not None}", flush=True)
             return
