@@ -18,7 +18,7 @@
       <collision name="collision">
         <geometry>
           <mesh>
-            <uri>package://ur10e_perception_workcell/models/part_hinge_cover/meshes/part_hinge_cover.stl</uri>
+            <uri>package://ur10e_perception_workcell/models/part_hinge_cover/meshes/part_hinge_cover_col.stl</uri>
             <scale>1 1 1</scale>
           </mesh>
         </geometry>
@@ -40,15 +40,10 @@
       <visual name="visual">
         <geometry>
           <mesh>
-            <uri>package://ur10e_perception_workcell/models/part_hinge_cover/meshes/part_hinge_cover.stl</uri>
+            <uri>package://ur10e_perception_workcell/models/part_hinge_cover/meshes/part_hinge_cover.glb</uri>
             <scale>1 1 1</scale>
           </mesh>
         </geometry>
-        <material>
-          <ambient>0.060 0.468 0.510 1.00</ambient>
-          <diffuse>0.100 0.780 0.850 1.00</diffuse>
-          <specular>0.3 0.3 0.3 1</specular>
-        </material>
       </visual>
     </link>
   </model>

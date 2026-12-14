@@ -463,38 +463,10 @@
     <gazebo>
       <plugin filename="gz-sim-detachable-joint-system" name="gz::sim::systems::DetachableJoint">
         <parent_link>$(arg tf_prefix)wrist_3_link</parent_link>
-        <child_model>part_bracket_small</child_model>
-        <child_link>part_link</child_link>
-        <detach_topic>/part_bracket_small/detach</detach_topic>
-        <attach_topic>/part_bracket_small/attach</attach_topic>
-      </plugin>
-      <plugin filename="gz-sim-detachable-joint-system" name="gz::sim::systems::DetachableJoint">
-        <parent_link>$(arg tf_prefix)wrist_3_link</parent_link>
         <child_model>part_hinge</child_model>
         <child_link>part_link</child_link>
         <detach_topic>/part_hinge/detach</detach_topic>
         <attach_topic>/part_hinge/attach</attach_topic>
-      </plugin>
-      <plugin filename="gz-sim-detachable-joint-system" name="gz::sim::systems::DetachableJoint">
-        <parent_link>$(arg tf_prefix)wrist_3_link</parent_link>
-        <child_model>part_lindapter</child_model>
-        <child_link>part_link</child_link>
-        <detach_topic>/part_lindapter/detach</detach_topic>
-        <attach_topic>/part_lindapter/attach</attach_topic>
-      </plugin>
-      <plugin filename="gz-sim-detachable-joint-system" name="gz::sim::systems::DetachableJoint">
-        <parent_link>$(arg tf_prefix)wrist_3_link</parent_link>
-        <child_model>part_clamping_bar</child_model>
-        <child_link>part_link</child_link>
-        <detach_topic>/part_clamping_bar/detach</detach_topic>
-        <attach_topic>/part_clamping_bar/attach</attach_topic>
-      </plugin>
-      <plugin filename="gz-sim-detachable-joint-system" name="gz::sim::systems::DetachableJoint">
-        <parent_link>$(arg tf_prefix)wrist_3_link</parent_link>
-        <child_model>part_square_nut</child_model>
-        <child_link>part_link</child_link>
-        <detach_topic>/part_square_nut/detach</detach_topic>
-        <attach_topic>/part_square_nut/attach</attach_topic>
       </plugin>
       <plugin filename="gz-sim-detachable-joint-system" name="gz::sim::systems::DetachableJoint">
         <parent_link>$(arg tf_prefix)wrist_3_link</parent_link>

@@ -76,8 +76,8 @@ Visualization Manager:
     - Class: rviz_default_plugins/TF
       Enabled: true
       Filter (blacklist): ""
-      Filter (whitelist): "world|base_link|tool0|tcp_link|wrist_camera_link|wrist_camera_optical_frame|part_bracket_small|part_hinge|part_lindapter|part_clamping_bar|part_square_nut|part_hinge_cover"
-      Frame Timeout: 15
+      Filter (whitelist): "world|base_link|tool0|tcp_link|wrist_camera_link|wrist_camera_optical_frame|part_hinge|part_hinge_cover|part_pcb|part_pcb_cover|part_9505|part_dpa51|part_ik60n|part_itl|part_lc1d25|part_sirius"
+      Frame Timeout: 1.5
       Frames:
         All Enabled: false
       Marker Scale: 0.25
@@ -106,53 +106,11 @@ Visualization Manager:
         Attached Body Color: 240; 25; 25
         Robot Alpha: 1.0
         Show Robot Collision: false
-        Show Robot Visual: true
-      Value: true
-    - Alpha: 1
-      Autocompute Intensity Bounds: true
-      Class: rviz_default_plugins/PointCloud2
-      Color: 255; 40; 40
-      Color Transformer: RGB8
-      Decay Time: 0
-      Enabled: true
-      Name: ICP Target Cloud (Camera 3D)
-      Position Transformer: XYZ
-      Selectable: true
-      Size (Pixels): 4
-      Size (m): 0.004
-      Style: Spheres
-      Topic:
-        Depth: 5
-        Durability Policy: Volatile
-        History Policy: Keep Last
-        Reliability Policy: Reliable
-        Value: /icp/target_cloud
-      Use Fixed Frame: true
-      Value: true
-    - Alpha: 1
-      Autocompute Intensity Bounds: true
-      Class: rviz_default_plugins/PointCloud2
-      Color: 40; 190; 255
-      Color Transformer: RGB8
-      Decay Time: 0
-      Enabled: true
-      Name: ICP Source Cloud (CAD Model)
-      Position Transformer: XYZ
-      Selectable: true
-      Size (Pixels): 4
-      Size (m): 0.004
-      Style: Spheres
-      Topic:
-        Depth: 5
-        Durability Policy: Volatile
-        History Policy: Keep Last
-        Reliability Policy: Reliable
-        Value: /icp/source_cloud
-      Use Fixed Frame: true
+        Show Robot Visual: false
       Value: true
     - Class: rviz_default_plugins/MarkerArray
-      Enabled: true
-      Name: Workcell CAD Parts (Always Visible)
+      Enabled: false
+      Name: Workcell CAD Parts
       Namespaces:
         {}
       Topic:
@@ -161,7 +119,7 @@ Visualization Manager:
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /workcell/parts_visual
-      Value: true
+      Value: false
     - Class: rviz_default_plugins/MarkerArray
       Enabled: true
       Name: FoundationPose 3D Boxes & Labels
@@ -219,21 +177,9 @@ Visualization Manager:
         Depth: 5
         Durability Policy: Volatile
         History Policy: Keep Last
-        Reliability Policy: Best Effort
-        Value: /wrist_camera/points
-      Use Fixed Frame: true
-      Value: true
-    - Class: rviz_default_plugins/MarkerArray
-      Enabled: true
-      Name: ICP CAD Mesh & Correspondences
-      Namespaces:
-        {}
-      Topic:
-        Depth: 5
-        Durability Policy: Volatile
-        History Policy: Keep Last
         Reliability Policy: Reliable
-        Value: /icp/markers
+        Value: /wrist_camera/active_points
+      Use Fixed Frame: true
       Value: true
   Enabled: true
   Global Options:

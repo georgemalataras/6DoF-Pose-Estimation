@@ -17,6 +17,8 @@ install(
     scripts/perception_pick_and_place.py
     scripts/foundationpose_pick_and_place.py
     scripts/foundationpose_server.py
+    scripts/megapose_server.py
+    scripts/tracking_reid_experiment.py
     scripts/publish_planning_scene.py
     scripts/spawn_random_cube.py
   DESTINATION lib/${PROJECT_NAME}

@@ -45,8 +45,8 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>0.060 0.468 0.510 1.00</ambient>
-          <diffuse>0.100 0.780 0.850 1.00</diffuse>
+          <ambient>0.252 0.492 0.072 1.00</ambient>
+          <diffuse>0.420 0.820 0.120 1.00</diffuse>
           <specular>0.3 0.3 0.3 1</specular>
         </material>
       </visual>
