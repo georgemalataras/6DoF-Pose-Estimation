@@ -86,6 +86,65 @@ def _build_scene_obstacle_tree(obj_pts_world: np.ndarray, scene_pts_world: Optio
     return cKDTree(obs_pts) if len(obs_pts) > 10 else None
 
 
+def _refine_and_validate_grasp(
+    T: np.ndarray,
+    pts_64: np.ndarray,
+    obj_tree: cKDTree,
+    spec: dict,
+    is_suction: bool,
+    table_z: float = 0.800,
+):
+    """
+    Validate tabletop approach angle, on-object proximity, and real pinch width along +X.
+    Returns `(T_refined, actual_width)` or `None` if physically ungraspable for this gripper.
+    """
+    # 1. Enforce genuine overhead tabletop approach (thin parts <20mm require near-vertical <=25 deg
+    #    so one finger does not hit the table while the opposing finger floats above the thin part!)
+    obj_h = float(np.percentile(pts_64[:, 2], 95) - table_z)
+    min_vert = -0.90 if (not is_suction and obj_h < 0.022) else (-0.75 if is_suction else -0.72)
+    if T[2, 2] > min_vert:
+        return None
+
+    # 2. Must be physically on/near the target object (< 3.5 cm)
+    d_obj, _ = obj_tree.query(T[:3, 3], k=1)
+    if d_obj > 0.035:
+        return None
+
+    T_out = T.copy()
+    if is_suction:
+        # Snap suction contact point cleanly to local top surface patch
+        rel = pts_64 - T_out[:3, 3]
+        near_xy = np.linalg.norm(rel[:, :2], axis=1) < 0.018
+        if int(near_xy.sum()) < 4:
+            return None
+        z_top = float(np.percentile(pts_64[near_xy, 2], 90))
+        T_out[2, 3] = max(table_z + 0.008, z_top)
+        return T_out, float(spec.get("cup_spacing", spec.get("cup_radius", 0.012) * 2.0))
+
+    # 3. For parallel / multi-finger grippers: measure REAL object span along closing axis +X
+    rel = pts_64 - T_out[:3, 3]
+    px = rel @ T_out[:3, 0]
+    py = rel @ T_out[:3, 1]
+    in_band = np.abs(py) < 0.028
+    if int(in_band.sum()) < 6:
+        return None
+    bx = px[in_band]
+    bz = pts_64[in_band, 2]
+    px_lo = float(np.percentile(bx, 3))
+    px_hi = float(np.percentile(bx, 97))
+    w_actual = px_hi - px_lo
+    max_w = float(spec.get("max_width", 0.080))
+    min_w = float(spec.get("min_width", 0.004))
+    if w_actual < min_w or w_actual > max_w:
+        return None
+
+    # Center pinch midpoint accurately along +X closing axis and place Z at solid grip height
+    T_out[:3, 3] = T_out[:3, 3] + T_out[:3, 0] * (0.5 * (px_lo + px_hi))
+    z_mid = 0.5 * (float(np.percentile(bz, 15)) + float(np.percentile(bz, 85)))
+    T_out[2, 3] = max(table_z + 0.010, min(z_mid, table_z + 0.045))
+    return T_out, float(w_actual)
+
+
 class UnifiedGraspEngine:
     def __init__(self):
         self._gg_samplers = {}
@@ -151,10 +210,12 @@ class UnifiedGraspEngine:
         grasps_np = grasps_t.detach().cpu().numpy() if torch.is_tensor(grasps_t) else np.asarray(grasps_t)
         scores_np = scores_t.detach().cpu().numpy() if torch.is_tensor(scores_t) else np.asarray(scores_t)
 
-        scene_tree = _build_scene_obstacle_tree(pts.astype(np.float64), scene_pts_world, table_z)
+        pts_64 = pts.astype(np.float64)
+        obj_tree = cKDTree(pts_64)
+        scene_tree = _build_scene_obstacle_tree(pts_64, scene_pts_world, table_z)
         spec = GRIPPER_SPECS.get(gripper, GRIPPER_SPECS["robotiq_2f85"])
         f_thick = spec.get("finger_thick", 0.014)
-        est_w = min(spec.get("max_width", 0.08), float(np.percentile(np.linalg.norm(pts[:, :2] - pts[:, :2].mean(0), axis=1), 80)) * 1.6)
+        is_suction = (variant == "suction")
 
         # Convert GraspGen frame -> unified TCP pinch/contact frame (+Z pointing INTO object, ~[0,0,-1] for top-down):
         #   - robotiq_2f_140: base at z=0, fingertips at z=+0.195m (+Z already points toward object; pinch at +0.185m)
@@ -162,22 +223,26 @@ class UnifiedGraspEngine:
         out_grasps = []
         for T_g, sc in zip(grasps_np, scores_np):
             T = np.asarray(T_g, dtype=np.float64).copy()
-            if variant == "suction":
-                # Flip Y and Z (180 deg around X) so +Z points from wrist into object surface
+            if is_suction:
                 T[:3, 1] *= -1.0
                 T[:3, 2] *= -1.0
             else:
                 T[:3, 3] = T[:3, 3] + T[:3, 2] * 0.185
-            # Reject grasps approaching from BELOW the table (+Z pointing upward)
-            if T[2, 2] > -0.25:
+            refined = _refine_and_validate_grasp(T, pts_64, obj_tree, spec, is_suction=is_suction, table_z=table_z)
+            if refined is None:
                 continue
-            if T[2, 3] < table_z + 0.012:
-                T[2, 3] = table_z + 0.012
-            collides = _check_finger_collision(T, est_w, scene_tree, f_thick, table_z)
+            T_ok, w_ok = refined
+            collides = False if is_suction else _check_finger_collision(T_ok, w_ok, scene_tree, f_thick, table_z)
+            if is_suction and scene_tree is not None:
+                for h_off in (0.025, 0.055):
+                    d_obs, _ = scene_tree.query(T_ok[:3, 3] - T_ok[:3, 2] * h_off, k=1)
+                    if d_obs < 0.018:
+                        collides = True
+                        break
             out_grasps.append({
-                "pose": T,
+                "pose": T_ok,
                 "score": float(sc) * (0.15 if collides else 1.0),
-                "width": float(est_w),
+                "width": float(w_ok),
                 "collision_free": not collides,
             })
 
@@ -226,9 +291,11 @@ class UnifiedGraspEngine:
         s_cam = scores.get(1, np.zeros((0,)))
         w_cam = openings.get(1, np.full((len(g_cam),), 0.06))
 
+        obj_tree = cKDTree(obj_w)
         scene_tree = _build_scene_obstacle_tree(obj_w, scene_pts_world, table_z)
         spec = GRIPPER_SPECS.get(gripper, GRIPPER_SPECS["robotiq_2f85"])
         f_thick = spec.get("finger_thick", 0.014)
+        is_suction = gripper.startswith("suction")
 
         # Convert Contact-GraspNet Panda base pose -> unified TCP pinch center (gripper_depth = 0.1034m along +Z)
         cgn_tcp_offset_z = 0.1034
@@ -236,17 +303,16 @@ class UnifiedGraspEngine:
         out_grasps = []
         for i in range(len(g_cam)):
             T_w = T_w_c @ np.asarray(g_cam[i], dtype=np.float64)
-            if T_w[2, 2] > -0.20:
-                continue
             T_w[:3, 3] = T_w[:3, 3] + T_w[:3, 2] * cgn_tcp_offset_z
-            if T_w[2, 3] < table_z + 0.012:
-                T_w[2, 3] = table_z + 0.012
-            w = float(w_cam[i]) if i < len(w_cam) else 0.06
-            collides = _check_finger_collision(T_w, w, scene_tree, f_thick, table_z)
+            refined = _refine_and_validate_grasp(T_w, obj_w, obj_tree, spec, is_suction=is_suction, table_z=table_z)
+            if refined is None:
+                continue
+            T_ok, w_ok = refined
+            collides = _check_finger_collision(T_ok, w_ok, scene_tree, f_thick, table_z)
             out_grasps.append({
-                "pose": T_w,
+                "pose": T_ok,
                 "score": float(s_cam[i]) * (0.15 if collides else 1.0),
-                "width": w,
+                "width": w_ok,
                 "collision_free": not collides,
             })
 

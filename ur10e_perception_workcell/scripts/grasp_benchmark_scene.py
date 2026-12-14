@@ -170,10 +170,29 @@ def _gz_remove(gz_bin: str, name: str):
     )
 
 
-def _gz_spawn(gz_bin: str, sdf_path: str, name: str, x: float, y: float, z: float, yaw_deg: float):
+def _gz_spawn(gz_bin: str, sdf_path: str, name: str, x: float, y: float, z: float, yaw_deg: float, attachable: bool = False):
+    spawn_sdf = sdf_path
+    if attachable:
+        # Inject native Gazebo 1000 Hz DetachableJoint (for vacuum suction / fixed-mesh multi-finger EEs)
+        # Child is ur10e_workcell (already spawned) -> zero missing-entity warnings!
+        with open(sdf_path, "r") as f:
+            raw_sdf = f.read()
+        plug = (
+            f'\n    <plugin filename="gz-sim-detachable-joint-system" name="gz::sim::systems::DetachableJoint">'
+            f'<parent_link>part_link</parent_link>'
+            f'<child_model>ur10e_workcell</child_model>'
+            f'<child_link>wrist_3_link</child_link>'
+            f'<detach_topic>/{name}/detach</detach_topic>'
+            f'<attach_topic>/{name}/attach</attach_topic>'
+            f'</plugin>\n'
+        )
+        spawn_sdf = f"/tmp/gz_attach_{name}.sdf"
+        with open(spawn_sdf, "w") as f:
+            f.write(raw_sdf.replace("</model>", plug + "</model>", 1))
+
     q = R.from_euler("z", math.radians(yaw_deg)).as_quat()
     req = (
-        f'sdf_filename: "{sdf_path}", name: "{name}", '
+        f'sdf_filename: "{spawn_sdf}", name: "{name}", '
         f'pose: {{position: {{x: {x:.5f}, y: {y:.5f}, z: {z:.5f}}}, '
         f'orientation: {{x: {q[0]:.5f}, y: {q[1]:.5f}, z: {q[2]:.5f}, w: {q[3]:.5f}}}}}'
     )
@@ -183,9 +202,16 @@ def _gz_spawn(gz_bin: str, sdf_path: str, name: str, x: float, y: float, z: floa
          "--timeout", "3000", "--req", req],
         capture_output=True, text=True, timeout=4.0,
     )
+    if attachable:
+        # Detach immediately after spawn so part rests freely on table under gravity
+        time.sleep(0.08)
+        subprocess.run(
+            [gz_bin, "topic", "-t", f"/{name}/detach", "-m", "gz.msgs.Empty", "-p", "unused: true"],
+            capture_output=True, text=True, timeout=2.0,
+        )
 
 
-def spawn_benchmark_scene_in_gazebo(scene: Dict, manifest: List[dict], pkg_share: str, gz_bin: str, clear_existing: bool = False) -> Dict[str, np.ndarray]:
+def spawn_benchmark_scene_in_gazebo(scene: Dict, manifest: List[dict], pkg_share: str, gz_bin: str, clear_existing: bool = False, attachable: bool = False) -> Dict[str, np.ndarray]:
     """
     Spawn the exact deterministic 9-part + occluder_box layout.
     Spawns bottom part BEFORE top part so stacked physics settles cleanly.
@@ -207,7 +233,7 @@ def spawn_benchmark_scene_in_gazebo(scene: Dict, manifest: List[dict], pkg_share
         if p["role"] == "stacked_top":
             time.sleep(0.25)  # let bottom part settle first
         sdf = os.path.join(pkg_share, "models", p["id"], "model.sdf")
-        _gz_spawn(gz_bin, sdf, p["id"], p["x"], p["y"], p["z"], p["yaw_deg"])
+        _gz_spawn(gz_bin, sdf, p["id"], p["x"], p["y"], p["z"], p["yaw_deg"], attachable=attachable)
         time.sleep(0.10)
         T_gt = np.eye(4, dtype=np.float64)
         T_gt[:3, :3] = R.from_euler("z", math.radians(p["yaw_deg"])).as_matrix()
@@ -216,7 +242,7 @@ def spawn_benchmark_scene_in_gazebo(scene: Dict, manifest: List[dict], pkg_share
 
     occ = scene["occluder"]
     occ_sdf = os.path.join(pkg_share, "models", "occluder_box", "model.sdf")
-    _gz_spawn(gz_bin, occ_sdf, "occluder_box", occ["x"], occ["y"], occ["z"], occ["yaw_deg"])
+    _gz_spawn(gz_bin, occ_sdf, "occluder_box", occ["x"], occ["y"], occ["z"], occ["yaw_deg"], attachable=False)
     time.sleep(0.35)
     return gt_poses
 

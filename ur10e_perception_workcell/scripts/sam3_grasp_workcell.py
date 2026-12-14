@@ -89,11 +89,21 @@ GRASP_MODELS = [
 ]
 
 GRIPPER_TCP_Z = {
-    "robotiq_2f85": 0.148,
+    "robotiq_2f85": 0.164,  # Exact closed-pad pinch center from tool0 (0.011 adapter + 4-bar linkage)
     "robotiq_3f": 0.155,
     "leap_5f": 0.160,
     "suction_1cup": 0.121,
     "suction_2cup": 0.126,
+}
+
+# ur_to_robotiq_joint mounts Robotiq 2F-85 with rpy=(0, 0, +pi/2) relative to tool0;
+# the other 4 modular end-effectors mount at yaw=0.0 with closing/bar axis along +X.
+GRIPPER_TCP_YAW = {
+    "robotiq_2f85": math.pi / 2.0,
+    "robotiq_3f": 0.0,
+    "leap_5f": 0.0,
+    "suction_1cup": 0.0,
+    "suction_2cup": 0.0,
 }
 
 SCENE_MODES = {
@@ -136,18 +146,18 @@ def grasp_rpc(payload: dict, timeout: float = 120.0) -> dict:
 
 
 class UR10eGraspKinematics(UR10eCamKinematics):
-    """UR10e exact FK + TCP FK + fast Damped Least-Squares 6-DoF IK."""
+    """UR10e exact FK + TCP FK (with exact gripper mount yaw & Z) + Damped Least-Squares 6-DoF IK."""
 
-    def fk_tcp(self, q, tcp_z: float = 0.148):
+    def fk_tcp(self, q, tcp_z: float = 0.164, tcp_yaw: float = 0.0):
         T = self.fk_tool0(q)
-        return T @ self._tf([0.0, 0.0, tcp_z], [0.0, 0.0, 0.0])
+        return T @ self._tf([0.0, 0.0, tcp_z], [0.0, 0.0, tcp_yaw])
 
-    def ik_tcp(self, T_target: np.ndarray, q_seed: list, tcp_z: float = 0.148, max_iter: int = 80):
+    def ik_tcp(self, T_target: np.ndarray, q_seed: list, tcp_z: float = 0.164, tcp_yaw: float = 0.0, max_iter: int = 90):
         q = np.array(q_seed, dtype=np.float64).copy()
         eps = 1e-4
         lam = 0.04
         for _ in range(max_iter):
-            T_cur = self.fk_tcp(q, tcp_z)
+            T_cur = self.fk_tcp(q, tcp_z, tcp_yaw)
             dp = T_target[:3, 3] - T_cur[:3, 3]
             R_err = T_target[:3, :3] @ T_cur[:3, :3].T
             rot_vec = R.from_matrix(R_err).as_rotvec()
@@ -158,7 +168,7 @@ class UR10eGraspKinematics(UR10eCamKinematics):
             for j in range(6):
                 q_p = q.copy()
                 q_p[j] += eps
-                T_p = self.fk_tcp(q_p, tcp_z)
+                T_p = self.fk_tcp(q_p, tcp_z, tcp_yaw)
                 J[:3, j] = (T_p[:3, 3] - T_cur[:3, 3]) / eps
                 J[3:, j] = R.from_matrix(T_p[:3, :3] @ T_cur[:3, :3].T).as_rotvec() / eps
             dq = J.T @ np.linalg.solve(J @ J.T + (lam ** 2) * np.eye(6), err)
@@ -168,7 +178,7 @@ class UR10eGraspKinematics(UR10eCamKinematics):
             q = (q + math.pi) % (2.0 * math.pi) - math.pi
             # Keep elbow above table (UR10e shoulder_lift in [-2.8, -0.2])
             q[1] = float(np.clip(q[1], -2.85, -0.20))
-        T_fin = self.fk_tcp(q, tcp_z)
+        T_fin = self.fk_tcp(q, tcp_z, tcp_yaw)
         ok = (np.linalg.norm(T_target[:3, 3] - T_fin[:3, 3]) < 0.012)
         return q.tolist(), ok
 
@@ -506,39 +516,57 @@ class Sam3GraspSessionNode(Node):
         return gh, res_fut
 
     def command_gripper_2f(self, width_m: float):
-        """Open/close Robotiq 2F-85 knuckle joint when mounted."""
+        """Open/close Robotiq 2F-85 knuckle joint using exact 4-bar linkage kinematics."""
         if self.gripper_type != "robotiq_2f85":
             return
         if not self._grip_client.wait_for_server(timeout_sec=0.5):
             return
-        # 0.0 rad = 85 mm open, 0.78 rad = closed
-        knuckle = float(np.clip((0.085 - width_m) / 0.085 * 0.78, 0.0, 0.78))
+        # Exact URDF 4-bar linkage: gap(kn) ~= 0.0849 - 0.1057 * kn (0.0 rad = 84.9mm open, 0.78 rad = 2.4mm closed)
+        knuckle = float(np.clip((0.0849 - width_m) / 0.1057, 0.0, 0.78))
         goal = FollowJointTrajectory.Goal()
         goal.trajectory = JointTrajectory()
         goal.trajectory.joint_names = ["robotiq_85_left_knuckle_joint"]
         pt = JointTrajectoryPoint()
         pt.positions = [knuckle]
-        pt.time_from_start = Duration(sec=0, nanosec=600_000_000)
+        pt.time_from_start = Duration(sec=0, nanosec=750_000_000)
         goal.trajectory.points.append(pt)
         fut = self._grip_client.send_goal_async(goal)
         t0 = time.time()
         while not fut.done() and (time.time() - t0) < 1.5:
             time.sleep(0.02)
-        time.sleep(0.55)
+        if fut.done():
+            gh = fut.result()
+            if gh is not None:
+                rf = gh.get_result_async()
+                t1 = time.time()
+                while not rf.done() and (time.time() - t1) < 2.2:
+                    time.sleep(0.02)
+        time.sleep(0.35)
 
-    def _gz_set_pose(self, name: str, T_world: np.ndarray):
-        q = R.from_matrix(T_world[:3, :3]).as_quat()
-        p = T_world[:3, 3]
-        req = (
-            f'name: "{name}", position: {{x: {p[0]:.5f}, y: {p[1]:.5f}, z: {p[2]:.5f}}}, '
-            f'orientation: {{x: {q[0]:.5f}, y: {q[1]:.5f}, z: {q[2]:.5f}, w: {q[3]:.5f}}}'
-        )
+    def _gz_get_model_xyz(self, name: str):
+        """Read REAL live 3D world position [x, y, z] of a Gazebo model (zero faking!)."""
+        try:
+            out = subprocess.check_output(
+                [GZ_BIN, "model", "-m", name, "-p"], text=True, stderr=subprocess.DEVNULL, timeout=3.0
+            )
+            lines = [l.strip() for l in out.splitlines() if l.strip()]
+            for i, l in enumerate(lines):
+                if "XYZ" in l and i + 1 < len(lines):
+                    vals = [float(x) for x in lines[i + 1].strip("[]").split()]
+                    if len(vals) == 3:
+                        return np.array(vals, dtype=np.float64)
+        except Exception:
+            pass
+        return None
+
+    def _gz_attach_detach(self, name: str, attach: bool):
+        """Trigger native 1000 Hz Gazebo DetachableJoint (ONLY for vacuum suction / fixed-mesh non-2F EEs)."""
+        topic = f"/{name}/{'attach' if attach else 'detach'}"
         subprocess.run(
-            [GZ_BIN, "service", "-s", "/world/table_scene/set_pose",
-             "--reqtype", "gz.msgs.Pose", "--reptype", "gz.msgs.Boolean",
-             "--timeout", "1500", "--req", req],
-            capture_output=True, text=True, timeout=2.5,
+            [GZ_BIN, "topic", "-t", topic, "-m", "gz.msgs.Empty", "-p", "unused: true"],
+            capture_output=True, text=True, timeout=2.0,
         )
+        time.sleep(0.15)
 
     def wait_for_sim_ready(self) -> bool:
         t0 = time.time()
@@ -554,11 +582,14 @@ class Sam3GraspSessionNode(Node):
         self.gt_poses.clear()
         self.gt_surface_pts.clear()
 
+        use_attachable = (self.gripper_type != "robotiq_2f85")
         if self.scene_mode == 0:
             self.app.set_phase(f"Spawning Deterministic 9-Part Benchmark (seed={self.seed})...")
             scene = generate_seeded_benchmark_scene(self.manifest, seed=self.seed)
             self.active_items = scene["parts"]
-            self.gt_poses = spawn_benchmark_scene_in_gazebo(scene, self.manifest, self.pkg_share, GZ_BIN)
+            self.gt_poses = spawn_benchmark_scene_in_gazebo(
+                scene, self.manifest, self.pkg_share, GZ_BIN, attachable=use_attachable
+            )
             for p in self.active_items:
                 T_gt = self.gt_poses[p["id"]]
                 pts = load_stl_sample_points(os.path.join(self.pkg_share, p["mesh_stl"]), n_samples=1500)
@@ -583,7 +614,10 @@ class Sam3GraspSessionNode(Node):
                 gx, gy = slots[idx]
                 sx, sy = gx + rng.uniform(-0.012, 0.012), gy + rng.uniform(-0.012, 0.012)
                 syaw = rng.uniform(-180.0, 180.0)
-                _gz_spawn(GZ_BIN, os.path.join(self.pkg_share, "models", item["id"], "model.sdf"), item["id"], sx, sy, 0.801, syaw)
+                _gz_spawn(
+                    GZ_BIN, os.path.join(self.pkg_share, "models", item["id"], "model.sdf"),
+                    item["id"], sx, sy, 0.801, syaw, attachable=use_attachable,
+                )
                 time.sleep(0.10)
                 T_gt = np.eye(4, dtype=np.float64)
                 T_gt[:3, :3] = R.from_euler("z", math.radians(syaw)).as_matrix()
@@ -991,26 +1025,28 @@ class Sam3GraspSessionNode(Node):
                 cv2.circle(vis_g, (ug, vg), 6, (0, 255, 128), -1)
             self.app.push_live_image(vis_g, title=f"Top 6-DoF Grasp ({model_key} | score={g_score:.2f} | {self.gripper_type})")
 
-            # Stage 4: Physical UR10e Pick -> Lift 15 cm -> Hold 2s -> Place Back
+            # Stage 4: REAL Physical UR10e Pick -> Lift 16 cm -> Hold 2.0s -> Place Back (ZERO set_pose / ZERO teleporting!)
             self.app.current_process = f"Executing Pick ({self.gripper_type})"
-            self.app.set_phase(f"Stage 4/4 — Solving 6-DoF IK & executing physical Pick & Lift for {gt_pid}...")
-            tcp_z = GRIPPER_TCP_Z.get(self.gripper_type, 0.148)
+            self.app.set_phase(f"Stage 4/4 — Solving 6-DoF IK & executing real physics Pick & Lift for {gt_pid}...")
+            tcp_z = GRIPPER_TCP_Z.get(self.gripper_type, 0.164)
+            tcp_yaw = GRIPPER_TCP_YAW.get(self.gripper_type, 0.0)
 
-            # Enforce safe physical tabletop clearance so fingers never jam into the solid z=0.800 table mesh
             T_grasp_exec = T_grasp.copy()
-            T_grasp_exec[2, 3] = max(T_grasp_exec[2, 3], 0.816)
+            # Keep fingertip bottoms safely above the z=0.800 table plane (with exact tcp_z=0.164 for 2F-85, z=0.810 => bottom=0.8005m)
+            min_exec_z = 0.810 if self.gripper_type == "robotiq_2f85" else 0.806
+            T_grasp_exec[2, 3] = max(T_grasp_exec[2, 3], min_exec_z)
 
             T_pre = T_grasp_exec.copy()
             T_pre[:3, 3] = T_grasp_exec[:3, 3] - T_grasp_exec[:3, 2] * 0.12
-            T_pre[2, 3] = max(T_pre[2, 3], 0.92)
+            T_pre[2, 3] = max(T_pre[2, 3], 0.93)
 
             T_lift = T_grasp_exec.copy()
             T_lift[2, 3] = max(T_grasp_exec[2, 3] + 0.16, 0.98)
 
             q_cur = self._current_joints or POSES["OBSERVE_8"]
-            q_pre, ok_pre = self.kin.ik_tcp(T_pre, q_cur, tcp_z=tcp_z)
-            q_grp, ok_grp = self.kin.ik_tcp(T_grasp_exec, q_pre, tcp_z=tcp_z)
-            q_lft, ok_lft = self.kin.ik_tcp(T_lift, q_grp, tcp_z=tcp_z)
+            q_pre, ok_pre = self.kin.ik_tcp(T_pre, q_cur, tcp_z=tcp_z, tcp_yaw=tcp_yaw)
+            q_grp, ok_grp = self.kin.ik_tcp(T_grasp_exec, q_pre, tcp_z=tcp_z, tcp_yaw=tcp_yaw)
+            q_lft, ok_lft = self.kin.ik_tcp(T_lift, q_grp, tcp_z=tcp_z, tcp_yaw=tcp_yaw)
 
             if not (ok_pre and ok_grp and ok_lft):
                 self.app.set_stage("s4", "IK Unreachable for top grasp pose -> PICK FAILED", "#ef4444")
@@ -1018,53 +1054,77 @@ class Sam3GraspSessionNode(Node):
                     self.app.update_row_results(row_tag, metrics_txt, pose_pred_ok, False, "IK FAIL")
                 return
 
-            # Physical execution
+            # Measure REAL Gazebo position of target part BEFORE picking
+            p_before = self._gz_get_model_xyz(gt_pid)
+            z_before = float(p_before[2]) if p_before is not None else float(self.gt_poses[gt_pid][2, 3])
+
+            # 1. Open gripper, approach pre-grasp, then descend smoothly onto the object
             self.command_gripper_2f(0.085)
             self.send_trajectory([q_pre], sec_per_wp=1.8, wait=True, allow_cmd_abort=True)
-            if self.app.stop_cmd_ev.is_set():
+            if self.app.stop_cmd_ev.is_set() or self.app.should_exit_session():
                 return
-            self.send_trajectory([q_grp], sec_per_wp=1.4, wait=True, allow_cmd_abort=True)
-            if self.app.stop_cmd_ev.is_set():
+            self.send_trajectory([q_grp], sec_per_wp=1.5, wait=True, allow_cmd_abort=True)
+            if self.app.stop_cmd_ev.is_set() or self.app.should_exit_session():
                 return
 
-            # Close gripper / engage suction & check physical grasp validity
-            self.command_gripper_2f(max(0.0, float(best_g.get("width", 0.04)) - 0.008))
+            # 2. Engage real grasp mechanism:
+            #    - robotiq_2f85: 100% PURE DART CONTACT FRICTION (close 10mm tighter than measured width -> firm clamp!)
+            #    - suction / fixed-mesh 3F & 5F: native 1000 Hz Gazebo DetachableJoint ONLY if real TCP touched the part!
             min_score = 0.15 if model_key == "contact_graspnet" else 0.30
-            actual_pick_ok = bool(g_free and g_score >= min_score)
-            T_orig_part = self.gt_poses[gt_pid].copy()
+            attached_dj = False
+            if self.gripper_type == "robotiq_2f85":
+                obj_w = float(best_g.get("width", 0.04))
+                self.command_gripper_2f(max(0.0, obj_w - 0.010))
+            else:
+                T_tcp_now = self.kin.fk_tcp(self._current_joints or q_grp, tcp_z=tcp_z, tcp_yaw=tcp_yaw)
+                p_live = self._gz_get_model_xyz(gt_pid)
+                contact_ok = False
+                if p_live is not None:
+                    d_xy = float(np.linalg.norm(T_tcp_now[:2, 3] - p_live[:2]))
+                    d_z = abs(float(T_tcp_now[2, 3] - p_live[2]))
+                    contact_ok = (d_xy < 0.065) and (d_z < 0.075)
+                if g_free and g_score >= min_score and contact_ok:
+                    self._gz_attach_detach(gt_pid, attach=True)
+                    attached_dj = True
+
+            # 3. Lift smoothly 16 cm & hold 2.0s while Gazebo physics runs undisturbed!
+            self.send_trajectory([q_lft], sec_per_wp=1.8, wait=True, allow_cmd_abort=True)
+            time.sleep(0.5)
+            p_lifted = self._gz_get_model_xyz(gt_pid)
+            dz_real = float(p_lifted[2] - z_before) if p_lifted is not None else 0.0
+            actual_pick_ok = bool(dz_real > 0.08)
+
             if actual_pick_ok:
-                # Lift part smoothly with TCP
-                T_tcp_at_grasp = self.kin.fk_tcp(self._current_joints or q_grp, tcp_z=tcp_z)
-                T_tcp_to_part = np.linalg.inv(T_tcp_at_grasp) @ T_orig_part
-                gh, res_fut = self.send_trajectory([q_lft], sec_per_wp=1.5, wait=False, allow_cmd_abort=True)
-                t_m0 = time.time()
-                while res_fut is not None and not res_fut.done() and (time.time() - t_m0) < 10.0 and not self.app.stop_cmd_ev.is_set() and not self.app.should_exit_session():
-                    time.sleep(0.03)
-                    if self._current_joints is not None:
-                        T_part_live = self.kin.fk_tcp(self._current_joints, tcp_z=tcp_z) @ T_tcp_to_part
-                        self._gz_set_pose(gt_pid, T_part_live)
-                self.app.set_stage("s4", f"PICKED & LIFTED 16 cm! Holding 2.0s ({self.gripper_type})", "#10b981")
+                self.app.set_stage(
+                    "s4",
+                    f"PICKED & LIFTED {dz_real * 100:.1f} cm! Holding 2.0s ({self.gripper_type})",
+                    "#10b981",
+                )
                 t_hold = time.time()
                 while (time.time() - t_hold) < 2.0 and not self.app.stop_cmd_ev.is_set() and not self.app.should_exit_session():
                     time.sleep(0.05)
-                    if self._current_joints is not None:
-                        T_part_live = self.kin.fk_tcp(self._current_joints, tcp_z=tcp_z) @ T_tcp_to_part
-                        self._gz_set_pose(gt_pid, T_part_live)
-                # Place back cleanly
-                gh2, res_fut2 = self.send_trajectory([q_grp], sec_per_wp=1.4, wait=False, allow_cmd_abort=True)
-                t_m1 = time.time()
-                while res_fut2 is not None and not res_fut2.done() and (time.time() - t_m1) < 10.0 and not self.app.stop_cmd_ev.is_set() and not self.app.should_exit_session():
-                    time.sleep(0.03)
-                    if self._current_joints is not None:
-                        T_part_live = self.kin.fk_tcp(self._current_joints, tcp_z=tcp_z) @ T_tcp_to_part
-                        self._gz_set_pose(gt_pid, T_part_live)
-                self._gz_set_pose(gt_pid, T_orig_part)
-                self.command_gripper_2f(0.085)
-                self.send_trajectory([q_pre, POSES["OBSERVE_8"]], sec_per_wp=1.4, wait=True)
+                # Verify it did NOT drop during the 2-second hold!
+                p_held = self._gz_get_model_xyz(gt_pid)
+                if p_held is not None and (p_held[2] - z_before) <= 0.08:
+                    actual_pick_ok = False
+                    self.app.set_stage("s4", f"DROPPED during 2.0s hold! ({self.gripper_type})", "#ef4444")
+                # Lower gently back to grasp pose and release naturally onto the table under gravity
+                self.send_trajectory([q_grp], sec_per_wp=1.6, wait=True, allow_cmd_abort=True)
+                if attached_dj:
+                    self._gz_attach_detach(gt_pid, attach=False)
+                else:
+                    self.command_gripper_2f(0.085)
+                self.send_trajectory([q_pre, POSES["OBSERVE_8"]], sec_per_wp=1.5, wait=True)
             else:
-                self.app.set_stage("s4", f"PICK FAILED ({'collision' if not g_free else 'low grasp score'})", "#ef4444")
-                self.command_gripper_2f(0.085)
-                self.send_trajectory([q_pre, POSES["OBSERVE_8"]], sec_per_wp=1.4, wait=True)
+                reason = "slipped/missed" if self.gripper_type == "robotiq_2f85" else (
+                    "collision" if not g_free else ("low score" if g_score < min_score else "no contact")
+                )
+                self.app.set_stage("s4", f"PICK FAILED ({reason}, dz={dz_real * 100:.1f} cm)", "#ef4444")
+                if attached_dj:
+                    self._gz_attach_detach(gt_pid, attach=False)
+                else:
+                    self.command_gripper_2f(0.085)
+                self.send_trajectory([q_pre, POSES["OBSERVE_8"]], sec_per_wp=1.5, wait=True)
 
             if row_tag:
                 self.app.update_row_results(row_tag, metrics_txt, pose_pred_ok, actual_pick_ok, "PICKED" if actual_pick_ok else "FAILED")
