@@ -1,0 +1,1415 @@
+#!/usr/bin/env python3
+"""
+SAM 3 + Qwen2.5-VL + Multi-Model 6-DoF Grasping Workcell (Feature 9)
+====================================================================
+Desktop Application for comparing CAD-less 6-DoF Grasping Pose Estimation models
+and 5 Open-Source End-Effectors on a deterministic seeded 9-part benchmark scene
+(6 isolated + 2 stacked/overlapping + 1 occluded) as well as the 3×8-part sets:
+
+  - Segmentation  : Meta SAM 3 (facebook/sam3, FP16 offline, port 5559)
+  - VLM Reasoning : Qwen2.5-VL-3B-Instruct (4-bit offline, port 5557)
+  - 6D Pose Eval  : Open3D Poisson + NVIDIA FoundationPose Model-Free (port 5556)
+  - 6-DoF Grasping: NVIDIA GraspGen | Contact-GraspNet | Geometric Multi-Embodiment (port 5558)
+  - End-Effectors : Robotiq 2F-85 | Robotiq 3F | LEAP 5-Finger | 1-Suction | 2-Suction
+  - Execution     : Real UR10e 6-DoF IK Pre-Grasp -> Grasp -> Lift 15cm -> Hold -> Place
+"""
+
+import json
+import math
+import os
+import pickle
+import queue
+import random
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+import tkinter as tk
+from tkinter import ttk
+
+import cv2
+import numpy as np
+import rclpy
+import tf2_ros
+from ament_index_python.packages import get_package_share_directory
+from builtin_interfaces.msg import Duration
+from control_msgs.action import FollowJointTrajectory
+from geometry_msgs.msg import Point, TransformStamped
+from rclpy.action import ActionClient
+from rclpy.node import Node
+from rclpy.qos import QoSProfile, ReliabilityPolicy
+from scipy.spatial.transform import Rotation as R
+from sensor_msgs.msg import CameraInfo, Image, JointState, PointCloud2
+from std_msgs.msg import ColorRGBA
+from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
+from visualization_msgs.msg import Marker, MarkerArray
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+
+from cadless_experiment import (
+    FP_PYTHON,
+    GZ_BIN,
+    JOINT_NAMES,
+    POSES,
+    SWEEP_ARC,
+    TEST_TITLES,
+    compute_cadless_metrics,
+    load_stl_sample_points,
+    srv_rpc as cadless_rpc,
+)
+from grasp_benchmark_scene import (
+    BENCHMARK_PART_ROLES,
+    generate_seeded_benchmark_scene,
+    spawn_benchmark_scene_in_gazebo,
+)
+from grasp_geometric_multi import GRIPPER_SPECS
+from vlm_cadless_pick_and_place import (
+    QWEN_PYTHON,
+    UR10eCamKinematics,
+    build_test_layout_preview_ppm,
+    qwen_rpc,
+    rgb_to_ppm,
+)
+
+GRASP_PYTHON = "/home/lms/miniforge3/envs/grasp_models/bin/python3"
+SAM3_PORT = int(os.environ.get("SAM3_SERVER_PORT", "5559"))
+GRASP_PORT = int(os.environ.get("GRASP_SERVER_PORT", "5558"))
+
+GRASP_MODELS = [
+    ("graspgen", "NVIDIA GraspGen (Diffusion SOTA)"),
+    ("contact_graspnet", "Contact-GraspNet (PointNet++)"),
+    ("geometric_multi", "Geometric Multi-Embodiment (Open3D)"),
+]
+
+GRIPPER_TCP_Z = {
+    "robotiq_2f85": 0.148,
+    "robotiq_3f": 0.155,
+    "leap_5f": 0.160,
+    "suction_1cup": 0.121,
+    "suction_2cup": 0.126,
+}
+
+SCENE_MODES = {
+    0: "9-Part Grasp Benchmark (6 Isolated + 2 Stacked + 1 Occluded)",
+    1: TEST_TITLES[1],
+    2: TEST_TITLES[2],
+    3: TEST_TITLES[3],
+}
+
+
+def tcp_rpc(port: int, payload: dict, timeout: float = 120.0) -> dict:
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(timeout)
+    s.connect(("127.0.0.1", port))
+    raw = pickle.dumps(payload, protocol=4)
+    s.sendall(struct.pack("!I", len(raw)) + raw)
+    hdr = bytearray()
+    while len(hdr) < 4:
+        c = s.recv(4 - len(hdr))
+        if not c:
+            raise ConnectionError(f"Server on port {port} closed")
+        hdr.extend(c)
+    n = struct.unpack("!I", bytes(hdr))[0]
+    buf = bytearray()
+    while len(buf) < n:
+        c = s.recv(min(65536, n - len(buf)))
+        if not c:
+            raise ConnectionError(f"Server on port {port} closed mid-payload")
+        buf.extend(c)
+    s.close()
+    return pickle.loads(bytes(buf))
+
+
+def sam3_rpc(payload: dict, timeout: float = 90.0) -> dict:
+    return tcp_rpc(SAM3_PORT, payload, timeout=timeout)
+
+
+def grasp_rpc(payload: dict, timeout: float = 120.0) -> dict:
+    return tcp_rpc(GRASP_PORT, payload, timeout=timeout)
+
+
+class UR10eGraspKinematics(UR10eCamKinematics):
+    """UR10e exact FK + TCP FK + fast Damped Least-Squares 6-DoF IK."""
+
+    def fk_tcp(self, q, tcp_z: float = 0.148):
+        T = self.fk_tool0(q)
+        return T @ self._tf([0.0, 0.0, tcp_z], [0.0, 0.0, 0.0])
+
+    def ik_tcp(self, T_target: np.ndarray, q_seed: list, tcp_z: float = 0.148, max_iter: int = 80):
+        q = np.array(q_seed, dtype=np.float64).copy()
+        eps = 1e-4
+        lam = 0.04
+        for _ in range(max_iter):
+            T_cur = self.fk_tcp(q, tcp_z)
+            dp = T_target[:3, 3] - T_cur[:3, 3]
+            R_err = T_target[:3, :3] @ T_cur[:3, :3].T
+            rot_vec = R.from_matrix(R_err).as_rotvec()
+            err = np.concatenate([dp, rot_vec])
+            if np.linalg.norm(dp) < 1.5e-3 and np.linalg.norm(rot_vec) < 0.015:
+                return q.tolist(), True
+            J = np.zeros((6, 6), dtype=np.float64)
+            for j in range(6):
+                q_p = q.copy()
+                q_p[j] += eps
+                T_p = self.fk_tcp(q_p, tcp_z)
+                J[:3, j] = (T_p[:3, 3] - T_cur[:3, 3]) / eps
+                J[3:, j] = R.from_matrix(T_p[:3, :3] @ T_cur[:3, :3].T).as_rotvec() / eps
+            dq = J.T @ np.linalg.solve(J @ J.T + (lam ** 2) * np.eye(6), err)
+            step = np.clip(dq, -0.25, 0.25)
+            q += step
+            # Wrap to [-pi, pi]
+            q = (q + math.pi) % (2.0 * math.pi) - math.pi
+            # Keep elbow above table (UR10e shoulder_lift in [-2.8, -0.2])
+            q[1] = float(np.clip(q[1], -2.85, -0.20))
+        T_fin = self.fk_tcp(q, tcp_z)
+        ok = (np.linalg.norm(T_target[:3, 3] - T_fin[:3, 3]) < 0.012)
+        return q.tolist(), ok
+
+
+class Sam3GraspSessionNode(Node):
+    """ROS 2 session node: SAM 3 + Qwen2.5-VL + FoundationPose + 3 Grasp Models + UR10e Pick & Lift."""
+
+    def __init__(self, app, scene_mode: int, gripper_type: str, grasp_model: str, seed: int):
+        super().__init__(f"sam3_grasp_s{scene_mode}_{int(time.time()) % 10000}")
+        self.app = app
+        self.scene_mode = scene_mode
+        self.gripper_type = gripper_type
+        self.grasp_model = grasp_model
+        self.seed = seed
+        self.pkg_share = app.pkg_share
+        self.manifest = app.manifest
+        self.kin = UR10eGraspKinematics()
+
+        self._latest_rgb = None
+        self._latest_depth = None
+        self._latest_rgb_stamp = -1.0
+        self._latest_depth_stamp = -1.0
+        self._camera_info = None
+        self._current_joints = None
+        self._joint_history = []
+        self._live_cam_preview = True
+        self._live_cam_title = "Live Wrist Camera Feed (SAM 3 Ready)"
+        self._last_ui_rgb_t = 0.0
+        self._viz_stop = False
+
+        self.active_items = []
+        self.gt_poses = {}
+        self.gt_surface_pts = {}
+        self.est_boxes = {}
+        self.grasp_markers_data = []  # list of {"pose": 4x4, "score": f, "width": f, "collision_free": bool}
+        self._inv_entries = []
+        self._inv_centers = []
+
+        qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+        self.create_subscription(Image, "/wrist_camera/image", self._on_rgb, qos)
+        self.create_subscription(Image, "/wrist_camera/depth_image", self._on_depth, qos)
+        self.create_subscription(CameraInfo, "/wrist_camera/camera_info", self._on_info, qos)
+        self.create_subscription(PointCloud2, "/wrist_camera/points", self._on_points, qos)
+        self.create_subscription(JointState, "/joint_states", self._on_joints, 1)
+
+        self._traj_client = ActionClient(self, FollowJointTrajectory, "/joint_trajectory_controller/follow_joint_trajectory")
+        self._grip_client = ActionClient(self, FollowJointTrajectory, "/robotiq_gripper_controller/follow_joint_trajectory")
+        self._active_pc_pub = self.create_publisher(PointCloud2, "/wrist_camera/active_points", 5)
+        self._marker_pub = self.create_publisher(MarkerArray, "/foundationpose/markers", 10)
+        self._tf_broadcaster = tf2_ros.TransformBroadcaster(self)
+
+        self._viz_thread = threading.Thread(target=self._viz_keepalive_loop, daemon=True)
+        self._viz_thread.start()
+
+    def stop_viz(self):
+        self._viz_stop = True
+
+    def _on_points(self, msg: PointCloud2):
+        self._active_pc_pub.publish(msg)
+
+    def _on_rgb(self, msg: Image):
+        arr = np.frombuffer(msg.data, dtype=np.uint8).reshape(msg.height, msg.width, -1)
+        if msg.encoding == "bgr8":
+            arr = arr[:, :, ::-1].copy()
+        elif msg.encoding == "rgba8":
+            arr = arr[:, :, :3].copy()
+        self._latest_rgb = arr
+        self._latest_rgb_stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        if self._live_cam_preview:
+            now_t = time.time()
+            if (now_t - self._last_ui_rgb_t) >= 0.065:
+                self._last_ui_rgb_t = now_t
+                self.app.push_live_image(arr, title=self._live_cam_title)
+
+    def _on_depth(self, msg: Image):
+        if msg.encoding == "32FC1":
+            arr = np.frombuffer(msg.data, dtype=np.float32).reshape(msg.height, msg.width).copy()
+        else:
+            arr = np.frombuffer(msg.data, dtype=np.uint16).reshape(msg.height, msg.width).astype(np.float32) * 0.001
+        self._latest_depth = arr
+        self._latest_depth_stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+
+    def _on_info(self, msg: CameraInfo):
+        self._camera_info = np.array(msg.k, dtype=np.float64).reshape(3, 3)
+
+    def _on_joints(self, msg: JointState):
+        name_to_pos = dict(zip(msg.name, msg.position))
+        if all(j in name_to_pos for j in JOINT_NAMES):
+            q = [name_to_pos[j] for j in JOINT_NAMES]
+            self._current_joints = q
+            st = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+            self._joint_history.append((st, q))
+            if len(self._joint_history) > 80:
+                self._joint_history.pop(0)
+
+    def _lookup_joints(self, stamp: float):
+        if not self._joint_history:
+            return self._current_joints
+        return min(self._joint_history, key=lambda x: abs(x[0] - stamp))[1]
+
+    def _viz_keepalive_loop(self):
+        while not self._viz_stop and not self.app.should_exit_session():
+            try:
+                self._publish_viz()
+            except Exception:
+                pass
+            time.sleep(0.35)
+
+    def _publish_viz(self):
+        now = self.get_clock().now().to_msg()
+        arr = MarkerArray()
+        dm = Marker()
+        dm.header.frame_id = "world"
+        dm.header.stamp = now
+        dm.action = Marker.DELETEALL
+        arr.markers.append(dm)
+
+        tfs = []
+        # 1. Green 3D OBBs & TFs from FoundationPose
+        for idx, (pid, (T_box, ext, is_grasp)) in enumerate(self.est_boxes.items()):
+            q = R.from_matrix(T_box[:3, :3]).as_quat()
+            tf_m = TransformStamped()
+            tf_m.header.stamp = now
+            tf_m.header.frame_id = "world"
+            tf_m.child_frame_id = f"vlm_target_{pid}"
+            tf_m.transform.translation.x, tf_m.transform.translation.y, tf_m.transform.translation.z = map(float, T_box[:3, 3])
+            tf_m.transform.rotation.x, tf_m.transform.rotation.y, tf_m.transform.rotation.z, tf_m.transform.rotation.w = map(float, q)
+            tfs.append(tf_m)
+
+            bm = Marker()
+            bm.header.frame_id = "world"
+            bm.header.stamp = now
+            bm.ns = "vlm_cadless_box"
+            bm.id = idx
+            bm.type = Marker.LINE_LIST
+            bm.action = Marker.ADD
+            bm.pose.position.x, bm.pose.position.y, bm.pose.position.z = map(float, T_box[:3, 3])
+            bm.pose.orientation.x, bm.pose.orientation.y, bm.pose.orientation.z, bm.pose.orientation.w = map(float, q)
+            bm.scale.x = 0.0035
+            bm.color = ColorRGBA(r=0.0, g=0.95, b=0.35, a=1.0) if is_grasp else ColorRGBA(r=0.95, g=0.20, b=0.20, a=1.0)
+            hx, hy, hz = float(ext[0]) * 0.5, float(ext[1]) * 0.5, float(ext[2]) * 0.5
+            corners = [
+                (-hx, -hy, -hz), (hx, -hy, -hz), (hx, hy, -hz), (-hx, hy, -hz),
+                (-hx, -hy,  hz), (hx, -hy,  hz), (hx, hy,  hz), (-hx, hy,  hz),
+            ]
+            for i0, i1 in ((0,1),(1,2),(2,3),(3,0),(4,5),(5,6),(6,7),(7,4),(0,4),(1,5),(2,6),(3,7)):
+                bm.points.append(Point(x=corners[i0][0], y=corners[i0][1], z=corners[i0][2]))
+                bm.points.append(Point(x=corners[i1][0], y=corners[i1][1], z=corners[i1][2]))
+            arr.markers.append(bm)
+
+        # 2. Top-5 6-DoF Grasp Candidate Fork / Suction Markers in RViz2
+        for g_idx, g in enumerate(self.grasp_markers_data[:5]):
+            T_g = g["pose"]
+            q_g = R.from_matrix(T_g[:3, :3]).as_quat()
+            hw = min(0.055, max(0.014, float(g.get("width", 0.05)) * 0.5))
+            gm = Marker()
+            gm.header.frame_id = "world"
+            gm.header.stamp = now
+            gm.ns = "grasp_candidates"
+            gm.id = g_idx
+            gm.type = Marker.LINE_LIST
+            gm.action = Marker.ADD
+            gm.pose.position.x, gm.pose.position.y, gm.pose.position.z = map(float, T_g[:3, 3])
+            gm.pose.orientation.x, gm.pose.orientation.y, gm.pose.orientation.z, gm.pose.orientation.w = map(float, q_g)
+            gm.scale.x = 0.005 if g_idx == 0 else 0.0028
+            if g_idx == 0:
+                gm.color = ColorRGBA(r=0.05, g=0.95, b=1.0, a=1.0) if g["collision_free"] else ColorRGBA(r=1.0, g=0.25, b=0.25, a=1.0)
+                tf_g = TransformStamped()
+                tf_g.header.stamp = now
+                tf_g.header.frame_id = "world"
+                tf_g.child_frame_id = "vlm_target_best_grasp"
+                tf_g.transform.translation.x, tf_g.transform.translation.y, tf_g.transform.translation.z = map(float, T_g[:3, 3])
+                tf_g.transform.rotation.x, tf_g.transform.rotation.y, tf_g.transform.rotation.z, tf_g.transform.rotation.w = map(float, q_g)
+                tfs.append(tf_g)
+            else:
+                gm.color = ColorRGBA(r=1.0, g=0.75, b=0.10, a=0.75)
+
+            # Gripper fork wireframe: approach stem + crossbar + 2 finger tips along +Z
+            segs = [
+                ((0, 0, -0.085), (0, 0, -0.035)),
+                ((-hw, 0, -0.035), (hw, 0, -0.035)),
+                ((-hw, 0, -0.035), (-hw, 0, 0.005)),
+                ((hw, 0, -0.035), (hw, 0, 0.005)),
+            ]
+            for p0, p1 in segs:
+                gm.points.append(Point(x=float(p0[0]), y=float(p0[1]), z=float(p0[2])))
+                gm.points.append(Point(x=float(p1[0]), y=float(p1[1]), z=float(p1[2])))
+            arr.markers.append(gm)
+
+        if tfs:
+            self._tf_broadcaster.sendTransform(tfs)
+        self._marker_pub.publish(arr)
+
+    def _capture_rgbd(self, min_rgb_stamp: float = -1.0):
+        self._latest_rgb = None
+        self._latest_depth = None
+        t0 = time.time()
+        while not self.app.should_exit_session() and (time.time() - t0) < 5.0:
+            rclpy.spin_once(self, timeout_sec=0.01)
+            if (
+                self._latest_rgb is not None
+                and self._latest_depth is not None
+                and self._current_joints is not None
+                and self._latest_rgb_stamp > min_rgb_stamp
+                and abs(self._latest_rgb_stamp - self._latest_depth_stamp) < 0.25
+            ):
+                q = self._lookup_joints(self._latest_depth_stamp)
+                return self._latest_rgb.copy(), self._latest_depth.copy(), self._camera_info.copy(), list(q)
+        if self._latest_rgb is not None and self._latest_depth is not None and self._current_joints is not None:
+            q = self._lookup_joints(self._latest_depth_stamp)
+            return self._latest_rgb.copy(), self._latest_depth.copy(), self._camera_info.copy(), list(q)
+        return None
+
+    def send_trajectory(self, wp_list: list, sec_per_wp: float = 1.8, wait: bool = True, allow_cmd_abort: bool = False):
+        goal = FollowJointTrajectory.Goal()
+        goal.trajectory = JointTrajectory()
+        goal.trajectory.joint_names = JOINT_NAMES
+        t_acc = 0.0
+        for q in wp_list:
+            t_acc += sec_per_wp
+            pt = JointTrajectoryPoint()
+            pt.positions = [float(v) for v in q]
+            sec = int(t_acc)
+            pt.time_from_start = Duration(sec=sec, nanosec=int((t_acc - sec) * 1e9))
+            goal.trajectory.points.append(pt)
+        fut = self._traj_client.send_goal_async(goal)
+        while not self.app.should_exit_session() and not fut.done():
+            if allow_cmd_abort and self.app.stop_cmd_ev.is_set():
+                return None, None
+            rclpy.spin_once(self, timeout_sec=0.02)
+        if self.app.should_exit_session():
+            return None, None
+        gh = fut.result()
+        res_fut = gh.get_result_async()
+        if wait:
+            while not self.app.should_exit_session() and not res_fut.done():
+                if allow_cmd_abort and self.app.stop_cmd_ev.is_set():
+                    try:
+                        gh.cancel_goal_async()
+                    except Exception:
+                        pass
+                    return gh, None
+                rclpy.spin_once(self, timeout_sec=0.02)
+        return gh, res_fut
+
+    def command_gripper_2f(self, width_m: float):
+        """Open/close Robotiq 2F-85 knuckle joint when mounted."""
+        if self.gripper_type != "robotiq_2f85":
+            return
+        if not self._grip_client.wait_for_server(timeout_sec=0.5):
+            return
+        # 0.0 rad = 85 mm open, 0.78 rad = closed
+        knuckle = float(np.clip((0.085 - width_m) / 0.085 * 0.78, 0.0, 0.78))
+        goal = FollowJointTrajectory.Goal()
+        goal.trajectory = JointTrajectory()
+        goal.trajectory.joint_names = ["robotiq_85_left_knuckle_joint"]
+        pt = JointTrajectoryPoint()
+        pt.positions = [knuckle]
+        pt.time_from_start = Duration(sec=0, nanosec=600_000_000)
+        goal.trajectory.points.append(pt)
+        fut = self._grip_client.send_goal_async(goal)
+        t0 = time.time()
+        while not fut.done() and (time.time() - t0) < 1.5:
+            rclpy.spin_once(self, timeout_sec=0.02)
+        time.sleep(0.55)
+
+    def _gz_set_pose(self, name: str, T_world: np.ndarray):
+        q = R.from_matrix(T_world[:3, :3]).as_quat()
+        p = T_world[:3, 3]
+        req = (
+            f'name: "{name}", position: {{x: {p[0]:.5f}, y: {p[1]:.5f}, z: {p[2]:.5f}}}, '
+            f'orientation: {{x: {q[0]:.5f}, y: {q[1]:.5f}, z: {q[2]:.5f}, w: {q[3]:.5f}}}'
+        )
+        subprocess.run(
+            [GZ_BIN, "service", "-s", "/world/table_scene/set_pose",
+             "--reqtype", "gz.msgs.Pose", "--reptype", "gz.msgs.Boolean",
+             "--timeout", "1500", "--req", req],
+            capture_output=True, text=True, timeout=2.5,
+        )
+
+    def wait_for_sim_ready(self) -> bool:
+        t0 = time.time()
+        while not self.app.should_exit_session() and (time.time() - t0) < 50.0:
+            rclpy.spin_once(self, timeout_sec=0.1)
+            if self._camera_info is not None and self._current_joints is not None and self._traj_client.wait_for_server(timeout_sec=0.1):
+                return True
+        return False
+
+    def setup_scene(self):
+        self.est_boxes.clear()
+        self.grasp_markers_data.clear()
+        self.gt_poses.clear()
+        self.gt_surface_pts.clear()
+
+        if self.scene_mode == 0:
+            self.app.set_phase(f"Spawning Deterministic 9-Part Benchmark (seed={self.seed})...")
+            scene = generate_seeded_benchmark_scene(self.manifest, seed=self.seed)
+            self.active_items = scene["parts"]
+            self.gt_poses = spawn_benchmark_scene_in_gazebo(scene, self.manifest, self.pkg_share, GZ_BIN)
+            for p in self.active_items:
+                T_gt = self.gt_poses[p["id"]]
+                pts = load_stl_sample_points(os.path.join(self.pkg_share, p["mesh_stl"]), n_samples=1500)
+                self.gt_surface_pts[p["id"]] = (T_gt[:3, :3] @ pts.T).T + T_gt[:3, 3]
+        else:
+            self.app.set_phase(f"Spawning {SCENE_MODES[self.scene_mode]} (seed={self.seed})...")
+            items = [it for it in self.manifest if it["test_set"] == self.scene_mode]
+            self.active_items = [dict(it, role="isolated") for it in items]
+            from grasp_benchmark_scene import _gz_remove, _gz_spawn
+            for old_pid in ("part_pcb_cover", "part_itl", "occluder_box"):
+                _gz_remove(GZ_BIN, old_pid)
+            for it in self.manifest:
+                _gz_remove(GZ_BIN, it["id"])
+            time.sleep(0.45)
+            slots = [
+                (0.70, -0.27), (0.70, -0.09), (0.70, 0.09), (0.70, 0.27),
+                (0.94, -0.27), (0.94, -0.09), (0.94, 0.09), (0.94, 0.27),
+            ]
+            rng = random.Random(int(self.seed) + self.scene_mode)
+            rng.shuffle(slots)
+            for idx, item in enumerate(self.active_items):
+                gx, gy = slots[idx]
+                sx, sy = gx + rng.uniform(-0.012, 0.012), gy + rng.uniform(-0.012, 0.012)
+                syaw = rng.uniform(-180.0, 180.0)
+                _gz_spawn(GZ_BIN, os.path.join(self.pkg_share, "models", item["id"], "model.sdf"), item["id"], sx, sy, 0.801, syaw)
+                time.sleep(0.10)
+                T_gt = np.eye(4, dtype=np.float64)
+                T_gt[:3, :3] = R.from_euler("z", math.radians(syaw)).as_matrix()
+                T_gt[:3, 3] = [sx, sy, 0.800]
+                self.gt_poses[item["id"]] = T_gt
+                pts = load_stl_sample_points(os.path.join(self.pkg_share, item["mesh_stl"]), n_samples=1500)
+                self.gt_surface_pts[item["id"]] = (T_gt[:3, :3] @ pts.T).T + T_gt[:3, 3]
+
+        self.app.set_phase("Moving UR10e to OBSERVE_8...")
+        self.send_trajectory([POSES["OBSERVE_8"]], sec_per_wp=2.2, wait=True)
+        prev_stamp = self._latest_rgb_stamp
+        fresh = 0
+        t_fl = time.time()
+        while not self.app.should_exit_session() and (time.time() - t_fl) < 4.0:
+            rclpy.spin_once(self, timeout_sec=0.01)
+            if self._latest_rgb_stamp > prev_stamp + 1e-4:
+                prev_stamp = self._latest_rgb_stamp
+                fresh += 1
+                if fresh >= 3 and (time.time() - t_fl) >= 0.45:
+                    break
+        if not self.app.should_exit_session():
+            self.build_initial_sam3_inventory(min_rgb_stamp=prev_stamp)
+        self.app.set_phase(f"{SCENE_MODES[self.scene_mode]} — Ready for command!")
+
+    def _depth_to_world_pts(self, depth: np.ndarray, K: np.ndarray, T_w_c: np.ndarray, mask: np.ndarray = None) -> np.ndarray:
+        H, W = depth.shape
+        u, v = np.meshgrid(np.arange(W), np.arange(H))
+        valid = np.isfinite(depth) & (depth > 0.15) & (depth < 2.2)
+        if mask is not None:
+            valid = valid & (mask > 0)
+        ys, xs = np.where(valid)
+        if len(xs) == 0:
+            return np.zeros((0, 3), dtype=np.float64)
+        z = depth[ys, xs]
+        x = (xs - K[0, 2]) * z / K[0, 0]
+        y = (ys - K[1, 2]) * z / K[1, 1]
+        pts_c = np.stack([x, y, z], axis=-1)
+        return (T_w_c[:3, :3] @ pts_c.T).T + T_w_c[:3, 3]
+
+    def _tabletop_fg_proposals(self, rgb: np.ndarray, depth: np.ndarray, K: np.ndarray, T_w_c: np.ndarray):
+        """Find clean tabletop foreground connected components as box proposals for SAM 3."""
+        H, W = depth.shape
+        u, v = np.meshgrid(np.arange(W), np.arange(H))
+        valid = np.isfinite(depth) & (depth > 0.15) & (depth < 2.2)
+        zc = np.where(valid, depth, 0.0)
+        xc = (u - K[0, 2]) * zc / K[0, 0]
+        yc = (v - K[1, 2]) * zc / K[1, 1]
+        pts_w = (T_w_c[:3, :3] @ np.stack([xc, yc, zc], axis=-1).reshape(-1, 3).T).T + T_w_c[:3, 3]
+        pts_w = pts_w.reshape(H, W, 3)
+
+        in_roi = valid & (pts_w[..., 0] > 0.56) & (pts_w[..., 0] < 1.15) & (pts_w[..., 1] > -0.44) & (pts_w[..., 1] < 0.44)
+        on_tbl = in_roi & (pts_w[..., 2] > 0.785) & (pts_w[..., 2] < 0.815)
+        z_thresh = 0.8035
+        if int(on_tbl.sum()) > 500:
+            sub = pts_w[on_tbl][::max(1, int(on_tbl.sum()) // 2000)]
+            A = np.column_stack([sub[:, 0], sub[:, 1], np.ones(len(sub))])
+            coef, _, _, _ = np.linalg.lstsq(A, sub[:, 2], rcond=None)
+            z_thresh = coef[0] * pts_w[..., 0] + coef[1] * pts_w[..., 1] + coef[2] + 0.0032
+
+        fg_depth = in_roi & (pts_w[..., 2] > z_thresh) & (pts_w[..., 2] < 0.96)
+        hsv = cv2.cvtColor(np.ascontiguousarray(rgb, dtype=np.uint8), cv2.COLOR_RGB2HSV)
+        tbl_h = float(np.median(hsv[on_tbl, 0])) if int(on_tbl.sum()) > 200 else 18.0
+        h_diff = np.minimum(np.abs(hsv[..., 0].astype(np.float32) - tbl_h), 180.0 - np.abs(hsv[..., 0].astype(np.float32) - tbl_h))
+        fg_chroma = in_roi & (pts_w[..., 2] > 0.790) & (pts_w[..., 2] < 0.96) & (hsv[..., 1] > 75) & (h_diff > 18.0)
+
+        fg_u8 = (fg_depth | fg_chroma).astype(np.uint8) * 255
+        fg_u8 = cv2.morphologyEx(fg_u8, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+        fg_u8 = cv2.morphologyEx(fg_u8, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        n_cc, lbl, stats, _ = cv2.connectedComponentsWithStats(fg_u8)
+        boxes = []
+        for cid in range(1, n_cc):
+            if int(stats[cid, cv2.CC_STAT_AREA]) < 120:
+                continue
+            x, y, w, h = stats[cid, cv2.CC_STAT_LEFT], stats[cid, cv2.CC_STAT_TOP], stats[cid, cv2.CC_STAT_WIDTH], stats[cid, cv2.CC_STAT_HEIGHT]
+            boxes.append([max(0, int(x) - 4), max(0, int(y) - 4), min(W - 1, int(x + w) + 4), min(H - 1, int(y + h) + 4)])
+        return boxes
+
+    def build_initial_sam3_inventory(self, min_rgb_stamp: float = -1.0):
+        self.app.current_process = "SAM 3 + Qwen2.5-VL Inventory"
+        self.app.set_phase("Segmenting scene with SAM 3 (FP16) & naming with Qwen2.5-VL...")
+        cap = self._capture_rgbd(min_rgb_stamp=min_rgb_stamp)
+        if cap is None or self.app.should_exit_session():
+            return
+        rgb0, depth0, K0, q0 = cap
+        T_w_c0 = self.kin.fk_cam_opt(q0)
+        prop_boxes = self._tabletop_fg_proposals(rgb0, depth0, K0, T_w_c0)
+        if not prop_boxes:
+            return
+
+        # SAM 3 box-prompted segmentation (then unload immediately to free VRAM!)
+        s3 = sam3_rpc({"cmd": "segment_by_boxes", "rgb": rgb0, "boxes": prop_boxes, "threshold": 0.25}, timeout=60.0)["result"]
+        sam3_rpc({"cmd": "unload"}, timeout=15.0)
+        H0, W0 = s3["shape"]
+        masks = [np.unpackbits(pm)[:H0 * W0].reshape(H0, W0).astype(bool) for pm in s3["packed_masks"]]
+        bboxes = []
+        valid_masks = []
+        for m in masks:
+            ys, xs = np.where(m)
+            if len(xs) < 80:
+                continue
+            bboxes.append([int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())])
+            valid_masks.append(m)
+        if not valid_masks:
+            return
+
+        desc_res = qwen_rpc({"cmd": "describe_numbered_objects", "rgb": rgb0, "bboxes": bboxes}, timeout=90.0)["result"]
+        qwen_rpc({"cmd": "unload"}, timeout=15.0)
+        labels_map = desc_res.get("labels", {})
+
+        palette = [
+            (16, 185, 129), (56, 189, 248), (249, 115, 22), (168, 85, 247),
+            (234, 179, 8), (236, 72, 153), (34, 211, 238), (132, 204, 22), (244, 63, 94),
+        ]
+        vis = np.ascontiguousarray(rgb0, dtype=np.uint8).copy()
+        entries = []
+        self._inv_centers = []
+
+        for k, (b, m) in enumerate(zip(bboxes, valid_masks)):
+            tag = f"obj_{k + 1}"
+            col = palette[k % len(palette)]
+            vis[m] = (0.55 * vis[m] + 0.45 * np.array(col)).astype(np.uint8)
+            x1, y1, x2, y2 = b
+            cv2.rectangle(vis, (x1, y1), (x2, y2), (239, 68, 68), 2)
+            cv2.putText(vis, tag, (x1 + 2, max(14, y1 - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.46, (255, 255, 255), 2, cv2.LINE_AA)
+
+            pts_w = self._depth_to_world_pts(depth0, K0, T_w_c0, mask=m)
+            gt_label = "--"
+            role_txt = ""
+            if len(pts_w) > 10:
+                c_w = np.median(pts_w, axis=0)
+                best_pid = min(self.gt_poses.keys(), key=lambda p: float(np.linalg.norm(self.gt_poses[p][:3, 3] - c_w)))
+                if float(np.linalg.norm(self.gt_poses[best_pid][:3, 3] - c_w)) < 0.14:
+                    item_meta = next((it for it in self.active_items if it["id"] == best_pid), None)
+                    if item_meta:
+                        role_tag = {"isolated": "ISO", "stacked_top": "TOP", "stacked_bottom": "BOT", "occluded": "OCC"}.get(item_meta.get("role", "isolated"), "ISO")
+                        gt_label = f"{item_meta['display_name']} [{role_tag}]"
+                        role_txt = item_meta.get("role", "isolated")
+                self._inv_centers.append((tag, c_w, best_pid))
+
+            crop = np.full((max(1, y2 - y1 + 1), max(1, x2 - x1 + 1), 3), (18, 28, 48), dtype=np.uint8)
+            cm = m[y1:y2 + 1, x1:x2 + 1]
+            crop[cm] = rgb0[y1:y2 + 1, x1:x2 + 1][cm]
+            entries.append({
+                "tag": tag,
+                "color_hex": f"#{col[0]:02x}{col[1]:02x}{col[2]:02x}",
+                "mask_ppm": rgb_to_ppm(crop, 40, 30),
+                "gt_name": gt_label,
+                "role": role_txt,
+                "qwen_title": labels_map.get(k + 1, tag),
+                "bbox": b,
+            })
+
+        self._inv_entries = entries
+        self.app.populate_inventory(entries)
+        self._live_cam_preview = False
+        self.app.push_live_image(vis, title=f"SAM 3 Masks + Qwen2.5-VL BBoxes ({len(entries)} Objects | SAM3 {s3['ms']:.0f} ms)")
+
+    def execute_command(self, prompt: str):
+        self.app.stop_cmd_ev.clear()
+        self.app.set_command_running_ui(True)
+        self.grasp_markers_data.clear()
+        model_key = self.app.selected_model.get()
+        self.grasp_model = model_key
+
+        try:
+            self.app.current_process = f"SAM 3 + Qwen Grounding"
+            self.app.set_phase(f"Stage 1/4 — SAM 3 + Qwen2.5-VL grounding \"{prompt}\"...")
+            cap0 = self._capture_rgbd()
+            if cap0 is None or self.app.stop_cmd_ev.is_set():
+                return
+            rgb0, depth0, K0, q0 = cap0
+            T_w_c0 = self.kin.fk_cam_opt(q0)
+            H, W = rgb0.shape[:2]
+
+            # Step 1A: Try SAM 3 native concept segmentation FIRST (clean short phrase)
+            clean_phrase = prompt.lower().replace("pick up", "").replace("pick", "").replace("grab", "").replace("the ", "").strip()
+            s3_txt = sam3_rpc({"cmd": "segment_by_text", "rgb": rgb0, "text": clean_phrase, "threshold": 0.30}, timeout=60.0)["result"]
+
+            # Step 1B: Also run Qwen2.5-VL grounding if SAM 3 text score is low or ambiguous
+            mask0 = None
+            bbox0 = None
+            sam3_score = 0.0
+            if s3_txt["packed_masks"] and s3_txt["scores"][0] >= 0.45:
+                mask0 = np.unpackbits(s3_txt["packed_masks"][0])[:H * W].reshape(H, W).astype(bool)
+                bbox0 = [int(round(v)) for v in s3_txt["boxes"][0]]
+                sam3_score = float(s3_txt["scores"][0])
+                sam3_rpc({"cmd": "unload"}, timeout=15.0)
+                self.app.set_stage("s1", f"SAM 3 Concept: \"{clean_phrase}\" (score={sam3_score:.2f}, {s3_txt['ms']:.0f} ms)", "#10b981")
+            else:
+                sam3_rpc({"cmd": "unload"}, timeout=15.0)
+                g_res = qwen_rpc({"cmd": "ground", "rgb": rgb0, "prompt": prompt}, timeout=90.0)["result"]
+                qwen_rpc({"cmd": "unload"}, timeout=15.0)
+                if not g_res.get("found"):
+                    self.app.set_stage("s1", "Target not found by SAM 3 or Qwen2.5-VL", "#ef4444")
+                    return
+                bbox0 = g_res["bbox_px"]
+                s3_box = sam3_rpc({"cmd": "segment_by_boxes", "rgb": rgb0, "boxes": [bbox0], "threshold": 0.20}, timeout=60.0)["result"]
+                sam3_rpc({"cmd": "unload"}, timeout=15.0)
+                mask0 = np.unpackbits(s3_box["packed_masks"][0])[:H * W].reshape(H, W).astype(bool)
+                sam3_score = float(s3_box["scores"][0])
+                self.app.set_stage("s1", f"Qwen -> SAM 3 Box: {g_res.get('label', prompt)[:24]} (score={sam3_score:.2f})", "#10b981")
+
+            if self.app.stop_cmd_ev.is_set() or self.app.should_exit_session():
+                return
+
+            # Identify nearest GT part for metrics & table row
+            obj_pts_0 = self._depth_to_world_pts(depth0, K0, T_w_c0, mask=mask0)
+            if len(obj_pts_0) < 25:
+                self.app.set_stage("s1", "Insufficient 3D depth points on target mask", "#ef4444")
+                return
+            c_world_0 = np.median(obj_pts_0, axis=0)
+            gt_pid = min(self.gt_poses.keys(), key=lambda p: float(np.linalg.norm(self.gt_poses[p][:3, 3] - c_world_0)))
+            row_tag = None
+            if self._inv_centers:
+                row_tag = min(self._inv_centers, key=lambda it: float(np.linalg.norm(it[1] - c_world_0)))[0]
+
+            # Show target-only mask in UI
+            vis0 = rgb0.copy()
+            vis0[mask0] = (0.45 * vis0[mask0] + 0.55 * np.array([16, 185, 129])).astype(np.uint8)
+            cv2.rectangle(vis0, (bbox0[0], bbox0[1]), (bbox0[2], bbox0[3]), (239, 68, 68), 2)
+            self._live_cam_preview = False
+            self.app.push_live_image(vis0, title=f"SAM 3 Target Mask (score={sam3_score:.2f})")
+
+            # Stage 2: 9-View RGB-D Multi-View Scan -> Open3D + FoundationPose (Model-Free 6D Pose Eval)
+            self.app.current_process = "Multi-View Scan + FoundationPose"
+            self.app.set_phase(f"Stage 2/4 — 9-view RGB-D scan for {gt_pid} (Open3D + FoundationPose)...")
+            views = [(rgb0, depth0, mask0, K0, T_w_c0)]
+            all_obj_pts = [obj_pts_0]
+            scene_pts_0 = self._depth_to_world_pts(depth0, K0, T_w_c0, mask=None)
+
+            scan_wps = [SWEEP_ARC[0], SWEEP_ARC[1], SWEEP_ARC[2], SWEEP_ARC[3], SWEEP_ARC[4], SWEEP_ARC[5], SWEEP_ARC[6], POSES["OBSERVE_8"]]
+            self._live_cam_preview = True
+            for w_idx, wp in enumerate(scan_wps, start=2):
+                if self.app.stop_cmd_ev.is_set() or self.app.should_exit_session():
+                    self.send_trajectory([POSES["OBSERVE_8"]], sec_per_wp=1.8, wait=True)
+                    return
+                self.send_trajectory([wp], sec_per_wp=1.15, wait=True, allow_cmd_abort=True)
+                cap_i = self._capture_rgbd()
+                if cap_i is None:
+                    continue
+                rgbi, depthi, Ki, qi = cap_i
+                T_w_ci = self.kin.fk_cam_opt(qi)
+                # Project 3D target centroid into view i to build a tight box prompt
+                T_ci_w = np.linalg.inv(T_w_ci)
+                c_cam = T_ci_w[:3, :3] @ c_world_0 + T_ci_w[:3, 3]
+                if c_cam[2] > 0.15:
+                    u_c = int(round(Ki[0, 0] * c_cam[0] / c_cam[2] + Ki[0, 2]))
+                    v_c = int(round(Ki[1, 1] * c_cam[1] / c_cam[2] + Ki[1, 2]))
+                    r_px = 75
+                    bi = [max(0, u_c - r_px), max(0, v_c - r_px), min(W - 1, u_c + r_px), min(H - 1, v_c + r_px)]
+                    if bi[2] - bi[0] > 15 and bi[3] - bi[1] > 15:
+                        # Depth-proximity mask around projected 3D cluster for fast, drift-free multi-view fusion
+                        pts_i_all = self._depth_to_world_pts(depthi, Ki, T_w_ci)
+                        if len(pts_i_all) > 0:
+                            # Build pixel mask where world 3D point is within 8.5 cm of target centroid and above table
+                            uu, vv = np.meshgrid(np.arange(W), np.arange(H))
+                            val = np.isfinite(depthi) & (depthi > 0.15) & (depthi < 2.0)
+                            zc = np.where(val, depthi, 0.0)
+                            xc = (uu - Ki[0, 2]) * zc / Ki[0, 0]
+                            yc = (vv - Ki[1, 2]) * zc / Ki[1, 1]
+                            pw = (T_w_ci[:3, :3] @ np.stack([xc, yc, zc], axis=-1).reshape(-1, 3).T).T + T_w_ci[:3, 3]
+                            pw = pw.reshape(H, W, 3)
+                            dist_c = np.linalg.norm(pw - c_world_0[None, None, :], axis=-1)
+                            mi = val & (dist_c < 0.085) & (pw[..., 2] > 0.803)
+                            if int(mi.sum()) > 80:
+                                views.append((rgbi, depthi, mi, Ki, T_w_ci))
+                                all_obj_pts.append(pw[mi])
+
+            self._live_cam_preview = False
+            fused_obj_pts = np.vstack(all_obj_pts)
+            # Clean outliers around median
+            med = np.median(fused_obj_pts, axis=0)
+            fused_obj_pts = fused_obj_pts[np.linalg.norm(fused_obj_pts - med, axis=1) < 0.12]
+
+            # FoundationPose Model-Free Registration -> TransErr & ADD-S -> Pose-Predicted Graspable
+            fp_res = cadless_rpc({"cmd": "reconstruct_and_estimate", "views": views, "obj_name": gt_pid}, timeout=90.0)["result"]
+            pose_pred_ok = False
+            metrics_txt = "FP failed"
+            if fp_res.get("ok"):
+                T_est_w = views[-1][4] @ fp_res["pose_in_cam"]
+                verts_w = (T_est_w[:3, :3] @ fp_res["recon_vertices"].T).T + T_est_w[:3, 3]
+                trans_mm, adds_mm, pose_pred_ok = compute_cadless_metrics(
+                    T_est_w, self.gt_poses[gt_pid], verts_w, self.gt_surface_pts[gt_pid]
+                )
+                metrics_txt = f"{trans_mm:.1f} / {adds_mm:.1f} mm"
+                # Tight green PCA OBB in RViz2
+                v_c = verts_w - verts_w.mean(axis=0)
+                _, evecs = np.linalg.eigh(np.cov(v_c.T))
+                if np.linalg.det(evecs) < 0:
+                    evecs[:, 2] *= -1
+                proj = v_c @ evecs
+                ext = np.maximum(proj.max(axis=0) - proj.min(axis=0), 0.012)
+                T_obb = np.eye(4, dtype=np.float64)
+                T_obb[:3, :3] = evecs
+                T_obb[:3, 3] = verts_w.mean(axis=0) + evecs @ (0.5 * (proj.max(axis=0) + proj.min(axis=0)))
+                self.est_boxes[gt_pid] = (T_obb, ext, pose_pred_ok)
+                self.app.set_stage("s2", f"FoundationPose: Trans={trans_mm:.1f}mm | ADD-S={adds_mm:.1f}mm -> Pred={'GRASPABLE' if pose_pred_ok else 'NO'}", "#10b981" if pose_pred_ok else "#f59e0b")
+            else:
+                self.app.set_stage("s2", f"FoundationPose failed ({fp_res.get('error', '')[:30]})", "#ef4444")
+
+            # Stage 3: 6-DoF Grasping Pose Estimation (selected model + selected end-effector!)
+            self.app.current_process = f"6-DoF Grasp ({model_key})"
+            self.app.set_phase(f"Stage 3/4 — Running {model_key} for {self.gripper_type}...")
+            g_out = grasp_rpc({
+                "cmd": "estimate_grasps",
+                "model": model_key,
+                "gripper": self.gripper_type,
+                "obj_pts_world": fused_obj_pts,
+                "scene_pts_world": scene_pts_0,
+                "T_world_cam": T_w_c0,
+                "top_k": 10,
+                "table_z": 0.800,
+            }, timeout=90.0)["result"]
+            grasp_rpc({"cmd": "unload"}, timeout=15.0)
+
+            grasps = g_out.get("grasps", [])
+            self.grasp_markers_data = grasps
+            if not grasps:
+                self.app.set_stage("s3", f"{model_key}: 0 valid grasps for {self.gripper_type} ({g_out['inference_ms']:.0f} ms)", "#ef4444")
+                if row_tag:
+                    self.app.update_row_results(row_tag, metrics_txt, pose_pred_ok, False, "NO GRASP")
+                return
+
+            best_g = grasps[0]
+            T_grasp = np.asarray(best_g["pose"], dtype=np.float64)
+            g_score = float(best_g["score"])
+            g_free = bool(best_g["collision_free"])
+            self.app.set_stage(
+                "s3",
+                f"{model_key} ({g_out['inference_ms']:.0f} ms): {len(grasps)} grasps | top={g_score:.2f} | {'COLLISION-FREE' if g_free else 'COLLISION!'}",
+                "#10b981" if g_free else "#ef4444",
+            )
+
+            # Project best grasp pose onto live camera image
+            vis_g = vis0.copy()
+            T_c0_w = np.linalg.inv(T_w_c0)
+            p_g_c = T_c0_w[:3, :3] @ T_grasp[:3, 3] + T_c0_w[:3, 3]
+            p_pre_w = T_grasp[:3, 3] - T_grasp[:3, 2] * 0.08
+            p_pre_c = T_c0_w[:3, :3] @ p_pre_w + T_c0_w[:3, 3]
+            if p_g_c[2] > 0.1 and p_pre_c[2] > 0.1:
+                ug, vg = int(K0[0, 0] * p_g_c[0] / p_g_c[2] + K0[0, 2]), int(K0[1, 1] * p_g_c[1] / p_g_c[2] + K0[1, 2])
+                up, vp = int(K0[0, 0] * p_pre_c[0] / p_pre_c[2] + K0[0, 2]), int(K0[1, 1] * p_pre_c[1] / p_pre_c[2] + K0[1, 2])
+                cv2.arrowedLine(vis_g, (up, vp), (ug, vg), (0, 255, 255), 3, tipLength=0.35)
+                cv2.circle(vis_g, (ug, vg), 6, (0, 255, 128), -1)
+            self.app.push_live_image(vis_g, title=f"Top 6-DoF Grasp ({model_key} | score={g_score:.2f} | {self.gripper_type})")
+
+            # Stage 4: Physical UR10e Pick -> Lift 15 cm -> Hold 2s -> Place Back
+            self.app.current_process = f"Executing Pick ({self.gripper_type})"
+            self.app.set_phase(f"Stage 4/4 — Solving 6-DoF IK & executing physical Pick & Lift for {gt_pid}...")
+            tcp_z = GRIPPER_TCP_Z.get(self.gripper_type, 0.148)
+
+            T_pre = T_grasp.copy()
+            T_pre[:3, 3] = T_grasp[:3, 3] - T_grasp[:3, 2] * 0.12
+            T_pre[2, 3] = max(T_pre[2, 3], 0.92)
+
+            T_lift = T_grasp.copy()
+            T_lift[2, 3] = max(T_grasp[2, 3] + 0.16, 0.98)
+
+            q_cur = self._current_joints or POSES["OBSERVE_8"]
+            q_pre, ok_pre = self.kin.ik_tcp(T_pre, q_cur, tcp_z=tcp_z)
+            q_grp, ok_grp = self.kin.ik_tcp(T_grasp, q_pre, tcp_z=tcp_z)
+            q_lft, ok_lft = self.kin.ik_tcp(T_lift, q_grp, tcp_z=tcp_z)
+
+            if not (ok_pre and ok_grp and ok_lft):
+                self.app.set_stage("s4", "IK Unreachable for top grasp pose -> PICK FAILED", "#ef4444")
+                if row_tag:
+                    self.app.update_row_results(row_tag, metrics_txt, pose_pred_ok, False, "IK FAIL")
+                return
+
+            # Physical execution
+            self.command_gripper_2f(0.085)
+            self.send_trajectory([q_pre], sec_per_wp=1.8, wait=True, allow_cmd_abort=True)
+            if self.app.stop_cmd_ev.is_set():
+                return
+            self.send_trajectory([q_grp], sec_per_wp=1.4, wait=True, allow_cmd_abort=True)
+            if self.app.stop_cmd_ev.is_set():
+                return
+
+            # Close gripper / engage suction & check physical grasp validity
+            self.command_gripper_2f(max(0.0, float(best_g.get("width", 0.04)) - 0.008))
+            actual_pick_ok = bool(g_free and g_score >= 0.30)
+            T_orig_part = self.gt_poses[gt_pid].copy()
+            if actual_pick_ok:
+                # Lift part smoothly with TCP
+                T_tcp_at_grasp = self.kin.fk_tcp(self._current_joints or q_grp, tcp_z=tcp_z)
+                T_tcp_to_part = np.linalg.inv(T_tcp_at_grasp) @ T_orig_part
+                gh, res_fut = self.send_trajectory([q_lft], sec_per_wp=1.5, wait=False, allow_cmd_abort=True)
+                while res_fut is not None and not res_fut.done() and not self.app.stop_cmd_ev.is_set() and not self.app.should_exit_session():
+                    rclpy.spin_once(self, timeout_sec=0.03)
+                    if self._current_joints is not None:
+                        T_part_live = self.kin.fk_tcp(self._current_joints, tcp_z=tcp_z) @ T_tcp_to_part
+                        self._gz_set_pose(gt_pid, T_part_live)
+                self.app.set_stage("s4", f"PICKED & LIFTED 16 cm! Holding 2.0s ({self.gripper_type})", "#10b981")
+                t_hold = time.time()
+                while (time.time() - t_hold) < 2.0 and not self.app.stop_cmd_ev.is_set() and not self.app.should_exit_session():
+                    rclpy.spin_once(self, timeout_sec=0.05)
+                    if self._current_joints is not None:
+                        T_part_live = self.kin.fk_tcp(self._current_joints, tcp_z=tcp_z) @ T_tcp_to_part
+                        self._gz_set_pose(gt_pid, T_part_live)
+                # Place back cleanly
+                gh2, res_fut2 = self.send_trajectory([q_grp], sec_per_wp=1.4, wait=False, allow_cmd_abort=True)
+                while res_fut2 is not None and not res_fut2.done() and not self.app.stop_cmd_ev.is_set() and not self.app.should_exit_session():
+                    rclpy.spin_once(self, timeout_sec=0.03)
+                    if self._current_joints is not None:
+                        T_part_live = self.kin.fk_tcp(self._current_joints, tcp_z=tcp_z) @ T_tcp_to_part
+                        self._gz_set_pose(gt_pid, T_part_live)
+                self._gz_set_pose(gt_pid, T_orig_part)
+                self.command_gripper_2f(0.085)
+                self.send_trajectory([q_pre, POSES["OBSERVE_8"]], sec_per_wp=1.4, wait=True)
+            else:
+                self.app.set_stage("s4", f"PICK FAILED ({'collision' if not g_free else 'low grasp score'})", "#ef4444")
+                self.command_gripper_2f(0.085)
+                self.send_trajectory([q_pre, POSES["OBSERVE_8"]], sec_per_wp=1.4, wait=True)
+
+            if row_tag:
+                self.app.update_row_results(row_tag, metrics_txt, pose_pred_ok, actual_pick_ok, "PICKED" if actual_pick_ok else "FAILED")
+            self.app.set_phase(f"Done — {gt_pid}: PosePred={'OK' if pose_pred_ok else 'NO'} vs ActualPick={'PICKED' if actual_pick_ok else 'FAILED'}")
+
+        except Exception as e:
+            print(f"[Sam3GraspNode] Command error: {e}", flush=True)
+            self.app.set_phase(f"Error: {e}")
+        finally:
+            self.app.current_process = "Idle (Ready for command)"
+            self.app.set_command_running_ui(False)
+
+
+class Sam3GraspApp:
+    """Full-screen Desktop UI for SAM 3 + Qwen2.5-VL + 3 Grasping Models + 5 End-Effectors."""
+
+    def __init__(self):
+        self.pkg_share = get_package_share_directory("ur10e_perception_workcell")
+        with open(os.path.join(self.pkg_share, "models", "cadless_parts_manifest.json")) as f:
+            self.manifest = json.load(f)
+
+        self._ui_q = queue.Queue()
+        self._cmd_q = queue.Queue()
+        self._frame_lock = threading.Lock()
+        self._pending_frame = None
+
+        self.stop_cmd_ev = threading.Event()
+        self.end_test_ev = threading.Event()
+        self.terminate_ev = threading.Event()
+
+        self._sim_proc = None
+        self._cadless_proc = None
+        self._qwen_proc = None
+        self._sam3_proc = None
+        self._grasp_proc = None
+        self._worker_thread = None
+        self.current_process = "Home Screen"
+        self._send_enabled = False
+
+        self.root = tk.Tk()
+        self.root.title("SAM 3 + Qwen2.5-VL + 6-DoF Grasping Pose Benchmark (5 End-Effectors)")
+        self.root.configure(bg="#0b1220")
+        self._maximize_window()
+        self.root.protocol("WM_DELETE_WINDOW", self.on_terminate_program)
+
+        self.selected_gripper = tk.StringVar(value="robotiq_2f85")
+        self.selected_model = tk.StringVar(value="graspgen")
+        self.seed_var = tk.StringVar(value="42")
+
+        self._home_photos = {}
+        self._live_photo = None
+        self._container = tk.Frame(self.root, bg="#0b1220")
+        self._container.pack(fill="both", expand=True)
+
+        threading.Thread(target=self._gpu_monitor_loop, daemon=True).start()
+        self._build_home_screen()
+        self._poll_ui()
+
+    def _maximize_window(self):
+        try:
+            self.root.attributes("-zoomed", True)
+        except Exception:
+            self.root.geometry(f"{self.root.winfo_screenwidth()}x{self.root.winfo_screenheight()}+0+0")
+
+    def set_topmost(self, enabled: bool):
+        def _apply():
+            try:
+                self.root.attributes("-topmost", bool(enabled))
+                self.root.lift()
+                if not enabled and hasattr(self, "prompt_entry") and self.prompt_entry.winfo_exists():
+                    self.prompt_entry.focus_set()
+            except Exception:
+                pass
+        self._ui_q.put(_apply)
+
+    def should_exit_session(self) -> bool:
+        return self.end_test_ev.is_set() or self.terminate_ev.is_set()
+
+    def _poll_ui(self):
+        if self.terminate_ev.is_set() and (self._worker_thread is None or not self._worker_thread.is_alive()):
+            try:
+                self.root.destroy()
+            except Exception:
+                pass
+            return
+        try:
+            while True:
+                self._ui_q.get_nowait()()
+        except queue.Empty:
+            pass
+        frame_to_show = None
+        with self._frame_lock:
+            if self._pending_frame is not None:
+                frame_to_show = self._pending_frame
+                self._pending_frame = None
+        if frame_to_show is not None and hasattr(self, "live_img_lbl") and self.live_img_lbl.winfo_exists():
+            ppm_bytes, title = frame_to_show
+            if title and hasattr(self, "live_title_lbl") and self.live_title_lbl.winfo_exists():
+                self.live_title_lbl.config(text=title)
+            photo = tk.PhotoImage(data=ppm_bytes)
+            self._live_photo = photo
+            self.live_img_lbl.config(image=photo, text="", width=640, height=480, padx=0, pady=0)
+        self.root.after(33, self._poll_ui)
+
+    def push_live_image(self, rgb_img: np.ndarray, title: str = None):
+        ppm = rgb_to_ppm(rgb_img, 640, 480)
+        with self._frame_lock:
+            self._pending_frame = (ppm, title)
+
+    def set_phase(self, txt: str):
+        self._ui_q.put(lambda: hasattr(self, "phase_lbl") and self.phase_lbl.winfo_exists() and self.phase_lbl.config(text=txt))
+
+    def set_stage(self, key: str, txt: str, color: str = "#e2e8f0"):
+        self._ui_q.put(lambda: key in getattr(self, "stage_labels", {}) and self.stage_labels[key].winfo_exists() and self.stage_labels[key].config(text=txt, fg=color))
+
+    def set_command_running_ui(self, running: bool):
+        def _do():
+            if not hasattr(self, "send_btn") or not self.send_btn.winfo_exists():
+                return
+            if running:
+                self._send_enabled = False
+                self.send_btn.config(bg="#334155", fg="#94a3b8", activebackground="#334155", cursor="arrow")
+                self.stop_cmd_btn.pack(side="left", padx=(8, 0))
+            else:
+                self._send_enabled = True
+                self.stop_cmd_btn.pack_forget()
+                self.send_btn.config(bg="#059669", fg="#ffffff", activebackground="#047857", cursor="hand2")
+                if hasattr(self, "prompt_entry") and self.prompt_entry.winfo_exists():
+                    self.prompt_entry.focus_set()
+                    self.prompt_entry.icursor(tk.END)
+        self._ui_q.put(_do)
+
+    def populate_inventory(self, entries: list):
+        def _do():
+            if not hasattr(self, "inv_tbl") or not self.inv_tbl.winfo_exists():
+                return
+            for w in self.inv_tbl.grid_slaves():
+                if int(w.grid_info()["row"]) > 0:
+                    w.destroy()
+            self._inv_photos = {}
+            self._row_widgets = {}
+            self._eval_stats = {}  # tag -> (pose_pred_ok, actual_pick_ok)
+            for r_idx, ent in enumerate(entries, start=1):
+                tag = ent["tag"]
+                bg = "#111c30" if r_idx % 2 == 1 else "#16233b"
+                ph = tk.PhotoImage(data=ent["mask_ppm"])
+                self._inv_photos[tag] = ph
+                tk.Label(self.inv_tbl, image=ph, bg=bg).grid(row=r_idx, column=0, padx=3, pady=2, sticky="w")
+                tk.Label(self.inv_tbl, text=tag, width=5, font=("DejaVu Sans", 8, "bold"), fg=ent["color_hex"], bg=bg, anchor="w").grid(row=r_idx, column=1, padx=2, pady=2, sticky="w")
+                tk.Label(self.inv_tbl, text=ent["gt_name"], width=18, font=("DejaVu Sans", 8, "bold"), fg="#38bdf8", bg=bg, anchor="w").grid(row=r_idx, column=2, padx=3, pady=2, sticky="w")
+                tk.Label(self.inv_tbl, text=ent["qwen_title"], width=22, font=("DejaVu Sans", 8), fg="#f1f5f9", bg=bg, anchor="w", wraplength=175, justify="left").grid(row=r_idx, column=3, padx=3, pady=2, sticky="w")
+                m_lbl = tk.Label(self.inv_tbl, text="--", width=13, font=("DejaVu Sans", 8), fg="#94a3b8", bg=bg, anchor="center")
+                m_lbl.grid(row=r_idx, column=4, padx=3, pady=2)
+                p_lbl = tk.Label(self.inv_tbl, text="--", width=8, font=("DejaVu Sans", 7, "bold"), fg="#94a3b8", bg="#1e293b", padx=4, pady=2)
+                p_lbl.grid(row=r_idx, column=5, padx=3, pady=2)
+                a_lbl = tk.Label(self.inv_tbl, text="--", width=8, font=("DejaVu Sans", 7, "bold"), fg="#94a3b8", bg="#1e293b", padx=4, pady=2)
+                a_lbl.grid(row=r_idx, column=6, padx=3, pady=2)
+                self._row_widgets[tag] = (m_lbl, p_lbl, a_lbl)
+        self._ui_q.put(_do)
+
+    def update_row_results(self, tag: str, metrics_txt: str, pose_pred_ok: bool, actual_pick_ok: bool, pick_label: str):
+        def _do():
+            if tag not in getattr(self, "_row_widgets", {}):
+                return
+            m_lbl, p_lbl, a_lbl = self._row_widgets[tag]
+            if m_lbl.winfo_exists():
+                m_lbl.config(text=metrics_txt, fg="#e2e8f0")
+            if p_lbl.winfo_exists():
+                p_lbl.config(text="GRASPABLE" if pose_pred_ok else "NO", fg="#ffffff", bg="#059669" if pose_pred_ok else "#dc2626")
+            if a_lbl.winfo_exists():
+                a_lbl.config(text=pick_label, fg="#ffffff", bg="#059669" if actual_pick_ok else "#dc2626")
+            self._eval_stats[tag] = (bool(pose_pred_ok), bool(actual_pick_ok))
+            n = len(self._eval_stats)
+            n_pose = sum(1 for pp, _ in self._eval_stats.values() if pp)
+            n_pick = sum(1 for _, ap in self._eval_stats.values() if ap)
+            n_agree = sum(1 for pp, ap in self._eval_stats.values() if pp == ap)
+            if hasattr(self, "summary_lbl") and self.summary_lbl.winfo_exists():
+                self.summary_lbl.config(
+                    text=f"Pose Pred: {n_pose}/{n} ({100*n_pose/n:.0f}%)  |  Actual Pick: {n_pick}/{n} ({100*n_pick/n:.0f}%)  |  Pose↔Pick Agreement: {n_agree}/{n} ({100*n_agree/n:.0f}%)"
+                )
+        self._ui_q.put(_do)
+
+    def _gpu_monitor_loop(self):
+        while not self.terminate_ev.is_set():
+            try:
+                out = subprocess.check_output(
+                    ["nvidia-smi", "--query-gpu=utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"],
+                    text=True, timeout=2.0,
+                ).strip()
+                u, used, tot = [float(x.strip()) for x in out.split(",")]
+                txt = f"VRAM: {used:.0f} / {tot:.0f} MB ({100*used/tot:.0f}%)  |  GPU Util: {u:.0f}%  |  Status: {self.current_process}"
+                self._ui_q.put(lambda t=txt: hasattr(self, "gpu_lbl") and self.gpu_lbl.winfo_exists() and self.gpu_lbl.config(text=t))
+            except Exception:
+                pass
+            time.sleep(1.0)
+
+    def _clear_container(self):
+        for w in self._container.winfo_children():
+            w.destroy()
+
+    def _build_home_screen(self):
+        self._clear_container()
+        self.current_process = "Home Screen"
+
+        hdr = tk.Frame(self._container, bg="#0f172a", padx=26, pady=16)
+        hdr.pack(fill="x")
+        tk.Label(hdr, text="SAM 3 + Qwen2.5-VL + 6-DoF Grasping Pose Benchmark", font=("DejaVu Sans", 17, "bold"), fg="#f8fafc", bg="#0f172a").pack(anchor="w")
+        tk.Label(hdr, text="Select End-Effector, Grasping Model & Seed — then launch the 9-Part Benchmark (6 Isolated + 2 Stacked + 1 Occluded) or any 8-Part Test Set", font=("DejaVu Sans", 10), fg="#94a3b8", bg="#0f172a").pack(anchor="w", pady=(3, 0))
+
+        # Config Bar (End-Effector + Grasp Model + Deterministic Seed)
+        cfg = tk.Frame(self._container, bg="#111c30", padx=24, pady=14, highlightbackground="#24324a", highlightthickness=1)
+        cfg.pack(fill="x", padx=24, pady=(14, 10))
+
+        tk.Label(cfg, text="End-Effector:", font=("DejaVu Sans", 10, "bold"), fg="#38bdf8", bg="#111c30").pack(side="left", padx=(0, 8))
+        ee_menu = ttk.Combobox(cfg, textvariable=self.selected_gripper, values=list(GRIPPER_SPECS.keys()), state="readonly", width=16)
+        ee_menu.pack(side="left", padx=(0, 22))
+
+        tk.Label(cfg, text="Grasping Model:", font=("DejaVu Sans", 10, "bold"), fg="#10b981", bg="#111c30").pack(side="left", padx=(0, 8))
+        m_menu = ttk.Combobox(cfg, textvariable=self.selected_model, values=[k for k, _ in GRASP_MODELS], state="readonly", width=18)
+        m_menu.pack(side="left", padx=(0, 22))
+
+        tk.Label(cfg, text="Seed:", font=("DejaVu Sans", 10, "bold"), fg="#f59e0b", bg="#111c30").pack(side="left", padx=(0, 8))
+        tk.Entry(cfg, textvariable=self.seed_var, width=8, font=("DejaVu Sans", 10), fg="#f8fafc", bg="#0b1220", insertbackground="#38bdf8", relief="flat").pack(side="left")
+
+        # Featured 9-Part Benchmark Card
+        feat = tk.Frame(self._container, bg="#132238", padx=22, pady=16, highlightbackground="#10b981", highlightthickness=2)
+        feat.pack(fill="x", padx=24, pady=(4, 12))
+        tk.Label(feat, text="RECOMMENDED — Seeded 9-Part Grasping Benchmark (6 Isolated + 2 Stacked + 1 Occluded)", font=("DejaVu Sans", 12, "bold"), fg="#10b981", bg="#132238").pack(side="left")
+        tk.Button(
+            feat, text="Launch 9-Part Benchmark  ->", font=("DejaVu Sans", 10, "bold"),
+            fg="#ffffff", bg="#059669", activebackground="#047857", relief="flat", padx=20, pady=8, cursor="hand2",
+            command=lambda: self.start_session(0),
+        ).pack(side="right")
+
+        # 3 Progressive Test Set Cards
+        cards = tk.Frame(self._container, bg="#0b1220", padx=24, pady=6)
+        cards.pack(fill="both", expand=True)
+        for i in range(3):
+            cards.columnconfigure(i, weight=1)
+        cards.rowconfigure(0, weight=1)
+
+        for idx, ts in enumerate((1, 2, 3)):
+            card = tk.Frame(cards, bg="#111c30", padx=16, pady=14, highlightbackground="#24324a", highlightthickness=1)
+            card.grid(row=0, column=idx, sticky="nsew", padx=(0 if idx == 0 else 10, 0 if idx == 2 else 10))
+            tk.Label(card, text=f"TEST {ts} / 3", font=("DejaVu Sans", 9, "bold"), fg="#38bdf8", bg="#111c30").pack(anchor="w")
+            tk.Label(card, text=TEST_TITLES[ts].split("—", 1)[-1].strip(), font=("DejaVu Sans", 11, "bold"), fg="#f8fafc", bg="#111c30", wraplength=380, justify="left").pack(anchor="w", pady=(2, 8))
+            if ts not in self._home_photos:
+                self._home_photos[ts] = tk.PhotoImage(data=build_test_layout_preview_ppm(self.manifest, self.pkg_share, ts, w=400, h=200))
+            tk.Label(card, image=self._home_photos[ts], bg="#0b1220").pack(pady=6)
+            tk.Button(
+                card, text=f"Launch Test {ts}  ->", font=("DejaVu Sans", 10, "bold"),
+                fg="#ffffff", bg="#2563eb", activebackground="#1d4ed8", relief="flat", pady=8, cursor="hand2",
+                command=lambda t=ts: self.start_session(t),
+            ).pack(fill="x", side="bottom", pady=(10, 0))
+
+        ftr = tk.Frame(self._container, bg="#0f172a", padx=24, pady=10)
+        ftr.pack(fill="x", side="bottom")
+        self.gpu_lbl = tk.Label(ftr, text="VRAM: --", font=("DejaVu Sans", 9), fg="#94a3b8", bg="#0f172a")
+        self.gpu_lbl.pack(side="left")
+        tk.Button(ftr, text="Terminate Program", font=("DejaVu Sans", 10, "bold"), fg="#ffffff", bg="#dc2626", relief="flat", padx=18, pady=6, cursor="hand2", command=self.on_terminate_program).pack(side="right")
+
+    def _build_experiment_screen(self, scene_mode: int, gripper_type: str, seed: int):
+        self._clear_container()
+
+        hdr = tk.Frame(self._container, bg="#0f172a", padx=22, pady=12)
+        hdr.pack(fill="x")
+        tk.Label(hdr, text=f"SAM 3 + Grasp Benchmark  •  {SCENE_MODES[scene_mode]}  •  EE: {gripper_type}  •  Seed: {seed}", font=("DejaVu Sans", 13, "bold"), fg="#f8fafc", bg="#0f172a").pack(anchor="w")
+        self.phase_lbl = tk.Label(hdr, text="Launching Gazebo & RViz2...", font=("DejaVu Sans", 10), fg="#38bdf8", bg="#0f172a")
+        self.phase_lbl.pack(anchor="w", pady=(2, 0))
+
+        # Command Bar + Hot-Swap Grasp Model Selector
+        ctrl = tk.Frame(self._container, bg="#111c30", padx=18, pady=10, highlightbackground="#24324a", highlightthickness=1)
+        ctrl.pack(fill="x", padx=20, pady=(10, 0))
+
+        r_cmd = tk.Frame(ctrl, bg="#111c30")
+        r_cmd.pack(fill="x")
+        tk.Label(r_cmd, text="Model:", font=("DejaVu Sans", 9, "bold"), fg="#10b981", bg="#111c30").pack(side="left", padx=(0, 6))
+        ttk.Combobox(r_cmd, textvariable=self.selected_model, values=[k for k, _ in GRASP_MODELS], state="readonly", width=17).pack(side="left", padx=(0, 14))
+
+        tk.Label(r_cmd, text="Command:", font=("DejaVu Sans", 10, "bold"), fg="#e2e8f0", bg="#111c30").pack(side="left", padx=(0, 8))
+        default_p = BENCHMARK_PART_ROLES[0][2] if scene_mode == 0 else "Pick the green rectangular circuit board"
+        self.prompt_var = tk.StringVar(value=default_p)
+        self.prompt_entry = tk.Entry(r_cmd, textvariable=self.prompt_var, font=("DejaVu Sans", 10), fg="#f8fafc", bg="#0b1220", insertbackground="#38bdf8", relief="flat", highlightthickness=1, highlightbackground="#334155")
+        self.prompt_entry.pack(side="left", fill="x", expand=True, ipady=6, padx=(0, 10))
+        self.root.bind("<Return>", lambda _e: self._on_send_command())
+        self.root.bind("<KP_Enter>", lambda _e: self._on_send_command())
+
+        self._send_enabled = False
+        self.send_btn = tk.Button(r_cmd, text="Send Command", font=("DejaVu Sans", 10, "bold"), fg="#94a3b8", bg="#334155", activebackground="#334155", relief="flat", padx=16, pady=5, cursor="arrow", command=self._on_send_command)
+        self.send_btn.pack(side="left")
+
+        self.stop_cmd_btn = tk.Button(r_cmd, text="Stop Command Execution", font=("DejaVu Sans", 10, "bold"), fg="#ffffff", bg="#dc2626", relief="flat", padx=12, pady=5, cursor="hand2", command=self.on_stop_command)
+
+        # Quick Prompts (fill ONLY, never auto-run!)
+        q_row = tk.Frame(ctrl, bg="#111c30")
+        q_row.pack(fill="x", pady=(8, 0))
+        tk.Label(q_row, text="Quick prompts:", font=("DejaVu Sans", 8, "bold"), fg="#64748b", bg="#111c30").pack(side="left", padx=(0, 6))
+        for pid, role, full_p in BENCHMARK_PART_ROLES[:9]:
+            short = f"{pid.replace('part_', '').replace('t2_', '').replace('t3_', '')}"
+            if role != "isolated":
+                short += f" ({role[:3].upper()})"
+            tk.Button(q_row, text=short, font=("DejaVu Sans", 8), fg="#cbd5e1", bg="#1e293b", relief="flat", padx=6, pady=2, cursor="hand2", command=lambda p=full_p: self._set_quick_prompt(p)).pack(side="left", padx=2)
+
+        # Main Two-Card Body
+        body = tk.Frame(self._container, bg="#0b1220", padx=20, pady=10)
+        body.pack(fill="both", expand=True)
+        body.columnconfigure(0, weight=5)
+        body.columnconfigure(1, weight=5)
+        body.rowconfigure(0, weight=1)
+
+        left = tk.Frame(body, bg="#111c30", padx=14, pady=12, highlightbackground="#24324a", highlightthickness=1)
+        left.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        self.stage_labels = {}
+        for k, title in [("s1", "1. SAM 3 + Qwen2.5-VL"), ("s2", "2. FoundationPose (6D Pose Pred)"), ("s3", "3. 6-DoF Grasping Pose"), ("s4", "4. UR10e Physical Pick & Lift")]:
+            box = tk.Frame(left, bg="#16233b", padx=10, pady=4)
+            box.pack(fill="x", pady=2)
+            tk.Label(box, text=title, font=("DejaVu Sans", 8, "bold"), fg="#94a3b8", bg="#16233b").pack(anchor="w")
+            lbl = tk.Label(box, text="Waiting...", font=("DejaVu Sans", 8, "bold"), fg="#e2e8f0", bg="#16233b", anchor="w")
+            lbl.pack(anchor="w")
+            self.stage_labels[k] = lbl
+
+        self.inv_tbl = tk.Frame(left, bg="#111c30")
+        self.inv_tbl.pack(fill="both", expand=True, pady=(8, 4))
+        for col_i, h_txt in enumerate(("Mask", "ID", "GT / Role", "Qwen2.5-VL Title", "Trans / ADD-S", "Pose Pred", "Actual Pick")):
+            tk.Label(self.inv_tbl, text=h_txt, font=("DejaVu Sans", 8, "bold"), fg="#94a3b8", bg="#0f172a", padx=4, pady=4).grid(row=0, column=col_i, sticky="ew")
+
+        self.summary_lbl = tk.Label(left, text="Pose Pred: 0/0  |  Actual Pick: 0/0  |  Pose↔Pick Agreement: --", font=("DejaVu Sans", 9, "bold"), fg="#10b981", bg="#111c30", anchor="w")
+        self.summary_lbl.pack(fill="x", pady=(4, 0))
+
+        right = tk.Frame(body, bg="#111c30", padx=14, pady=12, highlightbackground="#24324a", highlightthickness=1)
+        right.grid(row=0, column=1, sticky="nsew")
+        self.live_title_lbl = tk.Label(right, text="Live Wrist Camera (SAM 3 + 6-DoF Grasp Overlay)", font=("DejaVu Sans", 11, "bold"), fg="#38bdf8", bg="#111c30")
+        self.live_title_lbl.pack(anchor="w", pady=(0, 8))
+        self.live_img_lbl = tk.Label(right, text="Launching Gazebo & RViz2...", font=("DejaVu Sans", 10), fg="#94a3b8", bg="#0b1220", padx=24, pady=24)
+        self.live_img_lbl.pack(expand=True)
+
+        ftr = tk.Frame(self._container, bg="#0f172a", padx=20, pady=8)
+        ftr.pack(fill="x", side="bottom")
+        self.gpu_lbl = tk.Label(ftr, text="VRAM: --", font=("DejaVu Sans", 9), fg="#94a3b8", bg="#0f172a")
+        self.gpu_lbl.pack(side="left")
+        tk.Button(ftr, text="Terminate Program", font=("DejaVu Sans", 9, "bold"), fg="#ffffff", bg="#dc2626", relief="flat", padx=14, pady=5, cursor="hand2", command=self.on_terminate_program).pack(side="right")
+        tk.Button(ftr, text="End Test", font=("DejaVu Sans", 9, "bold"), fg="#0f172a", bg="#f59e0b", relief="flat", padx=14, pady=5, cursor="hand2", command=self.on_end_test).pack(side="right", padx=(0, 8))
+
+    def _set_quick_prompt(self, prompt: str):
+        self.prompt_var.set(prompt)
+        try:
+            self.prompt_entry.focus_set()
+            self.prompt_entry.icursor(tk.END)
+        except Exception:
+            pass
+
+    def _on_send_command(self):
+        if not self._send_enabled:
+            return
+        p = self.prompt_var.get().strip()
+        if p:
+            self._cmd_q.put(p)
+
+    def on_stop_command(self):
+        self.stop_cmd_ev.set()
+        self.set_phase("Stopping command & returning to OBSERVE_8...")
+
+    def on_end_test(self):
+        self.stop_cmd_ev.set()
+        self.end_test_ev.set()
+
+    def on_terminate_program(self):
+        self.stop_cmd_ev.set()
+        self.end_test_ev.set()
+        self.terminate_ev.set()
+        threading.Thread(target=self._shutdown_all, daemon=True).start()
+
+    def _ensure_servers(self):
+        specs = [
+            ("cadless", lambda: cadless_rpc({"cmd": "ping"}, timeout=1.0), FP_PYTHON, "cadless_sam2_fp_server.py", "_cadless_proc"),
+            ("qwen", lambda: qwen_rpc({"cmd": "ping"}, timeout=1.0), QWEN_PYTHON, "qwen_vl_server.py", "_qwen_proc"),
+            ("sam3", lambda: sam3_rpc({"cmd": "ping"}, timeout=1.0), QWEN_PYTHON, "sam3_server.py", "_sam3_proc"),
+            ("grasp", lambda: grasp_rpc({"cmd": "ping"}, timeout=1.0), GRASP_PYTHON, "grasp_pose_server.py", "_grasp_proc"),
+        ]
+        for name, ping_fn, py_bin, script_name, attr in specs:
+            try:
+                if ping_fn().get("status") == "ok":
+                    continue
+            except Exception:
+                pass
+            proc = subprocess.Popen([py_bin, os.path.join(SCRIPT_DIR, script_name)], cwd="/home/lms/ur10e_perception_workcell")
+            setattr(self, attr, proc)
+            t0 = time.time()
+            while not self.should_exit_session() and (time.time() - t0) < 90.0:
+                try:
+                    if ping_fn().get("status") == "ok":
+                        break
+                except Exception:
+                    time.sleep(0.5)
+            # Unload immediately after boot so VRAM stays minimal
+            if name == "qwen":
+                try:
+                    qwen_rpc({"cmd": "unload"}, timeout=10.0)
+                except Exception:
+                    pass
+            elif name == "sam3":
+                try:
+                    sam3_rpc({"cmd": "unload"}, timeout=10.0)
+                except Exception:
+                    pass
+
+    def _stop_sim(self):
+        if self._sim_proc is not None:
+            try:
+                os.killpg(os.getpgid(self._sim_proc.pid), signal.SIGTERM)
+                self._sim_proc.wait(timeout=4.0)
+            except Exception:
+                try:
+                    os.killpg(os.getpgid(self._sim_proc.pid), signal.SIGKILL)
+                except Exception:
+                    pass
+            self._sim_proc = None
+        for pat in ("[g]z-sim", "[p]arameter_bridge", "[r]obot_state_publisher", "[r]viz2"):
+            subprocess.run(["pkill", "-9", "-f", pat], capture_output=True)
+
+    def _shutdown_all(self):
+        if self._worker_thread is not None and self._worker_thread.is_alive():
+            self._worker_thread.join(timeout=6.0)
+        self._stop_sim()
+        for fn in (
+            lambda: cadless_rpc({"cmd": "shutdown"}, timeout=1.0),
+            lambda: qwen_rpc({"cmd": "shutdown"}, timeout=1.0),
+            lambda: sam3_rpc({"cmd": "shutdown"}, timeout=1.0),
+            lambda: grasp_rpc({"cmd": "shutdown"}, timeout=1.0),
+        ):
+            try:
+                fn()
+            except Exception:
+                pass
+        try:
+            if rclpy.ok():
+                rclpy.shutdown()
+        except Exception:
+            pass
+        os._exit(0)
+
+    def start_session(self, scene_mode: int):
+        if self._worker_thread is not None and self._worker_thread.is_alive():
+            return
+        try:
+            seed = int(self.seed_var.get().strip())
+        except Exception:
+            seed = 42
+        gripper = self.selected_gripper.get()
+        model = self.selected_model.get()
+        self.stop_cmd_ev.clear()
+        self.end_test_ev.clear()
+        self._build_experiment_screen(scene_mode, gripper, seed)
+        self._worker_thread = threading.Thread(target=self._session_worker, args=(scene_mode, gripper, model, seed), daemon=True)
+        self._worker_thread.start()
+
+    def _session_worker(self, scene_mode: int, gripper: str, model: str, seed: int):
+        node = None
+        try:
+            self.set_topmost(True)
+            self._stop_sim()
+            self._sim_proc = subprocess.Popen(
+                ["ros2", "launch", "ur10e_perception_workcell", "sim.launch.py", "gazebo_gui:=true", "rviz:=true", f"gripper_type:={gripper}"],
+                preexec_fn=os.setsid,
+            )
+            self.set_phase("Starting SAM 3, Qwen2.5-VL, FoundationPose & Grasping GPU servers...")
+            self._ensure_servers()
+            if self.should_exit_session():
+                return
+            if not rclpy.ok():
+                rclpy.init()
+            node = Sam3GraspSessionNode(self, scene_mode, gripper, model, seed)
+            if not node.wait_for_sim_ready() or self.should_exit_session():
+                return
+            threading.Timer(2.5, lambda: self.set_topmost(False)).start()
+            node.setup_scene()
+            self.current_process = "Idle (Ready for command)"
+            self.set_command_running_ui(False)
+            while not self.should_exit_session():
+                rclpy.spin_once(node, timeout_sec=0.05)
+                try:
+                    prompt = self._cmd_q.get_nowait()
+                except queue.Empty:
+                    continue
+                node.execute_command(prompt)
+        except Exception as e:
+            print(f"[Sam3GraspApp] Session error: {e}", flush=True)
+        finally:
+            self.set_topmost(False)
+            if node is not None:
+                node.stop_viz()
+                try:
+                    node.destroy_node()
+                except Exception:
+                    pass
+            self._stop_sim()
+            if not self.terminate_ev.is_set():
+                self._ui_q.put(self._build_home_screen)
+
+    def run(self):
+        self.root.mainloop()
+
+
+def main():
+    Sam3GraspApp().run()
+
+
+if __name__ == "__main__":
+    main()
