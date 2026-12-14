@@ -1407,7 +1407,11 @@ class Sam3GraspApp:
             self.set_topmost(True)
             self._stop_sim()
             self._sim_proc = subprocess.Popen(
-                ["ros2", "launch", "ur10e_perception_workcell", "sim.launch.py", "gazebo_gui:=true", "rviz:=true", f"gripper_type:={gripper}"],
+                [
+                    "ros2", "launch", "ur10e_perception_workcell", "sim.launch.py",
+                    "gazebo_gui:=true", "rviz:=true",
+                    f"gripper_type:={gripper}", "spawn_default_parts:=false",
+                ],
                 preexec_fn=os.setsid,
             )
             self.set_phase("Starting SAM 3, Qwen2.5-VL, FoundationPose & Grasping GPU servers...")

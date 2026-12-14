@@ -185,17 +185,18 @@ def _gz_spawn(gz_bin: str, sdf_path: str, name: str, x: float, y: float, z: floa
     )
 
 
-def spawn_benchmark_scene_in_gazebo(scene: Dict, manifest: List[dict], pkg_share: str, gz_bin: str) -> Dict[str, np.ndarray]:
+def spawn_benchmark_scene_in_gazebo(scene: Dict, manifest: List[dict], pkg_share: str, gz_bin: str, clear_existing: bool = False) -> Dict[str, np.ndarray]:
     """
-    Clear tabletop and spawn the exact deterministic 9-part + occluder_box layout.
+    Spawn the exact deterministic 9-part + occluder_box layout.
     Spawns bottom part BEFORE top part so stacked physics settles cleanly.
     Returns dict[pid -> 4x4 GT pose matrix].
     """
-    for old_pid in ("part_pcb_cover", "part_itl", "occluder_box"):
-        _gz_remove(gz_bin, old_pid)
-    for it in manifest:
-        _gz_remove(gz_bin, it["id"])
-    time.sleep(0.45)
+    if clear_existing:
+        for old_pid in ("part_pcb_cover", "part_itl", "occluder_box"):
+            _gz_remove(gz_bin, old_pid)
+        for it in manifest:
+            _gz_remove(gz_bin, it["id"])
+        time.sleep(0.45)
 
     # Order: isolated -> stacked_bottom -> occluded -> occluder_box -> stacked_top (last, settles cleanly on bottom!)
     order = {"isolated": 0, "stacked_bottom": 1, "occluded": 2, "stacked_top": 3}

@@ -44,11 +44,17 @@ def generate_launch_description():
     rviz = LaunchConfiguration("rviz")
     rviz_config_file = LaunchConfiguration("rviz_config_file")
     gripper_type = LaunchConfiguration("gripper_type")
+    spawn_default_parts = LaunchConfiguration("spawn_default_parts")
 
     declare_gripper_type = DeclareLaunchArgument(
         "gripper_type",
         default_value="robotiq_2f85",
         description="End-effector type: robotiq_2f85 | robotiq_3f | leap_5f | suction_1cup | suction_2cup",
+    )
+    declare_spawn_default_parts = DeclareLaunchArgument(
+        "spawn_default_parts",
+        default_value="true",
+        description="Spawn the 10 legacy CAD parts at boot (set false for clean custom benchmark scenes)",
     )
 
     declare_gui_config_file = DeclareLaunchArgument(
@@ -182,6 +188,7 @@ def generate_launch_description():
             Node(
                 package="ros_gz_sim",
                 executable="create",
+                condition=IfCondition(spawn_default_parts),
                 output="screen",
                 arguments=[
                     "-file", model_sdf,
@@ -340,6 +347,7 @@ def generate_launch_description():
             declare_rviz,
             declare_rviz_config_file,
             declare_gripper_type,
+            declare_spawn_default_parts,
             declare_cube_x,
             declare_cube_y,
             gz_resource_ur,
