@@ -39,6 +39,7 @@ from builtin_interfaces.msg import Duration
 from control_msgs.action import FollowJointTrajectory
 from geometry_msgs.msg import Point, TransformStamped
 from rclpy.action import ActionClient
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from rosgraph_msgs.msg import Clock
@@ -242,20 +243,34 @@ class Sam3GraspSessionNode(Node):
         self._cam_spin_thread.start()
 
     def _ros_spin_loop(self):
-        """Dedicated ROS 2 spin thread for robot joints, clock, actions & pointcloud."""
-        while not self._viz_stop and not self.app.should_exit_session() and rclpy.ok():
+        """Dedicated private SingleThreadedExecutor for robot joints, clock, actions & pointcloud."""
+        ex = SingleThreadedExecutor()
+        ex.add_node(self)
+        try:
+            while not self._viz_stop and not self.app.should_exit_session() and rclpy.ok():
+                ex.spin_once(timeout_sec=0.01)
+        except Exception as e:
+            print(f"[Sam3GraspNode] _ros_spin_loop error: {e}", flush=True)
+        finally:
             try:
-                rclpy.spin_once(self, timeout_sec=0.01)
+                ex.remove_node(self)
             except Exception:
-                time.sleep(0.01)
+                pass
 
     def _cam_spin_loop(self):
-        """Dedicated zero-starvation spin thread EXCLUSIVELY for RGB + Depth + CameraInfo."""
-        while not self._viz_stop and not self.app.should_exit_session() and rclpy.ok():
+        """Dedicated private SingleThreadedExecutor EXCLUSIVELY for RGB + Depth + CameraInfo (zero starvation!)."""
+        ex = SingleThreadedExecutor()
+        ex.add_node(self._cam_node)
+        try:
+            while not self._viz_stop and not self.app.should_exit_session() and rclpy.ok():
+                ex.spin_once(timeout_sec=0.01)
+        except Exception as e:
+            print(f"[Sam3GraspNode] _cam_spin_loop error: {e}", flush=True)
+        finally:
             try:
-                rclpy.spin_once(self._cam_node, timeout_sec=0.01)
+                ex.remove_node(self._cam_node)
             except Exception:
-                time.sleep(0.01)
+                pass
 
     def stop_viz(self):
         self._viz_stop = True
