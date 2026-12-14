@@ -41,6 +41,7 @@ from geometry_msgs.msg import Point, TransformStamped
 from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
+from rosgraph_msgs.msg import Clock
 from scipy.spatial.transform import Rotation as R
 from sensor_msgs.msg import CameraInfo, Image, JointState, PointCloud2
 from std_msgs.msg import ColorRGBA
@@ -189,6 +190,7 @@ class Sam3GraspSessionNode(Node):
         self._latest_depth = None
         self._latest_rgb_stamp = -1.0
         self._latest_depth_stamp = -1.0
+        self._sim_clock_sec = 0.0
         self._camera_info = None
         self._current_joints = None
         self._joint_history = []
@@ -211,6 +213,7 @@ class Sam3GraspSessionNode(Node):
         self.create_subscription(CameraInfo, "/wrist_camera/camera_info", self._on_info, qos)
         self.create_subscription(PointCloud2, "/wrist_camera/points", self._on_points, qos)
         self.create_subscription(JointState, "/joint_states", self._on_joints, 1)
+        self.create_subscription(Clock, "/clock", self._on_clock, qos)
 
         self._traj_client = ActionClient(self, FollowJointTrajectory, "/joint_trajectory_controller/follow_joint_trajectory")
         self._grip_client = ActionClient(self, FollowJointTrajectory, "/robotiq_gripper_controller/follow_joint_trajectory")
@@ -233,6 +236,9 @@ class Sam3GraspSessionNode(Node):
 
     def stop_viz(self):
         self._viz_stop = True
+
+    def _on_clock(self, msg: Clock):
+        self._sim_clock_sec = msg.clock.sec + msg.clock.nanosec * 1e-9
 
     def _on_points(self, msg: PointCloud2):
         self._active_pc_pub.publish(msg)
@@ -511,15 +517,34 @@ class Sam3GraspSessionNode(Node):
 
         self.app.set_phase("Moving UR10e to OBSERVE_8...")
         self.send_trajectory([POSES["OBSERVE_8"]], sec_per_wp=2.2, wait=True)
-        # Wait strictly for camera sim_time to advance >= 0.35s AFTER arriving at OBSERVE_8
-        t_cam_arrived = self._latest_rgb_stamp
+        # Invariant 1: Gate strictly by Gazebo /clock sim_time AFTER robot arrived at OBSERVE_8!
+        t_sim_arrived = max(self._sim_clock_sec, self._latest_rgb_stamp)
+        min_stamp = t_sim_arrived + 0.30
+        self.app.set_phase("Waiting for post-OBSERVE_8 synced RGB-D tabletop frame...")
         t_fl = time.time()
-        while not self.app.should_exit_session() and (time.time() - t_fl) < 4.5:
-            if self._latest_rgb_stamp >= t_cam_arrived + 0.35:
-                break
-            time.sleep(0.03)
+        while not self.app.should_exit_session() and (time.time() - t_fl) < 10.0:
+            if (
+                self._latest_rgb is not None
+                and self._latest_depth is not None
+                and self._latest_rgb_stamp >= min_stamp
+                and self._latest_depth_stamp >= min_stamp
+                and abs(self._latest_rgb_stamp - self._latest_depth_stamp) < 0.20
+            ):
+                # Invariant 2: Verify the depth frame physically sees the tabletop + >= 1 object!
+                q_chk = self._lookup_joints(self._latest_depth_stamp)
+                T_chk = self.kin.fk_cam_opt(q_chk)
+                boxes_chk = self._tabletop_fg_proposals(self._latest_rgb, self._latest_depth, self._camera_info, T_chk)
+                if len(boxes_chk) >= 1:
+                    print(
+                        f"[Sam3GraspNode] Synced OBSERVE_8 frame verified! "
+                        f"sim_clock={self._sim_clock_sec:.2f}s rgb={self._latest_rgb_stamp:.2f}s "
+                        f"depth={self._latest_depth_stamp:.2f}s proposals={len(boxes_chk)}",
+                        flush=True,
+                    )
+                    break
+            time.sleep(0.08)
         if not self.app.should_exit_session():
-            self.build_initial_sam3_inventory(min_rgb_stamp=self._latest_rgb_stamp)
+            self.build_initial_sam3_inventory(min_rgb_stamp=min_stamp - 0.05)
         self.app.set_phase(f"{SCENE_MODES[self.scene_mode]} — Ready for command!")
 
     def _depth_to_world_pts(self, depth: np.ndarray, K: np.ndarray, T_w_c: np.ndarray, mask: np.ndarray = None) -> np.ndarray:
