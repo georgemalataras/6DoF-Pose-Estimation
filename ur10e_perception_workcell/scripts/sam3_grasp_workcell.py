@@ -781,6 +781,8 @@ class Sam3GraspSessionNode(Node):
         self.app.stop_cmd_ev.clear()
         self.app.set_command_running_ui(True)
         self.grasp_markers_data.clear()
+        for sk in ("s1", "s2", "s3", "s4"):
+            self.app.set_stage(sk, "Waiting...", "#94a3b8")
         model_key = self.app.selected_model.get()
         self.grasp_model = model_key
 
@@ -839,12 +841,14 @@ class Sam3GraspSessionNode(Node):
             if self._inv_centers:
                 row_tag = min(self._inv_centers, key=lambda it: float(np.linalg.norm(it[1] - c_world_0)))[0]
 
-            # Show target-only mask in UI
+            # Show target-only mask + tight BB in UI (and keep BB+mask visible throughout 9-view scan!)
+            lbl_txt = f"{row_tag or gt_pid} ({sam3_score:.2f})"
             vis0 = rgb0.copy()
             vis0[mask0] = (0.45 * vis0[mask0] + 0.55 * np.array([16, 185, 129])).astype(np.uint8)
             cv2.rectangle(vis0, (bbox0[0], bbox0[1]), (bbox0[2], bbox0[3]), (239, 68, 68), 2)
+            cv2.putText(vis0, lbl_txt, (bbox0[0] + 2, max(16, bbox0[1] - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.50, (255, 255, 255), 2, cv2.LINE_AA)
             self._live_cam_preview = False
-            self.app.push_live_image(vis0, title=f"SAM 3 Target Mask (score={sam3_score:.2f})")
+            self.app.push_live_image(vis0, title=f"SAM 3 Target Mask & BB — {lbl_txt}")
 
             # Stage 2: 9-View RGB-D Multi-View Scan -> Open3D + FoundationPose (Model-Free 6D Pose Eval)
             self.app.current_process = "Multi-View Scan + FoundationPose"
@@ -854,7 +858,6 @@ class Sam3GraspSessionNode(Node):
             scene_pts_0 = self._depth_to_world_pts(depth0, K0, T_w_c0, mask=None)
 
             scan_wps = [SWEEP_ARC[0], SWEEP_ARC[1], SWEEP_ARC[2], SWEEP_ARC[3], SWEEP_ARC[4], SWEEP_ARC[5], SWEEP_ARC[6], POSES["OBSERVE_8"]]
-            self._live_cam_preview = True
             for w_idx, wp in enumerate(scan_wps, start=2):
                 if self.app.stop_cmd_ev.is_set() or self.app.should_exit_session():
                     self.send_trajectory([POSES["OBSERVE_8"]], sec_per_wp=1.8, wait=True)
@@ -891,6 +894,14 @@ class Sam3GraspSessionNode(Node):
                             if int(mi.sum()) > 80:
                                 views.append((rgbi, depthi, mi, Ki, T_w_ci))
                                 all_obj_pts.append(pw[mi])
+                                # Render live target mask + tight bounding box on every scan view
+                                vis_i = rgbi.copy()
+                                vis_i[mi] = (0.45 * vis_i[mi] + 0.55 * np.array([16, 185, 129])).astype(np.uint8)
+                                ys_i, xs_i = np.where(mi)
+                                bx1, by1, bx2, by2 = int(xs_i.min()), int(ys_i.min()), int(xs_i.max()), int(ys_i.max())
+                                cv2.rectangle(vis_i, (bx1, by1), (bx2, by2), (239, 68, 68), 2)
+                                cv2.putText(vis_i, row_tag or gt_pid, (bx1 + 2, max(16, by1 - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (255, 255, 255), 2, cv2.LINE_AA)
+                                self.app.push_live_image(vis_i, title=f"9-View Scan ({w_idx}/9) — Target Mask & BB ({row_tag or gt_pid})")
 
             self._live_cam_preview = False
             fused_obj_pts = np.vstack(all_obj_pts)
