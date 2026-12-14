@@ -26,7 +26,9 @@ cleanup_procs() {
     pkill -9 -f "rviz2" 2>/dev/null || true
     pkill -9 -f "perception_pick_and_place" 2>/dev/null || true
     pkill -9 -f "foundationpose_pick_and_place" 2>/dev/null || true
+    pkill -9 -f "tracking_reid_experiment" 2>/dev/null || true
     pkill -9 -f "foundationpose_server" 2>/dev/null || true
+    pkill -9 -f "megapose_server" 2>/dev/null || true
     pkill -9 -f "collect_dataset" 2>/dev/null || true
 }
 

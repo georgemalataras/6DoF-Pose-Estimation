@@ -18,6 +18,7 @@ def generate_launch_description():
     run_script = LaunchConfiguration("run_script")
     observe_only = LaunchConfiguration("observe_only")
     script_delay = LaunchConfiguration("script_delay")
+    experiment_script = LaunchConfiguration("experiment_script")
 
     declare_gazebo_gui = DeclareLaunchArgument(
         "gazebo_gui",
@@ -47,6 +48,12 @@ def generate_launch_description():
         "script_delay",
         default_value="6.0",
         description="Delay in seconds before starting motion sequence to let Gazebo and MoveIt initialize",
+    )
+
+    declare_experiment_script = DeclareLaunchArgument(
+        "experiment_script",
+        default_value="tracking_reid_experiment.py",
+        description="Experiment node executable to launch",
     )
 
     cube_x = LaunchConfiguration("cube_x")
@@ -106,15 +113,14 @@ def generate_launch_description():
         actions=[planning_scene_publisher_node],
     )
 
-    # 3. Vision-Guided Motion Planning Sequence Node (NVIDIA FoundationPose)
+    # 3. Vision-Guided Tracking & Re-ID Experiment Node (NVIDIA FoundationPose)
     perception_pick_and_place_node = Node(
         package="ur10e_perception_workcell",
-        executable="foundationpose_pick_and_place.py",
-        name="ur10e_foundationpose_pick_place_node",
+        executable=experiment_script,
+        name="ur10e_tracking_reid_experiment",
         output="screen",
         parameters=[
             {"use_sim_time": True},
-            {"observe_only": ParameterValue(observe_only, value_type=bool)},
         ],
     )
 
@@ -150,6 +156,7 @@ def generate_launch_description():
             declare_run_script,
             declare_observe_only,
             declare_script_delay,
+            declare_experiment_script,
             declare_cube_x,
             declare_cube_y,
             sim_launch,

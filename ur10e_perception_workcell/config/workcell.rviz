@@ -8,24 +8,6 @@ Panels:
         - /RobotModel1
       Splitter Ratio: 0.5
     Tree Height: 600
-  - Class: rviz_common/Selection
-    Name: Selection
-  - Class: rviz_common/Tool Properties
-    Expanded:
-      - /2D Goal Pose1
-      - /Publish Point1
-    Name: Tool Properties
-    Splitter Ratio: 0.5886790156364441
-  - Class: rviz_common/Views
-    Expanded:
-      - /Current View1
-    Name: Views
-    Splitter Ratio: 0.5
-  - Class: rviz_common/Time
-    Experimental: false
-    Name: Time
-    SyncMode: 0
-    SyncSource: ""
 Visualization Manager:
   Class: ""
   Displays:
@@ -76,10 +58,10 @@ Visualization Manager:
     - Class: rviz_default_plugins/TF
       Enabled: true
       Filter (blacklist): ""
-      Filter (whitelist): "world|base_link|tool0|tcp_link|wrist_camera_link|wrist_camera_optical_frame|part_bracket_small|part_hinge|part_lindapter|part_clamping_bar|part_square_nut|part_hinge_cover"
-      Frame Timeout: 15
+      Filter (whitelist): "world|base_link|tool0|tcp_link|wrist_camera_link|wrist_camera_optical_frame|part_.*|t2_.*|t3_.*|vlm_target_.*"
+      Frame Timeout: 1.5
       Frames:
-        All Enabled: false
+        All Enabled: true
       Marker Scale: 0.25
       Name: TF
       Show Arrows: true
@@ -90,7 +72,7 @@ Visualization Manager:
       Update Interval: 0
       Value: true
     - Class: moveit_rviz_plugin/PlanningScene
-      Enabled: true
+      Enabled: false
       Move Group Namespace: ""
       Name: PlanningScene
       Planning Scene Topic: /monitored_planning_scene
@@ -106,53 +88,11 @@ Visualization Manager:
         Attached Body Color: 240; 25; 25
         Robot Alpha: 1.0
         Show Robot Collision: false
-        Show Robot Visual: true
-      Value: true
-    - Alpha: 1
-      Autocompute Intensity Bounds: true
-      Class: rviz_default_plugins/PointCloud2
-      Color: 255; 40; 40
-      Color Transformer: RGB8
-      Decay Time: 0
-      Enabled: true
-      Name: ICP Target Cloud (Camera 3D)
-      Position Transformer: XYZ
-      Selectable: true
-      Size (Pixels): 4
-      Size (m): 0.004
-      Style: Spheres
-      Topic:
-        Depth: 5
-        Durability Policy: Volatile
-        History Policy: Keep Last
-        Reliability Policy: Reliable
-        Value: /icp/target_cloud
-      Use Fixed Frame: true
-      Value: true
-    - Alpha: 1
-      Autocompute Intensity Bounds: true
-      Class: rviz_default_plugins/PointCloud2
-      Color: 40; 190; 255
-      Color Transformer: RGB8
-      Decay Time: 0
-      Enabled: true
-      Name: ICP Source Cloud (CAD Model)
-      Position Transformer: XYZ
-      Selectable: true
-      Size (Pixels): 4
-      Size (m): 0.004
-      Style: Spheres
-      Topic:
-        Depth: 5
-        Durability Policy: Volatile
-        History Policy: Keep Last
-        Reliability Policy: Reliable
-        Value: /icp/source_cloud
-      Use Fixed Frame: true
-      Value: true
+        Show Robot Visual: false
+      Value: false
     - Class: rviz_default_plugins/MarkerArray
-      Enabled: true
-      Name: Workcell CAD Parts (Always Visible)
+      Enabled: false
+      Name: Workcell CAD Parts
       Namespaces:
         {}
       Topic:
@@ -161,7 +101,7 @@ Visualization Manager:
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /workcell/parts_visual
-      Value: true
+      Value: false
     - Class: rviz_default_plugins/MarkerArray
       Enabled: true
       Name: FoundationPose 3D Boxes & Labels
@@ -175,7 +115,7 @@ Visualization Manager:
         Value: /foundationpose/markers
       Value: true
     - Class: rviz_default_plugins/Image
-      Enabled: true
+      Enabled: false
       Max Value: 1
       Median window: 5
       Min Value: 0
@@ -187,9 +127,9 @@ Visualization Manager:
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /wrist_camera/image
-      Value: true
+      Value: false
     - Class: rviz_default_plugins/Image
-      Enabled: true
+      Enabled: false
       Max Value: 1
       Median window: 5
       Min Value: 0
@@ -201,7 +141,7 @@ Visualization Manager:
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /wrist_camera/depth_image
-      Value: true
+      Value: false
     - Alpha: 1
       Autocompute Intensity Bounds: true
       Class: rviz_default_plugins/PointCloud2
@@ -219,21 +159,9 @@ Visualization Manager:
         Depth: 5
         Durability Policy: Volatile
         History Policy: Keep Last
-        Reliability Policy: Best Effort
-        Value: /wrist_camera/points
-      Use Fixed Frame: true
-      Value: true
-    - Class: rviz_default_plugins/MarkerArray
-      Enabled: true
-      Name: ICP CAD Mesh & Correspondences
-      Namespaces:
-        {}
-      Topic:
-        Depth: 5
-        Durability Policy: Volatile
-        History Policy: Keep Last
         Reliability Policy: Reliable
-        Value: /icp/markers
+        Value: /wrist_camera/active_points
+      Use Fixed Frame: true
       Value: true
   Enabled: true
   Global Options:

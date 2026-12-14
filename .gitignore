@@ -80,3 +80,6 @@ runs/
 # ==========================================
 .DS_Store
 Thumbs.db
+
+# Local backups of previous experiment runs
+benchmark_logs_backup*/
