@@ -646,7 +646,7 @@ class Sam3GraspSessionNode(Node):
                 "mask_ppm": rgb_to_ppm(crop, 40, 30),
                 "gt_name": gt_label,
                 "role": role_txt,
-                "qwen_title": labels_map.get(k + 1, tag),
+                "qwen_title": labels_map.get(tag, f"object {k + 1}"),
                 "bbox": b,
             })
 
@@ -773,7 +773,16 @@ class Sam3GraspSessionNode(Node):
             fused_obj_pts = fused_obj_pts[np.linalg.norm(fused_obj_pts - med, axis=1) < 0.12]
 
             # FoundationPose Model-Free Registration -> TransErr & ADD-S -> Pose-Predicted Graspable
-            fp_res = cadless_rpc({"cmd": "reconstruct_and_estimate", "views": views, "obj_name": gt_pid}, timeout=90.0)["result"]
+            fp_frames = [{"rgb": v[0], "depth": v[1], "K": v[3], "T_world_cam": v[4]} for v in views]
+            fp_masks = [v[2].astype(bool) for v in views]
+            fp_results = cadless_rpc({
+                "cmd": "reconstruct_and_estimate",
+                "frames": fp_frames,
+                "objects": [{"obj_idx": 0, "masks": fp_masks}],
+                "eval_frame_idx": -1,
+                "iteration": 5,
+            }, timeout=120.0).get("results", [])
+            fp_res = fp_results[0] if fp_results else {"ok": False, "error": "empty results"}
             pose_pred_ok = False
             metrics_txt = "FP failed"
             if fp_res.get("ok"):
