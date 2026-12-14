@@ -172,6 +172,18 @@ class UR10eGraspKinematics(UR10eCamKinematics):
         return q.tolist(), ok
 
 
+class CameraSubNode(Node):
+    """Dedicated starvation-free ROS 2 node ONLY for RGB, Depth & CameraInfo (zero /clock or /joint_states load!)."""
+
+    def __init__(self, parent_node):
+        super().__init__(f"sam3_cam_sub_{int(time.time()) % 10000}")
+        self._parent = parent_node
+        qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+        self.create_subscription(Image, "/wrist_camera/image", parent_node._on_rgb, qos)
+        self.create_subscription(Image, "/wrist_camera/depth_image", parent_node._on_depth, qos)
+        self.create_subscription(CameraInfo, "/wrist_camera/camera_info", parent_node._on_info, qos)
+
+
 class Sam3GraspSessionNode(Node):
     """ROS 2 session node: SAM 3 + Qwen2.5-VL + FoundationPose + 3 Grasp Models + UR10e Pick & Lift."""
 
@@ -208,12 +220,13 @@ class Sam3GraspSessionNode(Node):
         self._inv_centers = []
 
         qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
-        self.create_subscription(Image, "/wrist_camera/image", self._on_rgb, qos)
-        self.create_subscription(Image, "/wrist_camera/depth_image", self._on_depth, qos)
-        self.create_subscription(CameraInfo, "/wrist_camera/camera_info", self._on_info, qos)
         self.create_subscription(PointCloud2, "/wrist_camera/points", self._on_points, qos)
         self.create_subscription(JointState, "/joint_states", self._on_joints, 1)
         self.create_subscription(Clock, "/clock", self._on_clock, qos)
+
+        # Dedicated camera node spun on its OWN executor thread so /clock (1000Hz) & /joint_states (500Hz)
+        # can NEVER starve or delay /wrist_camera/image or /wrist_camera/depth_image!
+        self._cam_node = CameraSubNode(self)
 
         self._traj_client = ActionClient(self, FollowJointTrajectory, "/joint_trajectory_controller/follow_joint_trajectory")
         self._grip_client = ActionClient(self, FollowJointTrajectory, "/robotiq_gripper_controller/follow_joint_trajectory")
@@ -225,17 +238,31 @@ class Sam3GraspSessionNode(Node):
         self._viz_thread.start()
         self._spin_thread = threading.Thread(target=self._ros_spin_loop, daemon=True)
         self._spin_thread.start()
+        self._cam_spin_thread = threading.Thread(target=self._cam_spin_loop, daemon=True)
+        self._cam_spin_thread.start()
 
     def _ros_spin_loop(self):
-        """Dedicated ROS 2 spin thread so RGB, Depth, PointCloud2 & JointStates NEVER starve or lag."""
+        """Dedicated ROS 2 spin thread for robot joints, clock, actions & pointcloud."""
         while not self._viz_stop and not self.app.should_exit_session() and rclpy.ok():
             try:
-                rclpy.spin_once(self, timeout_sec=0.02)
+                rclpy.spin_once(self, timeout_sec=0.01)
             except Exception:
-                time.sleep(0.02)
+                time.sleep(0.01)
+
+    def _cam_spin_loop(self):
+        """Dedicated zero-starvation spin thread EXCLUSIVELY for RGB + Depth + CameraInfo."""
+        while not self._viz_stop and not self.app.should_exit_session() and rclpy.ok():
+            try:
+                rclpy.spin_once(self._cam_node, timeout_sec=0.01)
+            except Exception:
+                time.sleep(0.01)
 
     def stop_viz(self):
         self._viz_stop = True
+        try:
+            self._cam_node.destroy_node()
+        except Exception:
+            pass
 
     def _on_clock(self, msg: Clock):
         self._sim_clock_sec = msg.clock.sec + msg.clock.nanosec * 1e-9
