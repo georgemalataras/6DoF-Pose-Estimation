@@ -300,7 +300,8 @@ class Sam3GraspSessionNode(Node):
         if all(j in name_to_pos for j in JOINT_NAMES):
             q = [name_to_pos[j] for j in JOINT_NAMES]
             self._current_joints = q
-            st = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+            # Always stamp with Gazebo /clock sim_time so it matches camera frame stamps!
+            st = self._sim_clock_sec if self._sim_clock_sec > 0.0 else (msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9)
             self._joint_history.append((st, q))
             if len(self._joint_history) > 80:
                 self._joint_history.pop(0)
@@ -308,7 +309,10 @@ class Sam3GraspSessionNode(Node):
     def _lookup_joints(self, stamp: float):
         if not self._joint_history:
             return self._current_joints
-        return min(self._joint_history, key=lambda x: abs(x[0] - stamp))[1]
+        best_st, best_q = min(self._joint_history, key=lambda x: abs(x[0] - stamp))
+        if abs(best_st - stamp) > 5.0 and self._current_joints is not None:
+            return list(self._current_joints)
+        return best_q
 
     def _viz_keepalive_loop(self):
         while not self._viz_stop and not self.app.should_exit_session():

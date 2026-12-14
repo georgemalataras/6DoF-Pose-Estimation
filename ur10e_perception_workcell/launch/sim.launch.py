@@ -114,6 +114,9 @@ def generate_launch_description():
             " ",
             "gripper_type:=",
             gripper_type,
+            " ",
+            "include_legacy_detach:=",
+            spawn_default_parts,
         ]
     )
 

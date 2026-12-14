@@ -5,6 +5,7 @@
   <xacro:arg name="ur_type" default="ur10e"/>
   <xacro:arg name="tf_prefix" default=""/>
   <xacro:arg name="gripper_type" default="robotiq_2f85"/>
+  <xacro:arg name="include_legacy_detach" default="true"/>
   <xacro:arg name="include_gripper_ros2_control" default="false"/>
   <xacro:arg name="use_fake_hardware" default="true"/>
   <xacro:arg name="sim_gazebo" default="false"/>
@@ -479,7 +480,8 @@
       </sensor>
     </gazebo>
 
-    <!-- Detachable Joint Systems for picking and placing any of the 6 CAD parts in Gazebo -->
+    <!-- Detachable Joint Systems ONLY when legacy default parts are spawned -->
+    <xacro:if value="$(arg include_legacy_detach)">
     <gazebo>
       <plugin filename="gz-sim-detachable-joint-system" name="gz::sim::systems::DetachableJoint">
         <parent_link>$(arg tf_prefix)wrist_3_link</parent_link>
@@ -496,6 +498,7 @@
         <attach_topic>/part_hinge_cover/attach</attach_topic>
       </plugin>
     </gazebo>
+    </xacro:if>
   </xacro:if>
 
 </robot>
