@@ -464,6 +464,8 @@ class CadlessSam2FoundationPoseEngine:
             v_colors = np.hstack([vc, np.full((len(vc), 1), 255, dtype=np.uint8)])
 
         tmesh = trimesh.Trimesh(vertices=verts, faces=faces, vertex_colors=v_colors, process=True)
+        if tmesh.bounds is None or len(tmesh.vertices) < 15 or len(tmesh.faces) < 10 or float(np.max(tmesh.extents)) < 0.008:
+            return None
         center = 0.5 * (tmesh.bounds[0] + tmesh.bounds[1])
         tmesh.apply_translation(-center)
         return tmesh

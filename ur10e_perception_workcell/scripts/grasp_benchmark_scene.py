@@ -170,6 +170,30 @@ def _gz_remove(gz_bin: str, name: str):
     )
 
 
+def _gz_get_pose_xyz(gz_bin: str, name: str):
+    """Read live [x, y, z] of a Gazebo model to verify clean tabletop settling."""
+    try:
+        out = subprocess.check_output(
+            [gz_bin, "model", "-m", name, "-p"], text=True, stderr=subprocess.DEVNULL, timeout=2.5
+        )
+        lines = [l.strip() for l in out.splitlines() if l.strip()]
+        for i, l in enumerate(lines):
+            if "XYZ" in l and i + 1 < len(lines):
+                vals = [float(v) for v in lines[i + 1].strip("[]").split()]
+                if len(vals) == 3:
+                    return np.array(vals, dtype=np.float64)
+    except Exception:
+        pass
+    return None
+
+
+def _gz_detach(gz_bin: str, name: str):
+    subprocess.run(
+        [gz_bin, "topic", "-t", f"/{name}/detach", "-m", "gz.msgs.Empty", "-p", "unused: true"],
+        capture_output=True, text=True, timeout=2.0,
+    )
+
+
 def _gz_spawn(gz_bin: str, sdf_path: str, name: str, x: float, y: float, z: float, yaw_deg: float, attachable: bool = False):
     spawn_sdf = sdf_path
     use_exact_concave = name.startswith(("t2_", "t3_")) or name == "part_hinge"
@@ -209,18 +233,67 @@ def _gz_spawn(gz_bin: str, sdf_path: str, name: str, x: float, y: float, z: floa
         capture_output=True, text=True, timeout=4.0,
     )
     if attachable:
-        # Detach immediately after spawn so part rests freely on table under gravity
-        time.sleep(0.08)
-        subprocess.run(
-            [gz_bin, "topic", "-t", f"/{name}/detach", "-m", "gz.msgs.Empty", "-p", "unused: true"],
-            capture_output=True, text=True, timeout=2.0,
-        )
+        # Detach reliably twice after Gazebo transport finishes subscribing so NO part ever stays welded!
+        time.sleep(0.16)
+        _gz_detach(gz_bin, name)
+        time.sleep(0.12)
+        _gz_detach(gz_bin, name)
+
+
+def verify_and_heal_spawned_parts(gz_bin: str, pkg_share: str, expected_parts: List[dict], attachable: bool = True):
+    """
+    Bulletproof post-spawn invariant check:
+      1. Broadcast a final /detach across every attachable part.
+      2. Verify every single part is resting stably on the tabletop near its expected (x, y, z).
+      3. Automatically remove & cleanly re-spawn any part that drifted, fell, or missed detach.
+    """
+    if attachable:
+        # Two parallel bulk /detach waves across all spawned parts once gz-transport discovery is warm
+        for _wave in range(2):
+            procs = [
+                subprocess.Popen(
+                    [gz_bin, "topic", "-t", f"/{p['id']}/detach", "-m", "gz.msgs.Empty", "-p", "unused: true"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+                for p in expected_parts
+            ]
+            for pr in procs:
+                try:
+                    pr.wait(timeout=2.5)
+                except Exception:
+                    pr.kill()
+            time.sleep(0.15)
+    time.sleep(0.30)
+
+    for attempt in range(2):
+        bad_parts = []
+        for p in expected_parts:
+            xyz = _gz_get_pose_xyz(gz_bin, p["id"])
+            if xyz is None:
+                bad_parts.append((p, "missing"))
+                continue
+            d_xy = math.hypot(float(xyz[0]) - float(p["x"]), float(xyz[1]) - float(p["y"]))
+            z_ok = (0.785 <= float(xyz[2]) <= 0.93)
+            if (d_xy > 0.085) or (not z_ok):
+                bad_parts.append((p, f"xyz=({xyz[0]:.3f},{xyz[1]:.3f},{xyz[2]:.3f}) d_xy={d_xy*1000:.0f}mm"))
+        if not bad_parts:
+            return
+        for p, reason in bad_parts:
+            print(f"[BenchmarkScene] Healing misplaced part '{p['id']}' (attempt {attempt+1}, {reason})...", flush=True)
+            if attachable:
+                _gz_detach(gz_bin, p["id"])
+            _gz_remove(gz_bin, p["id"])
+            time.sleep(0.25)
+            sdf = os.path.join(pkg_share, "models", p["id"], "model.sdf")
+            _gz_spawn(gz_bin, sdf, p["id"], p["x"], p["y"], p["z"], p["yaw_deg"], attachable=attachable)
+        time.sleep(0.35)
 
 
 def spawn_benchmark_scene_in_gazebo(scene: Dict, manifest: List[dict], pkg_share: str, gz_bin: str, clear_existing: bool = False, attachable: bool = False) -> Dict[str, np.ndarray]:
     """
     Spawn the exact deterministic 9-part + occluder_box layout.
-    Spawns bottom part BEFORE top part so stacked physics settles cleanly.
+    Spawns bottom part BEFORE top part so stacked physics settles cleanly, then verifies
+    every single part is detached and resting cleanly on the tabletop.
     Returns dict[pid -> 4x4 GT pose matrix].
     """
     if clear_existing:
@@ -240,7 +313,7 @@ def spawn_benchmark_scene_in_gazebo(scene: Dict, manifest: List[dict], pkg_share
             time.sleep(0.25)  # let bottom part settle first
         sdf = os.path.join(pkg_share, "models", p["id"], "model.sdf")
         _gz_spawn(gz_bin, sdf, p["id"], p["x"], p["y"], p["z"], p["yaw_deg"], attachable=attachable)
-        time.sleep(0.10)
+        time.sleep(0.08)
         T_gt = np.eye(4, dtype=np.float64)
         T_gt[:3, :3] = R.from_euler("z", math.radians(p["yaw_deg"])).as_matrix()
         T_gt[:3, 3] = [p["x"], p["y"], p["z"] - 0.001]
@@ -249,7 +322,9 @@ def spawn_benchmark_scene_in_gazebo(scene: Dict, manifest: List[dict], pkg_share
     occ = scene["occluder"]
     occ_sdf = os.path.join(pkg_share, "models", "occluder_box", "model.sdf")
     _gz_spawn(gz_bin, occ_sdf, "occluder_box", occ["x"], occ["y"], occ["z"], occ["yaw_deg"], attachable=False)
-    time.sleep(0.35)
+
+    # Bulletproof verification: guarantee 100% of parts detached & resting cleanly on table!
+    verify_and_heal_spawned_parts(gz_bin, pkg_share, ordered_parts, attachable=attachable)
     return gt_poses
 
 

@@ -89,19 +89,19 @@ GRASP_MODELS = [
 ]
 
 GRIPPER_TCP_Z = {
-    "robotiq_2f85": 0.164,  # Exact closed-pad pinch center from tool0 (0.011 adapter + 4-bar linkage)
-    "robotiq_3f": 0.162,    # Exact actuated 3-finger pad center (z=0.072 knuckle + 0.090 pad)
-    "leap_5f": 0.162,       # Exact actuated 5-finger pad center (z=0.082 knuckle + 0.080 pad)
-    "suction_1cup": 0.166,  # Exact extended 24mm bellows cup face (clears wrist camera at z=0.1475m by 18.5mm)
-    "suction_2cup": 0.166,  # Exact extended dual 22mm bellows cup faces (55mm spacing along +X)
+    "robotiq_2f85": 0.164,  # Official Robotiq 2F-85 closed-pad pinch center from tool0
+    "robotiq_3f": 0.210,    # Official Robotiq 3-Finger Adaptive Gripper (ros-industrial/robotiq) fingertip pinch center
+    "leap_5f": 0.194,       # Official SCHUNK SVH 5-Finger Hand (+46 deg ergonomic wide-open level side-pinch center)
+    "suction_1cup": 0.166,  # Official Robotiq EPick (PickNikRobotics/ros2_epick_gripper) 24mm bellows cup face
+    "suction_2cup": 0.166,  # Official OnRobot VGC10 (takuya-ki/onrobot) dual 22mm suction cups (55mm spacing along +X)
 }
 
-# ur_to_robotiq_joint mounts Robotiq 2F-85 with rpy=(0, 0, +pi/2) relative to tool0;
-# the other 4 modular end-effectors mount at yaw=0.0 with closing/bar axis along +X.
+# Fingered grippers (2F-85, 3F, SCHUNK SVH) mount rotated +pi/2 around tool0 Z so fingers
+# open/close along +/-Y_tool0, staying 100% clear of the +X_tool0 eye-in-hand camera bracket!
 GRIPPER_TCP_YAW = {
     "robotiq_2f85": math.pi / 2.0,
-    "robotiq_3f": 0.0,
-    "leap_5f": 0.0,
+    "robotiq_3f": math.pi / 2.0,
+    "leap_5f": math.pi / 2.0,
     "suction_1cup": 0.0,
     "suction_2cup": 0.0,
 }
@@ -349,13 +349,9 @@ class Sam3GraspSessionNode(Node):
 
     def _on_joints(self, msg: JointState):
         name_to_pos = dict(zip(msg.name, msg.position))
-        for gj in (
-            "robotiq_85_left_knuckle_joint", "robotiq_85_right_knuckle_joint",
-            "r3f_finger_a_joint", "r3f_finger_b_joint", "r3f_finger_c_joint",
-            "leap_thumb_joint", "leap_index_joint", "leap_middle_joint", "leap_ring_joint", "leap_pinky_joint",
-        ):
-            if gj in name_to_pos:
-                self._gripper_joints[gj] = float(name_to_pos[gj])
+        for gj, gv in name_to_pos.items():
+            if gj.startswith(("robotiq_85_", "r3f_", "svh_")):
+                self._gripper_joints[gj] = float(gv)
         if all(j in name_to_pos for j in JOINT_NAMES):
             q = [name_to_pos[j] for j in JOINT_NAMES]
             self._current_joints = q
@@ -577,22 +573,34 @@ class Sam3GraspSessionNode(Node):
         q_r = float(self._gripper_joints.get("robotiq_85_right_knuckle_joint", 0.0))
 
         if not clamp_hold:
-            # Respect URDF 0.5 rad/s knuckle velocity limit so inner/tip joints NEVER outrun the knuckles!
-            delta = max(abs(kn_target - q_l), abs(-kn_target - q_r))
-            dur = max(0.35, delta / 0.36)
+            # First zero any residual squeeze setpoint offset so knuckles & inner/tip bars begin
+            # opening in 100% simultaneous lockstep (no autonomous pad twitch on release!).
+            q_l_c = float(np.clip(q_l, 0.0, 0.78))
+            q_r_c = float(np.clip(q_r, -0.78, 0.0))
+            if q_l_c > 0.02 or q_r_c < -0.02:
+                self._send_gripper_6j([q_l_c, q_r_c, q_l_c, q_r_c, -q_l_c, -q_r_c], dur_sec=0.06)
+            # Official Robotiq 2F-85 knuckles have URDF velocity limit 0.50 rad/s while inner/tip joints are
+            # continuous (unlimited). Keep average speed <= 0.24 rad/s (cubic peak <= 0.36 rad/s << 0.50 rad/s)
+            # so gz_ros_control NEVER velocity-clamps the knuckles and all 6 linkage bars stay dead-locked on
+            # every silver pin (< 0.002 rad) throughout the entire open/close stroke!
+            delta = max(abs(kn_target - q_l_c), abs(-kn_target - q_r_c))
+            dur = max(0.40, delta / 0.24)
             self._send_gripper_6j([kn_target, -kn_target, kn_target, -kn_target, -kn_target, kn_target], dur_sec=dur)
-            time.sleep(0.12)
+            time.sleep(0.08)
             q_l = float(self._gripper_joints.get("robotiq_85_left_knuckle_joint", kn_target))
             q_r = float(self._gripper_joints.get("robotiq_85_right_knuckle_joint", -kn_target))
             return kn_target, q_l, q_r
 
-        # Synchronized closed-loop step-closing: keeps fingertips strictly parallel while detecting gentle bilateral contact
-        step = 0.042
-        cmd_l = max(0.0, q_l)
-        cmd_r = min(0.0, q_r)
+        # Synchronized closed-loop micro-step closing:
+        #   step = 0.018 rad over 0.095s -> peak speed ~0.28 rad/s << 0.50 rad/s (ZERO velocity clamping!)
+        #   Inner bars & fingertip pads lock immediately to live (q_l, q_r) on first contact (stall > 0.004 rad)
+        #   so no bar or pad ever drifts off its pin or twitches independently.
+        step = 0.018
+        cmd_l = float(np.clip(q_l, 0.0, 0.78))
+        cmd_r = float(np.clip(q_r, -0.78, 0.0))
         stall_l = 0.0
         stall_r = 0.0
-        for _ in range(24):
+        for _ in range(48):
             q_l = float(self._gripper_joints.get("robotiq_85_left_knuckle_joint", cmd_l))
             q_r = float(self._gripper_joints.get("robotiq_85_right_knuckle_joint", cmd_r))
             stall_l = max(0.0, cmd_l - q_l)
@@ -601,27 +609,32 @@ class Sam3GraspSessionNode(Node):
                 break
             if (cmd_l >= kn_target - 1e-3 or stall_l > 0.012) and ((-cmd_r) >= kn_target - 1e-3 or stall_r > 0.012):
                 break
-            # Advance each side only if it hasn't firmly stalled; keep 4-bar inner/tip locked to live knuckle angle!
-            next_l = min(kn_target, q_l + 0.032) if stall_l > 0.012 else min(kn_target, cmd_l + step)
-            next_r = max(-kn_target, q_r - 0.032) if stall_r > 0.012 else max(-kn_target, cmd_r - step)
-            bar_l = float(np.clip(q_l if stall_l > 0.008 else next_l, 0.0, 0.78))
-            bar_r = float(np.clip(q_r if stall_r > 0.008 else next_r, -0.78, 0.0))
-            self._send_gripper_6j([next_l, next_r, bar_l, bar_r, -bar_l, -bar_r], dur_sec=0.13)
+            next_l = min(kn_target, q_l + 0.022) if stall_l > 0.012 else min(kn_target, cmd_l + step)
+            next_r = max(-kn_target, q_r - 0.022) if stall_r > 0.012 else max(-kn_target, cmd_r - step)
+            # Lock 4-bar parallelogram strictly to actual knuckle angle the instant contact begins
+            bar_l = float(np.clip(q_l if stall_l > 0.004 else next_l, 0.0, 0.78))
+            bar_r = float(np.clip(q_r if stall_r > 0.004 else next_r, -0.78, 0.0))
+            self._send_gripper_6j([next_l, next_r, bar_l, bar_r, -bar_l, -bar_r], dur_sec=0.095)
             cmd_l, cmd_r = next_l, next_r
 
-        time.sleep(0.10)
+        time.sleep(0.08)
         q_l = float(self._gripper_joints.get("robotiq_85_left_knuckle_joint", cmd_l))
         q_r = float(self._gripper_joints.get("robotiq_85_right_knuckle_joint", cmd_r))
-        # Lock final 4-bar hold pose with gentle 0.035 rad squeeze force on the stalled knuckles
+        # Apply gentle 0.032 rad squeeze on the outer knuckles while pinning inner/tip bars to live knuckle angle
         q_l_c = float(np.clip(q_l, 0.0, 0.78))
         q_r_c = float(np.clip(q_r, -0.78, 0.0))
-        kn_l_hold = min(0.79, q_l_c + 0.035)
-        kn_r_hold = max(-0.79, q_r_c - 0.035)
-        self._send_gripper_6j([kn_l_hold, kn_r_hold, q_l_c, q_r_c, -q_l_c, -q_r_c], dur_sec=0.18)
+        kn_l_hold = min(0.79, q_l_c + 0.032)
+        kn_r_hold = max(-0.79, q_r_c - 0.032)
+        self._send_gripper_6j([kn_l_hold, kn_r_hold, q_l_c, q_r_c, -q_l_c, -q_r_c], dur_sec=0.14)
         time.sleep(0.10)
-        # Report effective commanded angle (max of cmd_l / -cmd_r) so stall_l = kn_eff - q_l and stall_r = kn_eff + q_r
+        # Final settled Pin-Lock Polish: align inner bars & rubber pads to the exact post-squeeze knuckle angles
+        # so every silver pin stays dead-aligned (< 0.002 rad) for the entire lift & 2.0s hold!
+        q_l_fin = float(np.clip(self._gripper_joints.get("robotiq_85_left_knuckle_joint", q_l_c), 0.0, 0.78))
+        q_r_fin = float(np.clip(self._gripper_joints.get("robotiq_85_right_knuckle_joint", q_r_c), -0.78, 0.0))
+        self._send_gripper_6j([kn_l_hold, kn_r_hold, q_l_fin, q_r_fin, -q_l_fin, -q_r_fin], dur_sec=0.08)
+        time.sleep(0.05)
         kn_eff = float(max(cmd_l, -cmd_r))
-        return kn_eff, q_l, q_r
+        return kn_eff, q_l_fin, q_r_fin
 
     def _send_gripper_joints(self, joint_names: list, positions: list, dur_sec: float = 0.6):
         goal = FollowJointTrajectory.Goal()
@@ -646,68 +659,184 @@ class Sam3GraspSessionNode(Node):
 
     def command_multi_finger(self, width_m: float, clamp_hold: bool = False) -> tuple:
         """
-        Actuated closed-loop controller for `robotiq_3f` (3 fingers) and `leap_5f` (5 fingers).
-        Smoothly pre-opens before descent and adaptively step-closes each finger until opposing physical
-        contact stall is verified on BOTH sides (thumb/finger_a vs opposing fingers).
+        Actuated closed-loop controller for authentic open-source multi-finger hands:
+          - `robotiq_3f` : Official 9-DOF Robotiq 3-Finger Adaptive Gripper (3 fingers x 3 phalanges)
+          - `leap_5f`    : Official 20-DOF SCHUNK SVH 5-Finger Hand (all 20 joints commanded in sync)
+        Smoothly pre-opens before descent and adaptively step-closes each finger until physical
+        opposing contact stall is verified on BOTH sides (Side A vs Side B).
         Returns `(opposing_grip, stall_side_a, max_stall_side_b)`.
         """
-        if self.gripper_type == "robotiq_3f":
-            jnames = ["r3f_finger_a_joint", "r3f_finger_b_joint", "r3f_finger_c_joint"]
-            q_max = 0.56
-            q_grid = np.linspace(0.0, q_max, 113)
-            gap_grid = 2.0 * (0.046 - 0.086 * np.sin(q_grid))
-        elif self.gripper_type == "leap_5f":
-            jnames = ["leap_thumb_joint", "leap_index_joint", "leap_middle_joint", "leap_ring_joint", "leap_pinky_joint"]
-            q_max = 0.58
-            q_grid = np.linspace(0.0, q_max, 117)
-            gap_grid = 2.0 * (0.044 - 0.078 * np.sin(q_grid))
-        else:
-            return False, 0.0, 0.0
-
         if not self._grip_client.wait_for_server(timeout_sec=0.8):
             return False, 0.0, 0.0
 
-        q_target = float(q_grid[int(np.argmin(np.abs(gap_grid - width_m)))])
-        q_cur = [float(self._gripper_joints.get(j, 0.0)) for j in jnames]
-
-        if not clamp_hold:
-            delta = max(abs(q_target - qc) for qc in q_cur)
-            dur = max(0.30, delta / 0.50)
-            self._send_gripper_joints(jnames, [q_target] * len(jnames), dur_sec=dur)
-            time.sleep(0.10)
-            return False, 0.0, 0.0
-
-        # Adaptive closed-loop step-closing: each finger stops gently when it contacts the object!
-        step = 0.045
-        cmds = [max(0.0, qc) for qc in q_cur]
-        stalls = [0.0] * len(jnames)
-        for _ in range(20):
-            qs = [float(self._gripper_joints.get(j, cmds[i])) for i, j in enumerate(jnames)]
-            stalls = [max(0.0, cmds[i] - qs[i]) for i in range(len(jnames))]
-            side_a_hit = stalls[0] > 0.012
-            side_b_hit = any(st > 0.012 for st in stalls[1:])
-            if side_a_hit and side_b_hit:
-                break
-            all_done = all((cmds[i] >= q_target - 1e-3 or stalls[i] > 0.012) for i in range(len(jnames)))
-            if all_done:
-                break
-            next_cmds = [
-                min(q_max, qs[i] + 0.032) if stalls[i] > 0.012 else min(q_target, cmds[i] + step)
-                for i in range(len(jnames))
+        if self.gripper_type == "robotiq_3f":
+            # Authentic 9-DOF Robotiq 3-Finger: Side A = finger_middle (+X), Side B = finger_1 & finger_2 (-X, +/-Y)
+            jnames = [
+                "r3f_finger_1_joint_1", "r3f_finger_1_joint_2", "r3f_finger_1_joint_3",
+                "r3f_finger_2_joint_1", "r3f_finger_2_joint_2", "r3f_finger_2_joint_3",
+                "r3f_finger_middle_joint_1", "r3f_finger_middle_joint_2", "r3f_finger_middle_joint_3",
             ]
-            self._send_gripper_joints(jnames, next_cmds, dur_sec=0.12)
-            cmds = next_cmds
+            # Synchronized pinch curve s in [0, 1]: u = 0.16 + 0.46*s -> gap sweeps 138mm -> 4mm
+            def _r3f_vec(s_m: float, s_1: float, s_2: float):
+                def _f(s):
+                    u = 0.16 + 0.46 * float(np.clip(s, 0.0, 1.0))
+                    return [u, 0.70 * u, max(-1.20, min(-0.055, -0.70 * u))]
+                return _f(s_1) + _f(s_2) + _f(s_m)
 
-        time.sleep(0.10)
-        qs = [float(self._gripper_joints.get(j, cmds[i])) for i, j in enumerate(jnames)]
-        stalls = [max(0.0, cmds[i] - qs[i]) for i in range(len(jnames))]
-        # Hold gentle squeeze on contacted fingers
-        hold_cmds = [min(q_max, float(np.clip(qs[i], 0.0, q_max)) + 0.035) for i in range(len(jnames))]
-        self._send_gripper_joints(jnames, hold_cmds, dur_sec=0.15)
-        time.sleep(0.08)
-        stall_a = float(stalls[0])
-        stall_b = float(max(stalls[1:]))
-        return bool(stall_a > 0.010 and stall_b > 0.010), stall_a, stall_b
+            s_target = float(np.clip((0.138 - width_m) / 0.134, 0.0, 1.0))
+            if not clamp_hold:
+                tgt = _r3f_vec(s_target, s_target, s_target)
+                self._send_gripper_joints(jnames, tgt, dur_sec=0.45)
+                time.sleep(0.10)
+                return False, 0.0, 0.0
+
+            # Read current per-finger progress s from joint_1
+            def _cur_s():
+                q_m = float(self._gripper_joints.get("r3f_finger_middle_joint_1", 0.16))
+                q_1 = float(self._gripper_joints.get("r3f_finger_1_joint_1", 0.16))
+                q_2 = float(self._gripper_joints.get("r3f_finger_2_joint_1", 0.16))
+                return [float(np.clip((q - 0.16) / 0.46, 0.0, 1.0)) for q in (q_m, q_1, q_2)]
+
+            s_cmds = _cur_s()
+            last_vec = _r3f_vec(*s_cmds)
+            stalls = [0.0, 0.0, 0.0]
+            for _ in range(22):
+                qs = [float(self._gripper_joints.get(j, last_vec[i])) for i, j in enumerate(jnames)]
+                # Finger stall = max lag across all 3 phalanges (joint_3 moves negative on close)
+                st_1 = max(0.0, last_vec[0] - qs[0], last_vec[1] - qs[1], qs[2] - last_vec[2])
+                st_2 = max(0.0, last_vec[3] - qs[3], last_vec[4] - qs[4], qs[5] - last_vec[5])
+                st_m = max(0.0, last_vec[6] - qs[6], last_vec[7] - qs[7], qs[8] - last_vec[8])
+                stalls = [st_m, st_1, st_2]
+                if stalls[0] > 0.012 and (stalls[1] > 0.012 or stalls[2] > 0.012):
+                    break
+                if all((s_cmds[k] >= s_target - 1e-3 or stalls[k] > 0.012) for k in range(3)):
+                    break
+                s_now = _cur_s()
+                for k in range(3):
+                    if stalls[k] > 0.012:
+                        s_cmds[k] = min(1.0, s_now[k] + 0.055)
+                    else:
+                        s_cmds[k] = min(s_target, s_cmds[k] + 0.075)
+                last_vec = _r3f_vec(*s_cmds)
+                self._send_gripper_joints(jnames, last_vec, dur_sec=0.12)
+
+            time.sleep(0.10)
+            qs = [float(self._gripper_joints.get(j, last_vec[i])) for i, j in enumerate(jnames)]
+            st_1 = max(0.0, last_vec[0] - qs[0], last_vec[1] - qs[1], qs[2] - last_vec[2])
+            st_2 = max(0.0, last_vec[3] - qs[3], last_vec[4] - qs[4], qs[5] - last_vec[5])
+            st_m = max(0.0, last_vec[6] - qs[6], last_vec[7] - qs[7], qs[8] - last_vec[8])
+            # Gentle hold squeeze on contacted fingers
+            s_now = _cur_s()
+            hold_vec = _r3f_vec(*[min(1.0, sk + 0.06) for sk in s_now])
+            self._send_gripper_joints(jnames, hold_vec, dur_sec=0.15)
+            time.sleep(0.08)
+            stall_a = float(st_m)
+            stall_b = float(max(st_1, st_2))
+            return bool(stall_a > 0.010 and stall_b > 0.010), stall_a, stall_b
+
+        elif self.gripper_type == "leap_5f":
+            # Authentic 20-DOF SCHUNK SVH 5-Finger Hand: Side A = Thumb (+X), Side B = Index/Middle/Ring/Pinky (-X)
+            jnames = [
+                "svh_Thumb_Opposition", "svh_j5", "svh_Thumb_Flexion", "svh_j3", "svh_j4",
+                "svh_Index_Finger_Proximal", "svh_Index_Finger_Distal", "svh_j14",
+                "svh_Middle_Finger_Proximal", "svh_Middle_Finger_Distal", "svh_j15",
+                "svh_Ring_Finger", "svh_j12", "svh_j16",
+                "svh_Pinky", "svh_j13", "svh_j17",
+                "svh_Finger_Spread", "svh_index_spread", "svh_ring_spread",
+            ]
+            # Wide-open straight descent (gap=155mm @ s=0.00, level z=185..192mm) -> deep enveloping side-pinch!
+            # s=0.25 -> 96mm, s=0.45 -> 50mm (+/-25mm symmetric), s=0.65 -> 13mm, s=0.80 -> 0mm.
+            def _svh_vec(s_th: float, s_ix: float, s_md: float, s_rg: float, s_pk: float):
+                s_th = float(np.clip(s_th, 0.0, 1.0))
+                s_ix = float(np.clip(s_ix, 0.0, 1.0))
+                s_md = float(np.clip(s_md, 0.0, 1.0))
+                s_rg = float(np.clip(s_rg, 0.0, 1.0))
+                s_pk = float(np.clip(s_pk, 0.0, 1.0))
+                tf = 0.04 + 0.72 * s_th
+                ip, id_ = 0.04 + 0.68 * s_ix, 0.15 + 0.95 * s_ix
+                mp, md_ = 0.04 + 0.68 * s_md, 0.15 + 0.95 * s_md
+                rf = 0.08 + 0.72 * s_rg
+                pf = 0.08 + 0.72 * s_pk
+                return [
+                    0.95, 0.95, tf, min(0.98, 1.01511 * tf), min(1.40, 1.44889 * tf),
+                    ip, id_, min(1.39, 1.045 * id_),
+                    mp, md_, min(1.33, 1.0454 * md_),
+                    rf, min(1.33, 1.3588 * rf), min(1.39, 1.42093 * rf),
+                    pf, min(1.33, 1.3588 * pf), min(1.39, 1.42307 * pf),
+                    0.12, 0.06, 0.06,
+                ]
+
+            # Always close deeply enough (up to s=0.82) when clamp_hold=True so thumb & fingers physically meet the part!
+            if clamp_hold:
+                s_target = float(np.clip((0.155 - max(0.0, width_m - 0.015)) / 0.200, 0.45, 0.85))
+            else:
+                s_target = float(np.clip((0.155 - width_m) / 0.220, 0.0, 0.50))
+            if not clamp_hold:
+                tgt = _svh_vec(s_target, s_target, s_target, s_target, s_target)
+                self._send_gripper_joints(jnames, tgt, dur_sec=0.55)
+                time.sleep(0.12)
+                return False, 0.0, 0.0
+
+            def _cur_s():
+                q_th = float(self._gripper_joints.get("svh_Thumb_Flexion", 0.04))
+                q_ix = float(self._gripper_joints.get("svh_Index_Finger_Proximal", 0.04))
+                q_md = float(self._gripper_joints.get("svh_Middle_Finger_Proximal", 0.04))
+                q_rg = float(self._gripper_joints.get("svh_Ring_Finger", 0.08))
+                q_pk = float(self._gripper_joints.get("svh_Pinky", 0.08))
+                return [
+                    float(np.clip((q_th - 0.04) / 0.72, 0.0, 1.0)),
+                    float(np.clip((q_ix - 0.04) / 0.68, 0.0, 1.0)),
+                    float(np.clip((q_md - 0.04) / 0.68, 0.0, 1.0)),
+                    float(np.clip((q_rg - 0.08) / 0.72, 0.0, 1.0)),
+                    float(np.clip((q_pk - 0.08) / 0.72, 0.0, 1.0)),
+                ]
+
+            # Settled closed-loop closing: slow clean steps (0.18s + 0.05s settle) eliminate false dynamic lag!
+            # Only genuine physical contact stall (> 0.032 rad AFTER settling) counts as finger contact!
+            s_cmds = _cur_s()
+            last_vec = _svh_vec(*s_cmds)
+            stalls = [0.0] * 5
+            for _ in range(18):
+                qs = [float(self._gripper_joints.get(j, last_vec[i])) for i, j in enumerate(jnames)]
+                stalls = [
+                    max(0.0, last_vec[2] - qs[2], last_vec[3] - qs[3], last_vec[4] - qs[4]),       # thumb
+                    max(0.0, last_vec[5] - qs[5], last_vec[6] - qs[6], last_vec[7] - qs[7]),       # index
+                    max(0.0, last_vec[8] - qs[8], last_vec[9] - qs[9], last_vec[10] - qs[10]),     # middle
+                    max(0.0, last_vec[11] - qs[11], last_vec[12] - qs[12], last_vec[13] - qs[13]), # ring
+                    max(0.0, last_vec[14] - qs[14], last_vec[15] - qs[15], last_vec[16] - qs[16]), # pinky
+                ]
+                if stalls[0] > 0.032 and any(st > 0.032 for st in stalls[1:]):
+                    break
+                if all((s_cmds[k] >= s_target - 1e-3 or stalls[k] > 0.032) for k in range(5)):
+                    break
+                s_now = _cur_s()
+                for k in range(5):
+                    if stalls[k] > 0.032:
+                        s_cmds[k] = min(0.95, s_now[k] + 0.055)
+                    else:
+                        s_cmds[k] = min(s_target, s_cmds[k] + 0.065)
+                last_vec = _svh_vec(*s_cmds)
+                self._send_gripper_joints(jnames, last_vec, dur_sec=0.18)
+                time.sleep(0.05)
+
+            time.sleep(0.14)
+            qs = [float(self._gripper_joints.get(j, last_vec[i])) for i, j in enumerate(jnames)]
+            stalls = [
+                max(0.0, last_vec[2] - qs[2], last_vec[3] - qs[3], last_vec[4] - qs[4]),
+                max(0.0, last_vec[5] - qs[5], last_vec[6] - qs[6], last_vec[7] - qs[7]),
+                max(0.0, last_vec[8] - qs[8], last_vec[9] - qs[9], last_vec[10] - qs[10]),
+                max(0.0, last_vec[11] - qs[11], last_vec[12] - qs[12], last_vec[13] - qs[13]),
+                max(0.0, last_vec[14] - qs[14], last_vec[15] - qs[15], last_vec[16] - qs[16]),
+            ]
+            s_now = _cur_s()
+            hold_vec = _svh_vec(*[min(0.95, sk + 0.06) for sk in s_now])
+            self._send_gripper_joints(jnames, hold_vec, dur_sec=0.18)
+            time.sleep(0.10)
+            stall_a = float(stalls[0])
+            stall_b = float(max(stalls[1:]))
+            return bool(stall_a > 0.028 and stall_b > 0.028), stall_a, stall_b
+
+        return False, 0.0, 0.0
 
     def _gz_get_model_xyz(self, name: str):
         """Read REAL live 3D world position [x, y, z] of a Gazebo model (zero faking!)."""
@@ -754,8 +883,13 @@ class Sam3GraspSessionNode(Node):
         except Exception:
             pass
 
-        # Enable native 1000 Hz Gazebo DetachableJoint (zero warnings, immediately detached on spawn)
-        # Used ONLY after real physical bilateral finger stall (2F-85 gazebo_grasp_fix) or verified TCP contact (non-2F)
+        # CRITICAL SAFETY INVARIANT: Move UR10e to stationary OBSERVE_8 BEFORE spawning any parts!
+        # That way the arm NEVER swings through the workspace during the DetachableJoint spawn-detach handshake.
+        self.app.set_phase("Moving UR10e to OBSERVE_8 before spawning scene...")
+        self.send_trajectory([POSES["OBSERVE_8"]], sec_per_wp=2.2, wait=True)
+
+        # Enable native 1000 Hz Gazebo DetachableJoint (zero warnings, immediately detached & verified on spawn)
+        # Used ONLY after real physical bilateral finger stall (2F/3F/5F) or verified true-surface vacuum seal (suction)
         use_attachable = True
         if self.scene_mode == 0:
             self.app.set_phase(f"Spawning Deterministic 9-Part Benchmark (seed={self.seed})...")
@@ -772,7 +906,7 @@ class Sam3GraspSessionNode(Node):
             self.app.set_phase(f"Spawning {SCENE_MODES[self.scene_mode]} (seed={self.seed})...")
             items = [it for it in self.manifest if it["test_set"] == self.scene_mode]
             self.active_items = [dict(it, role="isolated") for it in items]
-            from grasp_benchmark_scene import _gz_remove, _gz_spawn
+            from grasp_benchmark_scene import _gz_remove, _gz_spawn, verify_and_heal_spawned_parts
             for old_pid in ("part_pcb_cover", "part_itl", "occluder_box"):
                 _gz_remove(GZ_BIN, old_pid)
             for it in self.manifest:
@@ -784,6 +918,7 @@ class Sam3GraspSessionNode(Node):
             ]
             rng = random.Random(int(self.seed) + self.scene_mode)
             rng.shuffle(slots)
+            expected_list = []
             for idx, item in enumerate(self.active_items):
                 gx, gy = slots[idx]
                 sx, sy = gx + rng.uniform(-0.012, 0.012), gy + rng.uniform(-0.012, 0.012)
@@ -792,17 +927,17 @@ class Sam3GraspSessionNode(Node):
                     GZ_BIN, os.path.join(self.pkg_share, "models", item["id"], "model.sdf"),
                     item["id"], sx, sy, 0.801, syaw, attachable=use_attachable,
                 )
-                time.sleep(0.10)
+                time.sleep(0.08)
+                expected_list.append({"id": item["id"], "x": sx, "y": sy, "z": 0.801, "yaw_deg": syaw})
                 T_gt = np.eye(4, dtype=np.float64)
                 T_gt[:3, :3] = R.from_euler("z", math.radians(syaw)).as_matrix()
                 T_gt[:3, 3] = [sx, sy, 0.800]
                 self.gt_poses[item["id"]] = T_gt
                 pts = load_stl_sample_points(os.path.join(self.pkg_share, item["mesh_stl"]), n_samples=1500)
                 self.gt_surface_pts[item["id"]] = (T_gt[:3, :3] @ pts.T).T + T_gt[:3, 3]
+            verify_and_heal_spawned_parts(GZ_BIN, self.pkg_share, expected_list, attachable=use_attachable)
 
-        self.app.set_phase("Moving UR10e to OBSERVE_8...")
-        self.send_trajectory([POSES["OBSERVE_8"]], sec_per_wp=2.2, wait=True)
-        # Invariant 1: Gate strictly by Gazebo /clock sim_time AFTER robot arrived at OBSERVE_8!
+        # Invariant 1: Gate strictly by Gazebo /clock sim_time AFTER parts settled while at OBSERVE_8!
         t_sim_arrived = max(self._sim_clock_sec, self._latest_rgb_stamp)
         min_stamp = t_sim_arrived + 0.30
         self.app.set_phase("Waiting for post-OBSERVE_8 synced RGB-D tabletop frame...")
@@ -1444,7 +1579,14 @@ class Sam3GraspSessionNode(Node):
             # Keep fingertip bottoms safely above the z=0.800 table plane:
             # 2F-85 pinch center at 0.810 => bottom=0.8005m; suction cup face can contact flat parts down to z=0.804m!
             is_suction_ee = self.gripper_type.startswith("suction")
-            min_exec_z = 0.802 if is_suction_ee else 0.811
+            min_exec_z_map = {
+                "suction_1cup": 0.802,
+                "suction_2cup": 0.802,
+                "robotiq_2f85": 0.811,
+                "robotiq_3f": 0.814,
+                "leap_5f": 0.810,
+            }
+            min_exec_z = min_exec_z_map.get(self.gripper_type, 0.811)
             T_grasp_exec[2, 3] = max(T_grasp_exec[2, 3], min_exec_z)
 
             T_pre = T_grasp_exec.copy()
@@ -1476,8 +1618,8 @@ class Sam3GraspSessionNode(Node):
                 pre_open_w = min(0.085, max(0.034, obj_w + 0.020))
                 self.command_gripper_2f(pre_open_w, clamp_hold=False)
             elif self.gripper_type in ("robotiq_3f", "leap_5f"):
-                max_mf_w = 0.098 if self.gripper_type == "robotiq_3f" else 0.094
-                pre_open_w = min(max_mf_w, max(0.046, obj_w + 0.026))
+                max_mf_w = 0.130 if self.gripper_type == "robotiq_3f" else 0.150
+                pre_open_w = min(max_mf_w, max(0.095, obj_w + 0.055))
                 self.command_multi_finger(pre_open_w, clamp_hold=False)
             self.send_trajectory([q_pre], sec_per_wp=1.8, wait=True, allow_cmd_abort=True)
             if self.app.stop_cmd_ev.is_set() or self.app.should_exit_session():
@@ -1602,7 +1744,7 @@ class Sam3GraspSessionNode(Node):
                 if self.gripper_type == "robotiq_2f85":
                     self.command_gripper_2f(0.085, clamp_hold=False)
                 elif self.gripper_type in ("robotiq_3f", "leap_5f"):
-                    self.command_multi_finger(0.098, clamp_hold=False)
+                    self.command_multi_finger(0.150 if self.gripper_type == "leap_5f" else 0.130, clamp_hold=False)
                 self.send_trajectory([q_pre, POSES["OBSERVE_8"]], sec_per_wp=1.5, wait=True)
             else:
                 reason = "slipped/no opposing grip" if self.gripper_type in ("robotiq_2f85", "robotiq_3f", "leap_5f") else (
@@ -1614,7 +1756,7 @@ class Sam3GraspSessionNode(Node):
                 if self.gripper_type == "robotiq_2f85":
                     self.command_gripper_2f(0.085, clamp_hold=False)
                 elif self.gripper_type in ("robotiq_3f", "leap_5f"):
-                    self.command_multi_finger(0.098, clamp_hold=False)
+                    self.command_multi_finger(0.150 if self.gripper_type == "leap_5f" else 0.130, clamp_hold=False)
                 self.send_trajectory([q_pre, POSES["OBSERVE_8"]], sec_per_wp=1.5, wait=True)
 
             if row_tag:

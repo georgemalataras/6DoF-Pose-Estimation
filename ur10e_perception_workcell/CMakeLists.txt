@@ -8,7 +8,7 @@ endif()
 find_package(ament_cmake REQUIRED)
 
 install(
-  DIRECTORY urdf launch worlds config srdf scripts models
+  DIRECTORY urdf launch worlds config srdf scripts models meshes
   DESTINATION share/${PROJECT_NAME}
 )
 
