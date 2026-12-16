@@ -1,0 +1,547 @@
+<?xml version="1.0"?>
+<!--
+  Official SCHUNK SVH 5-Finger Anthropomorphic Hand (Articulated CAD Macro)
+  Upstream: SCHUNK-SE-Co-KG/schunk_svh_ros_driver (schunk_svh_description, GPL-3.0)
+  Adapted for ROS 2 + Gazebo Sim 10 (DART):
+    - Vendored authentic SCHUNK SVH Collada (.dae) CAD visual meshes
+    - Fitted primitive box/cylinder collision geometry matching each CAD link (avoids DART/ODE
+      segfault on upstream 2-vertex line submeshes in f10..f40.dae and gives clean fingertip contact!)
+    - Fixed upstream duplicated <origin> on ${name}_base_link & 10x unscaled inertia CoM origins
+    - All 20 revolute joints configured for direct Gazebo Sim 10 position control
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="svh_small_inertial" params="mass:=0.02 x:=0.0 y:=0.0 z:=0.0">
+    <inertial>
+      <mass value="${mass}"/>
+      <origin xyz="${x} ${y} ${z}" rpy="0 0 0"/>
+      <inertia ixx="0.00003" ixy="0.0" ixz="0.0" iyy="0.00004" iyz="0.0" izz="0.00004"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="schunk_svh_authentic" params="parent name side:=1 *origin">
+    <!-- RIGHT HAND = 1, LEFT HAND = -1 -->
+    <joint name="${name}_base_joint" type="fixed">
+      <xacro:insert_block name="origin"/>
+      <parent link="${parent}"/>
+      <child link="${name}_base_link"/>
+    </joint>
+
+    <link name="${name}_base_link">
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/base10.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0.022" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.042" length="0.044"/></geometry>
+      </collision>
+      <inertial>
+        <mass value="0.45"/>
+        <origin xyz="0 0 0.022" rpy="0 0 0"/>
+        <inertia ixx="0.0010" ixy="0" ixz="0" iyy="0.0010" iyz="0" izz="0.0012"/>
+      </inertial>
+    </link>
+
+    <link name="${name}_d"><xacro:svh_small_inertial mass="0.01"/></link>
+    <link name="${name}_h"><xacro:svh_small_inertial mass="0.01"/></link>
+    <link name="${name}_d2"><xacro:svh_small_inertial mass="0.01"/></link>
+
+    <link name="${name}_e1">
+      <visual>
+        <origin rpy="0 0 0" xyz="0 0.01313 0"/>
+        <geometry>
+          <mesh scale="${side*(1)} 1 1" filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/h10.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin rpy="0 0 0" xyz="0 0.013 0.062"/>
+        <geometry><box size="0.056 0.032 0.095"/></geometry>
+      </collision>
+      <inertial>
+        <mass value="0.30"/>
+        <origin xyz="0 0.013 0.060" rpy="0 0 0"/>
+        <inertia ixx="0.0006" ixy="0" ixz="0" iyy="0.0006" iyz="0" izz="0.0004"/>
+      </inertial>
+    </link>
+
+    <link name="${name}_e2">
+      <visual>
+        <origin xyz="${side*(-0.0007)} 0 -0.01002"/>
+        <geometry>
+          <mesh scale="${side*(1)} 1 1" filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/h11.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="${side*(0.012)} 0 0.032" rpy="0 0 0"/>
+        <geometry><box size="0.036 0.028 0.062"/></geometry>
+      </collision>
+      <inertial>
+        <mass value="0.20"/>
+        <origin xyz="0.015 0 0.032" rpy="0 0 0"/>
+        <inertia ixx="0.0003" ixy="0" ixz="0" iyy="0.0003" iyz="0" izz="0.0002"/>
+      </inertial>
+    </link>
+
+    <link name="${name}_e3"><xacro:svh_small_inertial mass="0.01"/></link>
+    <link name="${name}_e"><xacro:svh_small_inertial mass="0.01"/></link>
+    <link name="${name}_e4"><xacro:svh_small_inertial mass="0.01"/></link>
+    <link name="${name}_e5"><xacro:svh_small_inertial mass="0.01"/></link>
+
+    <!-- THUMB LINKS -->
+    <link name="${name}_z">
+      <visual>
+        <origin xyz="0 0 0.02442"/>
+        <geometry>
+          <mesh scale="1 ${side*(1)} 1" filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/d10.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0.026" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.012" length="0.036"/></geometry>
+      </collision>
+      <xacro:svh_small_inertial mass="0.06" z="0.024"/>
+    </link>
+
+    <link name="${name}_virtual_a"><xacro:svh_small_inertial mass="0.01"/></link>
+
+    <link name="${name}_a">
+      <visual>
+        <geometry>
+          <mesh scale="1 ${side*(1)} ${side*(1)}" filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/d11.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0.024 0 0" rpy="0 0 0"/>
+        <geometry><box size="0.044 0.016 0.016"/></geometry>
+      </collision>
+      <xacro:svh_small_inertial mass="0.08" x="0.024"/>
+    </link>
+
+    <link name="${name}_b">
+      <visual>
+        <geometry>
+          <mesh scale="1 ${side*(1)} ${side*(1)}" filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/d12.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0.015 0 0" rpy="0 0 0"/>
+        <geometry><box size="0.028 0.015 0.015"/></geometry>
+      </collision>
+      <xacro:svh_small_inertial mass="0.05" x="0.015"/>
+    </link>
+
+    <link name="${name}_c">
+      <visual>
+        <geometry>
+          <mesh scale="1 ${side*(1)} ${side*(1)}" filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/d13.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0.013 0 0" rpy="0 0 0"/>
+        <geometry><box size="0.026 0.015 0.016"/></geometry>
+      </collision>
+      <xacro:svh_small_inertial mass="0.04" x="0.012"/>
+    </link>
+
+    <!-- INDEX FINGER LINKS -->
+    <link name="${name}_virtual_l">
+      <visual>
+        <origin xyz="0 0 0.01321"/>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/f10.dae"/>
+        </geometry>
+      </visual>
+      <xacro:svh_small_inertial mass="0.025"/>
+    </link>
+
+    <link name="${name}_l">
+      <visual>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/f11.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0.024 0 0" rpy="0 0 0"/>
+        <geometry><box size="0.044 0.014 0.014"/></geometry>
+      </collision>
+      <xacro:svh_small_inertial mass="0.05" x="0.024"/>
+    </link>
+
+    <link name="${name}_p">
+      <visual>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/f12.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0.013 0 0" rpy="0 0 0"/>
+        <geometry><box size="0.024 0.013 0.013"/></geometry>
+      </collision>
+      <xacro:svh_small_inertial mass="0.03" x="0.013"/>
+    </link>
+
+    <link name="${name}_t">
+      <visual>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/f13.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0.011 0 0" rpy="0 0 0"/>
+        <geometry><box size="0.022 0.013 0.014"/></geometry>
+      </collision>
+      <xacro:svh_small_inertial mass="0.03" x="0.010"/>
+    </link>
+
+    <!-- MIDDLE FINGER LINKS -->
+    <link name="${name}_virtual_k">
+      <visual>
+        <origin xyz="0 0 0.01321"/>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/f20.dae"/>
+        </geometry>
+      </visual>
+      <xacro:svh_small_inertial mass="0.025"/>
+    </link>
+
+    <link name="${name}_k">
+      <visual>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/f21.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0.025 0 0" rpy="0 0 0"/>
+        <geometry><box size="0.046 0.014 0.014"/></geometry>
+      </collision>
+      <xacro:svh_small_inertial mass="0.05" x="0.025"/>
+    </link>
+
+    <link name="${name}_o">
+      <visual>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/f22.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0.016 0 0" rpy="0 0 0"/>
+        <geometry><box size="0.030 0.013 0.013"/></geometry>
+      </collision>
+      <xacro:svh_small_inertial mass="0.035" x="0.016"/>
+    </link>
+
+    <link name="${name}_s">
+      <visual>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/f23.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0.011 0 0" rpy="0 0 0"/>
+        <geometry><box size="0.022 0.013 0.014"/></geometry>
+      </collision>
+      <xacro:svh_small_inertial mass="0.03" x="0.010"/>
+    </link>
+
+    <!-- RING FINGER LINKS -->
+    <link name="${name}_virtual_j">
+      <visual>
+        <origin xyz="0 0 -0.01321"/>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/f30.dae"/>
+        </geometry>
+      </visual>
+      <xacro:svh_small_inertial mass="0.025"/>
+    </link>
+
+    <link name="${name}_j">
+      <visual>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/f31.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0.025 0 0" rpy="0 0 0"/>
+        <geometry><box size="0.046 0.014 0.014"/></geometry>
+      </collision>
+      <xacro:svh_small_inertial mass="0.05" x="0.025"/>
+    </link>
+
+    <link name="${name}_n">
+      <visual>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/f32.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0.016 0 0" rpy="0 0 0"/>
+        <geometry><box size="0.030 0.013 0.013"/></geometry>
+      </collision>
+      <xacro:svh_small_inertial mass="0.035" x="0.016"/>
+    </link>
+
+    <link name="${name}_r">
+      <visual>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/f33.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0.011 0 0" rpy="0 0 0"/>
+        <geometry><box size="0.022 0.013 0.014"/></geometry>
+      </collision>
+      <xacro:svh_small_inertial mass="0.03" x="0.010"/>
+    </link>
+
+    <!-- LITTLE FINGER LINKS -->
+    <link name="${name}_virtual_i">
+      <visual>
+        <origin xyz="0 0 -0.01321"/>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/f40.dae"/>
+        </geometry>
+      </visual>
+      <xacro:svh_small_inertial mass="0.025"/>
+    </link>
+
+    <link name="${name}_i">
+      <visual>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/f41.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0.022 0 0" rpy="0 0 0"/>
+        <geometry><box size="0.040 0.013 0.013"/></geometry>
+      </collision>
+      <xacro:svh_small_inertial mass="0.045" x="0.022"/>
+    </link>
+
+    <link name="${name}_m">
+      <visual>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/f42.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0.011 0 0" rpy="0 0 0"/>
+        <geometry><box size="0.020 0.012 0.012"/></geometry>
+      </collision>
+      <xacro:svh_small_inertial mass="0.025" x="0.011"/>
+    </link>
+
+    <link name="${name}_q">
+      <visual>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/schunk_svh/f43.dae"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0.011 0 0" rpy="0 0 0"/>
+        <geometry><box size="0.022 0.012 0.013"/></geometry>
+      </collision>
+      <xacro:svh_small_inertial mass="0.03" x="0.010"/>
+    </link>
+
+    <!-- BASE_LINE & PALM JOINTS -->
+    <joint name="${name}_f4" type="fixed">
+      <parent link="${name}_base_link"/>
+      <child link="${name}_e1"/>
+      <origin xyz="0 -0.01313 0" rpy="0 0 0"/>
+    </joint>
+    <joint name="${name}_f1" type="fixed"><parent link="${name}_e1"/><child link="${name}_d"/><origin xyz="0 0 0" rpy="0 0 0"/></joint>
+    <joint name="${name}_f2" type="fixed"><parent link="${name}_d"/><child link="${name}_h"/><origin xyz="0 0 0" rpy="0 0 0"/></joint>
+    <joint name="${name}_f3" type="fixed"><parent link="${name}_h"/><child link="${name}_d2"/><origin xyz="0 0 0" rpy="0 0 0"/></joint>
+
+    <joint name="${name}_Thumb_Opposition" type="revolute">
+      <parent link="${name}_e1"/>
+      <child link="${name}_z"/>
+      <limit effort="40.0" lower="0.0" upper="0.9879" velocity="2.0"/>
+      <origin xyz="${side*(-0.01690)} 0.02626 0" rpy="0 0.2618 1.571"/>
+      <axis xyz="0 0 ${side*(-1)}"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+
+    <joint name="${name}_j5" type="revolute">
+      <parent link="${name}_e1"/>
+      <child link="${name}_e2"/>
+      <limit effort="40.0" lower="0.0" upper="0.98786" velocity="2.0"/>
+      <origin xyz="${side*(0.01840)} 0.006 0.0375" rpy="0 0 0"/>
+      <axis xyz="0 0 ${side*(1)}"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+
+    <joint name="${name}_f5" type="fixed"><parent link="${name}_e2"/><child link="${name}_e3"/><origin xyz="0 -0.0060 0" rpy="0 0 0"/></joint>
+    <joint name="${name}_f6" type="fixed"><parent link="${name}_e3"/><child link="${name}_e"/><origin xyz="0 0 0" rpy="0 0 0"/></joint>
+    <joint name="${name}_f7" type="fixed"><parent link="${name}_e"/><child link="${name}_e4"/><origin xyz="0 0 0" rpy="0 0 0"/></joint>
+    <joint name="${name}_f8" type="fixed"><parent link="${name}_e"/><child link="${name}_e5"/><origin xyz="0 0 0" rpy="0 0 0"/></joint>
+
+    <!-- THUMB JOINTS -->
+    <joint name="${name}_Thumb_Helper" type="fixed">
+      <parent link="${name}_z"/>
+      <child link="${name}_virtual_a"/>
+      <origin xyz="0 0 0.04596" rpy="0 -1.5707 3.1416"/>
+    </joint>
+    <joint name="${name}_Thumb_Flexion" type="revolute">
+      <parent link="${name}_virtual_a"/>
+      <child link="${name}_a"/>
+      <limit effort="40.0" lower="0.0" upper="0.9704" velocity="2.0"/>
+      <origin xyz="0 0 0" rpy="0 0 ${side*(-0.9704)}"/>
+      <axis xyz="0 0 ${side*(1)}"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+    <joint name="${name}_j3" type="revolute">
+      <parent link="${name}_a"/>
+      <child link="${name}_b"/>
+      <limit effort="40.0" lower="0.0" upper="0.98506" velocity="2.0"/>
+      <origin xyz="0.0485 0 0" rpy="0 0 0"/>
+      <axis xyz="0 0 ${side*(1)}"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+    <joint name="${name}_j4" type="revolute">
+      <parent link="${name}_b"/>
+      <child link="${name}_c"/>
+      <limit effort="40.0" lower="0.0" upper="1.406" velocity="2.0"/>
+      <origin xyz="0.030 0 0" rpy="0 0 0"/>
+      <axis xyz="0 0 ${side*(1)}"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+
+    <!-- INDEX FINGER JOINTS -->
+    <joint name="${name}_index_spread" type="revolute">
+      <parent link="${name}_d2"/>
+      <child link="${name}_virtual_l"/>
+      <limit effort="40.0" lower="0.0" upper="0.28833" velocity="2.0"/>
+      <origin xyz="${side*(-0.025)} 0 0.110" rpy="0 -1.5707 1.5707"/>
+      <axis xyz="0 0 ${side*(1)}"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+    <joint name="${name}_Index_Finger_Proximal" type="revolute">
+      <parent link="${name}_virtual_l"/>
+      <child link="${name}_l"/>
+      <limit effort="40.0" lower="0.0" upper="0.79849" velocity="2.0"/>
+      <origin xyz="0 0 0" rpy="-1.5707 0 0"/>
+      <axis xyz="0 0 1"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+    <joint name="${name}_Index_Finger_Distal" type="revolute">
+      <parent link="${name}_l"/>
+      <child link="${name}_p"/>
+      <limit effort="40.0" lower="0.0" upper="1.334" velocity="2.0"/>
+      <origin xyz="0.04804 0 0" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+    <joint name="${name}_j14" type="revolute">
+      <parent link="${name}_p"/>
+      <child link="${name}_t"/>
+      <limit effort="40.0" lower="0.0" upper="1.394" velocity="2.0"/>
+      <origin xyz="0.026 0 0" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+
+    <!-- MIDDLE FINGER JOINTS -->
+    <joint name="${name}_middle_spread_dummy" type="fixed">
+      <parent link="${name}_d"/>
+      <child link="${name}_virtual_k"/>
+      <origin xyz="0 0 0.110" rpy="0 -1.5707 1.5707"/>
+    </joint>
+    <joint name="${name}_Middle_Finger_Proximal" type="revolute">
+      <parent link="${name}_virtual_k"/>
+      <child link="${name}_k"/>
+      <limit effort="40.0" lower="0.0" upper="0.79849" velocity="2.0"/>
+      <origin xyz="0 0 0" rpy="-1.5707 0 0"/>
+      <axis xyz="0 0 1"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+    <joint name="${name}_Middle_Finger_Distal" type="revolute">
+      <parent link="${name}_k"/>
+      <child link="${name}_o"/>
+      <limit effort="40.0" lower="0.0" upper="1.334" velocity="2.0"/>
+      <origin xyz="0.05004 0 0" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+    <joint name="${name}_j15" type="revolute">
+      <parent link="${name}_o"/>
+      <child link="${name}_s"/>
+      <limit effort="40.0" lower="0.0" upper="1.334" velocity="2.0"/>
+      <origin xyz="0.032 0 0" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+
+    <!-- RING FINGER JOINTS -->
+    <joint name="${name}_ring_spread" type="revolute">
+      <parent link="${name}_e5"/>
+      <child link="${name}_virtual_j"/>
+      <limit effort="40.0" lower="0.0" upper="0.28833" velocity="2.0"/>
+      <origin xyz="${side*(0.003855)} 0 0.0655" rpy="-1.5707 -1.5707 0"/>
+      <axis xyz="0 0 ${side*(1)}"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+    <joint name="${name}_Ring_Finger" type="revolute">
+      <parent link="${name}_virtual_j"/>
+      <child link="${name}_j"/>
+      <limit effort="40.0" lower="0.0" upper="0.98175" velocity="2.0"/>
+      <origin xyz="0 0 0" rpy="1.5707 0 0"/>
+      <axis xyz="0 0 1"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+    <joint name="${name}_j12" type="revolute">
+      <parent link="${name}_j"/>
+      <child link="${name}_n"/>
+      <limit effort="40.0" lower="0.0" upper="1.334" velocity="2.0"/>
+      <origin xyz="0.05004 0 0" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+    <joint name="${name}_j16" type="revolute">
+      <parent link="${name}_n"/>
+      <child link="${name}_r"/>
+      <limit effort="40.0" lower="0.0" upper="1.395" velocity="2.0"/>
+      <origin xyz="0.032 0 0" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+
+    <!-- PINKY JOINTS -->
+    <joint name="${name}_Finger_Spread" type="revolute">
+      <parent link="${name}_e4"/>
+      <child link="${name}_virtual_i"/>
+      <limit effort="40.0" lower="0.0" upper="0.5829" velocity="2.0"/>
+      <origin xyz="${side*(0.025355)} 0 0.056" rpy="-1.5707 -1.5707 0"/>
+      <axis xyz="0 0 ${side*(1)}"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+    <joint name="${name}_Pinky" type="revolute">
+      <parent link="${name}_virtual_i"/>
+      <child link="${name}_i"/>
+      <limit effort="40.0" lower="0.0" upper="0.98175" velocity="2.0"/>
+      <origin xyz="0 0 0" rpy="1.5707 0 0"/>
+      <axis xyz="0 0 1"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+    <joint name="${name}_j13" type="revolute">
+      <parent link="${name}_i"/>
+      <child link="${name}_m"/>
+      <limit effort="40.0" lower="0.0" upper="1.334" velocity="2.0"/>
+      <origin xyz="0.04454 0 0" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+    <joint name="${name}_j17" type="revolute">
+      <parent link="${name}_m"/>
+      <child link="${name}_q"/>
+      <limit effort="40.0" lower="0.0" upper="1.3971" velocity="2.0"/>
+      <origin xyz="0.022 0 0" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <dynamics damping="0.3" friction="0.05"/>
+    </joint>
+  </xacro:macro>
+
+</robot>

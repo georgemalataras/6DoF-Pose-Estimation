@@ -105,9 +105,15 @@ robotiq_gripper_controller:
 robotiq_3f_controller:
   ros__parameters:
     joints:
-      - r3f_finger_a_joint
-      - r3f_finger_b_joint
-      - r3f_finger_c_joint
+      - r3f_finger_1_joint_1
+      - r3f_finger_1_joint_2
+      - r3f_finger_1_joint_3
+      - r3f_finger_2_joint_1
+      - r3f_finger_2_joint_2
+      - r3f_finger_2_joint_3
+      - r3f_finger_middle_joint_1
+      - r3f_finger_middle_joint_2
+      - r3f_finger_middle_joint_3
     command_interfaces:
       - position
     state_interfaces:
@@ -119,18 +125,39 @@ robotiq_3f_controller:
     constraints:
       stopped_velocity_tolerance: 0.5
       goal_time: 0.0
-      r3f_finger_a_joint: { trajectory: 0.0, goal: 0.0 }
-      r3f_finger_b_joint: { trajectory: 0.0, goal: 0.0 }
-      r3f_finger_c_joint: { trajectory: 0.0, goal: 0.0 }
+      r3f_finger_1_joint_1: { trajectory: 0.0, goal: 0.0 }
+      r3f_finger_1_joint_2: { trajectory: 0.0, goal: 0.0 }
+      r3f_finger_1_joint_3: { trajectory: 0.0, goal: 0.0 }
+      r3f_finger_2_joint_1: { trajectory: 0.0, goal: 0.0 }
+      r3f_finger_2_joint_2: { trajectory: 0.0, goal: 0.0 }
+      r3f_finger_2_joint_3: { trajectory: 0.0, goal: 0.0 }
+      r3f_finger_middle_joint_1: { trajectory: 0.0, goal: 0.0 }
+      r3f_finger_middle_joint_2: { trajectory: 0.0, goal: 0.0 }
+      r3f_finger_middle_joint_3: { trajectory: 0.0, goal: 0.0 }
 
 leap_5f_controller:
   ros__parameters:
     joints:
-      - leap_thumb_joint
-      - leap_index_joint
-      - leap_middle_joint
-      - leap_ring_joint
-      - leap_pinky_joint
+      - svh_Thumb_Opposition
+      - svh_j5
+      - svh_Thumb_Flexion
+      - svh_j3
+      - svh_j4
+      - svh_Index_Finger_Proximal
+      - svh_Index_Finger_Distal
+      - svh_j14
+      - svh_Middle_Finger_Proximal
+      - svh_Middle_Finger_Distal
+      - svh_j15
+      - svh_Ring_Finger
+      - svh_j12
+      - svh_j16
+      - svh_Pinky
+      - svh_j13
+      - svh_j17
+      - svh_Finger_Spread
+      - svh_index_spread
+      - svh_ring_spread
     command_interfaces:
       - position
     state_interfaces:
@@ -142,8 +169,23 @@ leap_5f_controller:
     constraints:
       stopped_velocity_tolerance: 0.5
       goal_time: 0.0
-      leap_thumb_joint: { trajectory: 0.0, goal: 0.0 }
-      leap_index_joint: { trajectory: 0.0, goal: 0.0 }
-      leap_middle_joint: { trajectory: 0.0, goal: 0.0 }
-      leap_ring_joint: { trajectory: 0.0, goal: 0.0 }
-      leap_pinky_joint: { trajectory: 0.0, goal: 0.0 }
+      svh_Thumb_Opposition: { trajectory: 0.0, goal: 0.0 }
+      svh_j5: { trajectory: 0.0, goal: 0.0 }
+      svh_Thumb_Flexion: { trajectory: 0.0, goal: 0.0 }
+      svh_j3: { trajectory: 0.0, goal: 0.0 }
+      svh_j4: { trajectory: 0.0, goal: 0.0 }
+      svh_Index_Finger_Proximal: { trajectory: 0.0, goal: 0.0 }
+      svh_Index_Finger_Distal: { trajectory: 0.0, goal: 0.0 }
+      svh_j14: { trajectory: 0.0, goal: 0.0 }
+      svh_Middle_Finger_Proximal: { trajectory: 0.0, goal: 0.0 }
+      svh_Middle_Finger_Distal: { trajectory: 0.0, goal: 0.0 }
+      svh_j15: { trajectory: 0.0, goal: 0.0 }
+      svh_Ring_Finger: { trajectory: 0.0, goal: 0.0 }
+      svh_j12: { trajectory: 0.0, goal: 0.0 }
+      svh_j16: { trajectory: 0.0, goal: 0.0 }
+      svh_Pinky: { trajectory: 0.0, goal: 0.0 }
+      svh_j13: { trajectory: 0.0, goal: 0.0 }
+      svh_j17: { trajectory: 0.0, goal: 0.0 }
+      svh_Finger_Spread: { trajectory: 0.0, goal: 0.0 }
+      svh_index_spread: { trajectory: 0.0, goal: 0.0 }
+      svh_ring_spread: { trajectory: 0.0, goal: 0.0 }

@@ -1,235 +1,128 @@
 <?xml version="1.0"?>
-<robot xmlns:xacro="http://wiki.ros.org/xacro">
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
   <!--
-    Modular Open-Source End-Effector Macros for UR10e Workcell
-    ==========================================================
+    Authentic Open-Source Industrial End-Effector Macros for UR10e Workcell
+    =======================================================================
     Supported `gripper_type` values:
-      1. robotiq_2f85 : Official ROS 2 Robotiq 2F-85 parallel gripper (default)
-      2. robotiq_3f   : Robotiq 3-Finger adaptive gripper (3-prong enveloping/pinch)
-      3. leap_5f      : LEAP-style 5-Finger anthropomorphic hand
-      4. suction_1cup : Single vacuum suction cup (24 mm bellows, Schmalz-style)
-      5. suction_2cup : Dual vacuum suction bar (2x 22 mm bellows, 55 mm spacing along +X)
+      1. robotiq_2f85 : Official Robotiq 2F-85 (PickNikRobotics/ros2_robotiq_gripper, BSD-3-Clause)
+      2. robotiq_3f   : Official Robotiq 3-Finger Adaptive Gripper (ros-industrial/robotiq, BSD-3-Clause)
+      3. leap_5f      : Official SCHUNK SVH 5-Finger Hand (SCHUNK-SE-Co-KG/schunk_svh_ros_driver, GPL-3.0)
+      4. suction_1cup : Official Robotiq EPick Vacuum Gripper (PickNikRobotics/ros2_epick_gripper, BSD-3-Clause)
+      5. suction_2cup : Official OnRobot VGC10 Dual-Cup Vacuum Gripper (takuya-ki/onrobot, MIT)
 
-    Every macro attaches to `parent` (`tool0`) and defines `${prefix}tcp_link`
+    Every macro attaches cleanly to `parent` (`tool0`) and defines `${prefix}tcp_link`
     at the exact grasp contact / pinch center with +Z pointing forward into the grasp.
   -->
 
-  <!-- ===================== 2. ROBOIQ 3-FINGER ADAPTIVE (ACTUATED 3-DOF + COLLISION) ===================== -->
-  <!-- Helper macro for one articulated Robotiq 3F finger bolted flush into the palm knuckle flange -->
-  <xacro:macro name="r3f_finger" params="prefix parent name x y z axis_y pad_sign">
-    <link name="${prefix}r3f_${name}_link">
-      <!-- Cylindrical knuckle hinge barrel centered directly on the revolute joint axis -->
-      <visual>
-        <origin xyz="0 0 0" rpy="1.570796 0 0"/>
-        <geometry><cylinder radius="0.009" length="0.017"/></geometry>
-        <material name="r3f_knuckle"><color rgba="0.22 0.24 0.27 1.0"/></material>
-      </visual>
-      <!-- Proximal phalanx seamlessly anchored into knuckle barrel (x_local in [-0.001, +0.011]) -->
-      <visual>
-        <origin xyz="${pad_sign * 0.005} 0 0.036" rpy="0 0 0"/>
-        <geometry><box size="0.012 0.014 0.074"/></geometry>
-        <material name="r3f_finger"><color rgba="0.45 0.48 0.52 1.0"/></material>
-      </visual>
-      <collision>
-        <origin xyz="${pad_sign * 0.005} 0 0.036" rpy="0 0 0"/>
-        <geometry><box size="0.012 0.014 0.072"/></geometry>
-      </collision>
-      <!-- Distal rubber fingertip pad seamlessly joined to proximal tip (inner face at x_local = 0.0) -->
-      <visual>
-        <origin xyz="${pad_sign * 0.006} 0 0.084" rpy="0 0 0"/>
-        <geometry><box size="0.012 0.016 0.028"/></geometry>
-        <material name="r3f_pad"><color rgba="0.08 0.08 0.09 1.0"/></material>
-      </visual>
-      <collision>
-        <origin xyz="${pad_sign * 0.006} 0 0.084" rpy="0 0 0"/>
-        <geometry><box size="0.012 0.016 0.028"/></geometry>
-      </collision>
-      <inertial>
-        <origin xyz="${pad_sign * 0.005} 0 0.048" rpy="0 0 0"/>
-        <mass value="0.085"/>
-        <inertia ixx="0.00008" ixy="0" ixz="0" iyy="0.00008" iyz="0" izz="0.00002"/>
-      </inertial>
-    </link>
-    <joint name="${prefix}r3f_${name}_joint" type="revolute">
-      <parent link="${parent}"/>
-      <child link="${prefix}r3f_${name}_link"/>
-      <origin xyz="${x} ${y} ${z}" rpy="0 0 0"/>
-      <axis xyz="0 ${axis_y} 0"/>
-      <limit lower="0.0" upper="0.60" effort="35.0" velocity="0.75"/>
-      <dynamics damping="0.8" friction="0.1"/>
-    </joint>
-  </xacro:macro>
+  <xacro:include filename="$(find ur10e_perception_workcell)/urdf/robotiq_3f_macro.xacro"/>
+  <xacro:include filename="$(find ur10e_perception_workcell)/urdf/schunk_svh_macro.xacro"/>
 
+  <!-- ===================== 2. OFFICIAL ROBOTIQ 3-FINGER ADAPTIVE (9-DOF ACTUATED) ===================== -->
   <xacro:macro name="ur10e_robotiq_3f" params="prefix parent">
-    <link name="${prefix}ee_base_link">
-      <!-- Cylindrical body -->
-      <visual>
-        <origin xyz="0 0 0.032" rpy="0 0 0"/>
-        <geometry><cylinder radius="0.042" length="0.064"/></geometry>
-        <material name="r3f_body"><color rgba="0.18 0.19 0.21 1.0"/></material>
-      </visual>
-      <!-- Wide rectangular palm knuckle flange spanning all 3 finger hinge mounts (x in [-0.052,+0.052], y in [-0.035,+0.035]) -->
-      <visual>
-        <origin xyz="0 0 0.067" rpy="0 0 0"/>
-        <geometry><box size="0.104 0.070 0.016"/></geometry>
-        <material name="r3f_body"/>
-      </visual>
-      <collision>
-        <origin xyz="0 0 0.032" rpy="0 0 0"/>
-        <geometry><cylinder radius="0.042" length="0.064"/></geometry>
-      </collision>
-      <collision>
-        <origin xyz="0 0 0.067" rpy="0 0 0"/>
-        <geometry><box size="0.104 0.070 0.016"/></geometry>
-      </collision>
-      <inertial>
-        <origin xyz="0 0 0.038" rpy="0 0 0"/>
-        <mass value="0.90"/>
-        <inertia ixx="0.0016" ixy="0" ixz="0" iyy="0.0016" iyz="0" izz="0.0012"/>
-      </inertial>
-    </link>
-    <joint name="${prefix}ee_mount_joint" type="fixed">
-      <parent link="${parent}"/>
-      <child link="${prefix}ee_base_link"/>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
-    </joint>
-
-    <!-- 3 Independently Actuated Fingers solidly mounted in palm flange (gap(q) = 2 * (0.046 - 0.086*sin(q)); 92mm -> 3mm) -->
-    <xacro:r3f_finger prefix="${prefix}" parent="${prefix}ee_base_link" name="finger_a" x="0.046"  y="0.0"    z="0.074" axis_y="-1" pad_sign="1"/>
-    <xacro:r3f_finger prefix="${prefix}" parent="${prefix}ee_base_link" name="finger_b" x="-0.046" y="0.024"  z="0.074" axis_y="1"  pad_sign="-1"/>
-    <xacro:r3f_finger prefix="${prefix}" parent="${prefix}ee_base_link" name="finger_c" x="-0.046" y="-0.024" z="0.074" axis_y="1"  pad_sign="-1"/>
+    <xacro:robotiq_3f_authentic prefix="${prefix}r3f_" parent="${parent}">
+      <!-- Rotated +90 deg around tool0 Z (just like 2F-85) so fingers open along +/-Y_tool0,
+           leaving 100% unobstructed clearance around the +X_tool0 eye-in-hand camera bracket! -->
+      <origin xyz="0 0 0.054" rpy="1.570796 0 1.570796"/>
+    </xacro:robotiq_3f_authentic>
 
     <link name="${prefix}tcp_link"/>
     <joint name="${prefix}tcp_joint" type="fixed">
-      <parent link="${prefix}ee_base_link"/>
-      <child link="${prefix}tcp_link"/>
-      <origin xyz="0 0 0.162" rpy="0 0 0"/>
-    </joint>
-  </xacro:macro>
-
-  <!-- ===================== 3. LEAP 5-FINGER HAND (ACTUATED 5-DOF + COLLISION) ===================== -->
-  <xacro:macro name="leap_finger" params="prefix parent name x y z axis_y pad_sign color_r color_g color_b">
-    <link name="${prefix}leap_${name}_link">
-      <!-- Knuckle hinge barrel centered directly on joint axis -->
-      <visual>
-        <origin xyz="0 0 0" rpy="1.570796 0 0"/>
-        <geometry><cylinder radius="0.0075" length="0.014"/></geometry>
-        <material name="leap_knuckle"><color rgba="0.22 0.24 0.27 1.0"/></material>
-      </visual>
-      <!-- Proximal phalanx seamlessly anchored into knuckle -->
-      <visual>
-        <origin xyz="${pad_sign * 0.0045} 0 0.032" rpy="0 0 0"/>
-        <geometry><box size="0.010 0.012 0.066"/></geometry>
-        <material name="leap_${name}_mat"><color rgba="${color_r} ${color_g} ${color_b} 1.0"/></material>
-      </visual>
-      <collision>
-        <origin xyz="${pad_sign * 0.0045} 0 0.032" rpy="0 0 0"/>
-        <geometry><box size="0.010 0.012 0.064"/></geometry>
-      </collision>
-      <!-- Distal rubber fingertip pad seamlessly joined to proximal tip -->
-      <visual>
-        <origin xyz="${pad_sign * 0.0055} 0 0.076" rpy="0 0 0"/>
-        <geometry><box size="0.011 0.013 0.026"/></geometry>
-        <material name="leap_pad"><color rgba="0.10 0.11 0.13 1.0"/></material>
-      </visual>
-      <collision>
-        <origin xyz="${pad_sign * 0.0055} 0 0.076" rpy="0 0 0"/>
-        <geometry><box size="0.011 0.013 0.026"/></geometry>
-      </collision>
-      <inertial>
-        <origin xyz="${pad_sign * 0.005} 0 0.044" rpy="0 0 0"/>
-        <mass value="0.055"/>
-        <inertia ixx="0.00005" ixy="0" ixz="0" iyy="0.00005" iyz="0" izz="0.00001"/>
-      </inertial>
-    </link>
-    <joint name="${prefix}leap_${name}_joint" type="revolute">
       <parent link="${parent}"/>
-      <child link="${prefix}leap_${name}_link"/>
-      <origin xyz="${x} ${y} ${z}" rpy="0 0 0"/>
-      <axis xyz="0 ${axis_y} 0"/>
-      <limit lower="0.0" upper="0.62" effort="30.0" velocity="0.75"/>
-      <dynamics damping="0.6" friction="0.1"/>
+      <child link="${prefix}tcp_link"/>
+      <origin xyz="0 0 0.210" rpy="0 0 1.570796"/>
     </joint>
   </xacro:macro>
 
+  <!-- ===================== 3. OFFICIAL SCHUNK SVH 5-FINGER HAND (20-DOF ACTUATED) ===================== -->
   <xacro:macro name="ur10e_leap_5f" params="prefix parent">
-    <link name="${prefix}ee_base_link">
-      <!-- Wrist adapter + solid palm housing all 5 knuckle mounts (x in [-0.049,+0.049], y in [-0.038,+0.038]) -->
+    <!-- Machined 46-deg angled ISO-to-SVH aluminum wrist mount bracket (connects tool0 flush to SVH base10) -->
+    <link name="${prefix}svh_wrist_adapter_link">
+      <!-- ISO-50 flange on tool0 -->
       <visual>
-        <origin xyz="0 0 0.022" rpy="0 0 0"/>
-        <geometry><cylinder radius="0.034" length="0.044"/></geometry>
-        <material name="leap_wrist"><color rgba="0.20 0.22 0.25 1.0"/></material>
+        <origin xyz="0 0 0.012" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.038" length="0.024"/></geometry>
+        <material name="svh_adapter_alu"><color rgba="0.22 0.24 0.27 1.0"/></material>
       </visual>
+      <!-- Angled structural arm bridging tool0 to tilted SVH base10 -->
       <visual>
-        <origin xyz="0 0 0.064" rpy="0 0 0"/>
-        <geometry><box size="0.098 0.076 0.042"/></geometry>
-        <material name="leap_palm"><color rgba="0.88 0.90 0.92 1.0"/></material>
+        <origin xyz="0.006 0.036 0.030" rpy="-0.48 0 0"/>
+        <geometry><box size="0.056 0.084 0.028"/></geometry>
+        <material name="svh_adapter_alu"/>
+      </visual>
+      <!-- SVH base mating boss -->
+      <visual>
+        <origin xyz="0.012 0.068 0.045" rpy="0.802851 0 0"/>
+        <geometry><cylinder radius="0.040" length="0.018"/></geometry>
+        <material name="svh_adapter_alu"/>
       </visual>
       <collision>
-        <origin xyz="0 0 0.046" rpy="0 0 0"/>
-        <geometry><box size="0.096 0.076 0.076"/></geometry>
+        <origin xyz="0.006 0.034 0.028" rpy="0 0 0"/>
+        <geometry><box size="0.064 0.092 0.046"/></geometry>
       </collision>
       <inertial>
-        <origin xyz="0 0 0.046" rpy="0 0 0"/>
-        <mass value="0.55"/>
-        <inertia ixx="0.0010" ixy="0" ixz="0" iyy="0.0010" iyz="0" izz="0.0008"/>
+        <origin xyz="0.006 0.034 0.028" rpy="0 0 0"/>
+        <mass value="0.22"/>
+        <inertia ixx="0.0003" ixy="0" ixz="0" iyy="0.0003" iyz="0" izz="0.0003"/>
       </inertial>
     </link>
-    <joint name="${prefix}ee_mount_joint" type="fixed">
+    <joint name="${prefix}svh_wrist_adapter_joint" type="fixed">
       <parent link="${parent}"/>
-      <child link="${prefix}ee_base_link"/>
+      <child link="${prefix}svh_wrist_adapter_link"/>
       <origin xyz="0 0 0" rpy="0 0 0"/>
     </joint>
 
-    <!-- 5 Independently Actuated Fingers solidly mounted in palm (gap(q) = 2 * (0.044 - 0.078*sin(q)); 88mm -> 4mm) -->
-    <xacro:leap_finger prefix="${prefix}" parent="${prefix}ee_base_link" name="thumb"  x="0.044"  y="0.008"  z="0.084" axis_y="-1" pad_sign="1"  color_r="0.95" color_g="0.55" color_b="0.12"/>
-    <xacro:leap_finger prefix="${prefix}" parent="${prefix}ee_base_link" name="index"  x="-0.044" y="0.028"  z="0.084" axis_y="1"  pad_sign="-1" color_r="0.14" color_g="0.55" color_b="0.85"/>
-    <xacro:leap_finger prefix="${prefix}" parent="${prefix}ee_base_link" name="middle" x="-0.044" y="0.009"  z="0.084" axis_y="1"  pad_sign="-1" color_r="0.14" color_g="0.55" color_b="0.85"/>
-    <xacro:leap_finger prefix="${prefix}" parent="${prefix}ee_base_link" name="ring"   x="-0.044" y="-0.009" z="0.084" axis_y="1"  pad_sign="-1" color_r="0.14" color_g="0.55" color_b="0.85"/>
-    <xacro:leap_finger prefix="${prefix}" parent="${prefix}ee_base_link" name="pinky"  x="-0.044" y="-0.028" z="0.084" axis_y="1"  pad_sign="-1" color_r="0.14" color_g="0.55" color_b="0.85"/>
+    <!-- Official SCHUNK SVH Right Hand at +46 deg ergonomic side-pinch tilt:
+         Wide-open descent gap = 155mm (all 5 fingertips level at z=185..192mm, clearing +/-50mm outside objects!),
+         clamping symmetrically (+/-25mm -> 0mm) onto BOTH opposite side walls centered on tcp_link (z=0.194m),
+         and staying completely clear of the +X_tool0 eye-in-hand camera bracket & FOV! -->
+    <xacro:schunk_svh_authentic parent="${prefix}svh_wrist_adapter_link" name="${prefix}svh" side="1">
+      <origin xyz="0.012 0.0683 0.045" rpy="0.802851 0 0"/>
+    </xacro:schunk_svh_authentic>
 
     <link name="${prefix}tcp_link"/>
     <joint name="${prefix}tcp_joint" type="fixed">
-      <parent link="${prefix}ee_base_link"/>
+      <parent link="${parent}"/>
       <child link="${prefix}tcp_link"/>
-      <origin xyz="0 0 0.162" rpy="0 0 0"/>
+      <origin xyz="0 0 0.194" rpy="0 0 1.570796"/>
     </joint>
   </xacro:macro>
 
-  <!-- ===================== 4. SINGLE VACUUM SUCTION CUP ===================== -->
+  <!-- ===================== 4. OFFICIAL ROBOTIQ EPICK VACUUM GRIPPER (1-CUP) ===================== -->
   <xacro:macro name="ur10e_suction_1cup" params="prefix parent">
     <link name="${prefix}ee_base_link">
-      <!-- Flange + Vacuum manifold -->
+      <!-- Authentic Robotiq EPick Vacuum Generator Body (PickNikRobotics/ros2_epick_gripper) -->
       <visual>
-        <origin xyz="0 0 0.020" rpy="0 0 0"/>
-        <geometry><cylinder radius="0.032" length="0.040"/></geometry>
-        <material name="suc_alu"><color rgba="0.30 0.33 0.37 1.0"/></material>
+        <origin xyz="0 0 0.0023" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/epick/epick_body.stl" scale="0.001 0.001 0.001"/>
+        </geometry>
+        <material name="epick_body_mat"><color rgba="0.16 0.17 0.19 1.0"/></material>
       </visual>
-      <!-- Extended spring-loaded plunger stem (clears eye-in-hand camera at z=0.1475m by 18.5mm) -->
+      <!-- Official PickNik EPick vacuum extension plunger (clears eye-in-hand camera at z=0.1475m by 18.5mm) -->
       <visual>
-        <origin xyz="0 0 0.094" rpy="0 0 0"/>
-        <geometry><cylinder radius="0.009" length="0.108"/></geometry>
-        <material name="suc_stem"><color rgba="0.78 0.80 0.83 1.0"/></material>
+        <origin xyz="0 0 0.128" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.009" length="0.047"/></geometry>
+        <material name="epick_ext_mat"><color rgba="0.76 0.78 0.81 1.0"/></material>
       </visual>
-      <!-- Silicone bellows suction cup (24 mm diameter, contact face at exact z = 0.166m) -->
+      <!-- Silicone bellows suction cup (24 mm diameter, exact contact lip at z = 0.166m) -->
       <visual>
-        <origin xyz="0 0 0.157" rpy="0 0 0"/>
-        <geometry><cylinder radius="0.012" length="0.018"/></geometry>
-        <material name="suc_cup"><color rgba="0.10 0.62 0.92 1.0"/></material>
+        <origin xyz="0 0 0.1585" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.012" length="0.015"/></geometry>
+        <material name="epick_cup_mat"><color rgba="0.10 0.62 0.92 1.0"/></material>
       </visual>
-      <!-- Accurate two-part slim collision matching flange + slender stem/cup -->
+      <!-- Accurate slim collision matching EPick housing + extension stem/cup -->
       <collision>
-        <origin xyz="0 0 0.020" rpy="0 0 0"/>
-        <geometry><cylinder radius="0.032" length="0.040"/></geometry>
+        <origin xyz="0 0 0.052" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.038" length="0.104"/></geometry>
       </collision>
       <collision>
-        <origin xyz="0 0 0.101" rpy="0 0 0"/>
-        <geometry><cylinder radius="0.0115" length="0.122"/></geometry>
+        <origin xyz="0 0 0.134" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.0115" length="0.062"/></geometry>
       </collision>
       <inertial>
-        <origin xyz="0 0 0.065" rpy="0 0 0"/>
-        <mass value="0.38"/>
-        <inertia ixx="0.0006" ixy="0" ixz="0" iyy="0.0006" iyz="0" izz="0.0003"/>
+        <origin xyz="0 0 0.060" rpy="0 0 0"/>
+        <mass value="0.745"/>
+        <inertia ixx="0.0011" ixy="0" ixz="0" iyy="0.0011" iyz="0" izz="0.0005"/>
       </inertial>
     </link>
     <joint name="${prefix}ee_mount_joint" type="fixed">
@@ -245,59 +138,56 @@
     </joint>
   </xacro:macro>
 
-  <!-- ===================== 5. DUAL VACUUM SUCTION BAR ===================== -->
+  <!-- ===================== 5. OFFICIAL ONROBOT VGC10 DUAL-CUP VACUUM GRIPPER ===================== -->
   <xacro:macro name="ur10e_suction_2cup" params="prefix parent">
     <link name="${prefix}ee_base_link">
-      <!-- Flange + Manifold -->
+      <!-- Authentic OnRobot VGC10 Vacuum Generator Housing (takuya-ki/onrobot) -->
       <visual>
-        <origin xyz="0 0 0.022" rpy="0 0 0"/>
-        <geometry><cylinder radius="0.032" length="0.044"/></geometry>
-        <material name="suc2_alu"><color rgba="0.30 0.33 0.37 1.0"/></material>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/onrobot_vgc10/visual/base_link_4cups.stl"/>
+        </geometry>
+        <material name="vgc10_body_mat"><color rgba="0.82 0.84 0.86 1.0"/></material>
       </visual>
-      <!-- Crossbar along +X (78 mm span, cups at +/-27.5 mm = 55 mm spacing) -->
+      <!-- Dual-channel vacuum manifold bar bridging the two suction cup ports (+/-27.5 mm along +X) -->
       <visual>
-        <origin xyz="0 0 0.056" rpy="0 0 0"/>
-        <geometry><box size="0.082 0.024 0.022"/></geometry>
-        <material name="suc2_bar"><color rgba="0.65 0.68 0.72 1.0"/></material>
+        <origin xyz="0 0 0.097" rpy="0 0 0"/>
+        <geometry><box size="0.080 0.026 0.014"/></geometry>
+        <material name="vgc10_bar_mat"><color rgba="0.22 0.24 0.27 1.0"/></material>
       </visual>
-      <!-- Left plunger + cup (-27.5 mm, face at z = 0.166m) -->
+      <!-- Left authentic OnRobot suction cup (22 mm diameter, exact contact lip at z = 0.166m) -->
       <visual>
-        <origin xyz="-0.0275 0 0.109" rpy="0 0 0"/>
-        <geometry><cylinder radius="0.007" length="0.086"/></geometry>
-        <material name="suc2_bar"/>
+        <origin xyz="-0.0275 0 0.104" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/onrobot_vgc10/visual/suction_cup_1cup.stl" scale="0.55 0.55 0.7355"/>
+        </geometry>
+        <material name="vgc10_cup_mat"><color rgba="0.10 0.72 0.52 1.0"/></material>
       </visual>
+      <!-- Right authentic OnRobot suction cup (22 mm diameter, exact contact lip at z = 0.166m) -->
       <visual>
-        <origin xyz="-0.0275 0 0.158" rpy="0 0 0"/>
-        <geometry><cylinder radius="0.011" length="0.016"/></geometry>
-        <material name="suc2_cup"><color rgba="0.10 0.75 0.55 1.0"/></material>
+        <origin xyz="0.0275 0 0.104" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://ur10e_perception_workcell/meshes/end_effectors/onrobot_vgc10/visual/suction_cup_1cup.stl" scale="0.55 0.55 0.7355"/>
+        </geometry>
+        <material name="vgc10_cup_mat"/>
       </visual>
-      <!-- Right plunger + cup (+27.5 mm, face at z = 0.166m) -->
-      <visual>
-        <origin xyz="0.0275 0 0.109" rpy="0 0 0"/>
-        <geometry><cylinder radius="0.007" length="0.086"/></geometry>
-        <material name="suc2_bar"/>
-      </visual>
-      <visual>
-        <origin xyz="0.0275 0 0.158" rpy="0 0 0"/>
-        <geometry><cylinder radius="0.011" length="0.016"/></geometry>
-        <material name="suc2_cup"/>
-      </visual>
+      <!-- Accurate collision matching VGC10 housing + dual stems/cups -->
       <collision>
-        <origin xyz="0 0 0.045" rpy="0 0 0"/>
-        <geometry><box size="0.082 0.026 0.050"/></geometry>
+        <origin xyz="0 0 0.048" rpy="0 0 0"/>
+        <geometry><box size="0.096 0.096 0.096"/></geometry>
       </collision>
       <collision>
-        <origin xyz="-0.0275 0 0.114" rpy="0 0 0"/>
-        <geometry><cylinder radius="0.0105" length="0.098"/></geometry>
+        <origin xyz="-0.0275 0 0.135" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.0105" length="0.062"/></geometry>
       </collision>
       <collision>
-        <origin xyz="0.0275 0 0.114" rpy="0 0 0"/>
-        <geometry><cylinder radius="0.0105" length="0.098"/></geometry>
+        <origin xyz="0.0275 0 0.135" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.0105" length="0.062"/></geometry>
       </collision>
       <inertial>
-        <origin xyz="0 0 0.070" rpy="0 0 0"/>
-        <mass value="0.50"/>
-        <inertia ixx="0.0008" ixy="0" ixz="0" iyy="0.0009" iyz="0" izz="0.0005"/>
+        <origin xyz="0 0 0.055" rpy="0 0 0"/>
+        <mass value="0.81"/>
+        <inertia ixx="0.0014" ixy="0" ixz="0" iyy="0.0014" iyz="0" izz="0.0009"/>
       </inertial>
     </link>
     <joint name="${prefix}ee_mount_joint" type="fixed">

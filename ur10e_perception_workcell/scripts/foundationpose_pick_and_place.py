@@ -114,7 +114,7 @@ class CalibratedKinematics:
 
     def fk_cam_opt(self, q):
         T = self.fk_tool0(q)
-        T = T @ self._tf_mat([0.095, 0, 0.135], [0, -math.pi / 2.0, 0])
+        T = T @ self._tf_mat([0.092, 0, 0.032], [0, -math.pi / 2.0, 0])
         T = T @ self._tf_mat([0, 0, 0], [-math.pi / 2.0, 0, -math.pi / 2.0])
         return T
 

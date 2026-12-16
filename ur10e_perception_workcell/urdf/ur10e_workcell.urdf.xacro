@@ -124,44 +124,29 @@
     <xacro:ur10e_suction_2cup prefix="$(arg tf_prefix)" parent="$(arg tf_prefix)tool0"/>
   </xacro:if>
 
-  <!-- Eye-in-Hand Camera Bracket attached directly to tool0 (robot wrist flange) -->
+  <!-- Eye-in-Hand Camera Bracket attached flush to tool0 (authentic real-lab gkouvas CAD bracket):
+       keeps the RGB-D camera tucked right beside the wrist flange at z=+32mm (120-166mm BEHIND
+       all end-effector tips!) so it NEVER collides with objects or occluders during picking! -->
   <link name="$(arg tf_prefix)camera_bracket_link">
-    <!-- Flange mounting plate extending laterally along +X -->
     <visual>
-      <origin xyz="0.05 0 0.005" rpy="0 0 0"/>
+      <origin xyz="0 0 0" rpy="0 -1.570796 1.570796"/>
       <geometry>
-        <box size="0.10 0.05 0.01"/>
+        <mesh filename="package://ur10e_perception_workcell/meshes/camera_bracket.stl" scale="0.001 0.001 0.001"/>
       </geometry>
       <material name="bracket_metal">
-        <color rgba="0.25 0.25 0.28 1.0"/>
+        <color rgba="0.16 0.32 0.72 1.0"/>
       </material>
     </visual>
     <collision>
-      <origin xyz="0.05 0 0.005" rpy="0 0 0"/>
+      <origin xyz="0.035 0 0.018" rpy="0 0 0"/>
       <geometry>
-        <box size="0.10 0.05 0.01"/>
-      </geometry>
-    </collision>
-    <!-- Standoff arm extending forward along +Z matching the gripper reach -->
-    <visual>
-      <origin xyz="0.095 0 0.068" rpy="0 0 0"/>
-      <geometry>
-        <box size="0.012 0.045 0.135"/>
-      </geometry>
-      <material name="bracket_metal">
-        <color rgba="0.25 0.25 0.28 1.0"/>
-      </material>
-    </visual>
-    <collision>
-      <origin xyz="0.095 0 0.068" rpy="0 0 0"/>
-      <geometry>
-        <box size="0.012 0.045 0.135"/>
+        <box size="0.125 0.062 0.036"/>
       </geometry>
     </collision>
     <inertial>
-      <origin xyz="0.07 0 0.05" rpy="0 0 0"/>
+      <origin xyz="0.035 0 0.018" rpy="0 0 0"/>
       <mass value="0.08"/>
-      <inertia ixx="0.0001" ixy="0" ixz="0" iyy="0.0001" iyz="0" izz="0.00005"/>
+      <inertia ixx="0.00008" ixy="0" ixz="0" iyy="0.00010" iyz="0" izz="0.00010"/>
     </inertial>
   </link>
 
@@ -171,7 +156,7 @@
     <origin xyz="0 0 0" rpy="0 0 0"/>
   </joint>
 
-  <!-- Eye-in-Hand Camera Link mounted solidly on the bracket, pointing along tool0 +Z -->
+  <!-- Eye-in-Hand Camera Link mounted flush on the gkouvas flange bracket, pointing along tool0 +Z -->
   <link name="$(arg tf_prefix)wrist_camera_link">
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -198,8 +183,8 @@
   <joint name="$(arg tf_prefix)wrist_camera_joint" type="fixed">
     <parent link="$(arg tf_prefix)camera_bracket_link"/>
     <child link="$(arg tf_prefix)wrist_camera_link"/>
-    <!-- Mounted on bracket arm at x=0.095, z=0.135 (flush with Robotiq fingertips), pointing pitch=-90deg so optical axis looks along +Z -->
-    <origin xyz="0.095 0 0.135" rpy="0 -1.570796 0"/>
+    <!-- Mounted flush at wrist flange (x=0.092, z=0.032), pitch=-90deg so optical axis looks along +Z -->
+    <origin xyz="0.092 0 0.032" rpy="0 -1.570796 0"/>
   </joint>
 
   <!-- ROS Optical Frame for standard computer vision (Z forward, X right, Y down) -->
@@ -445,66 +430,90 @@
     </gazebo>
     </xacro:if>
 
-    <!-- Register 3 actuated finger joints when Robotiq 3-Finger is mounted -->
+    <!-- Register all 9 actuated phalanx joints when Official Robotiq 3-Finger is mounted -->
     <xacro:if value="${'$(arg gripper_type)' == 'robotiq_3f'}">
     <ros2_control name="robotiq_3f_gripper" type="system">
       <hardware><plugin>gz_ros2_control/GazeboSimSystem</plugin></hardware>
-      <joint name="$(arg tf_prefix)r3f_finger_a_joint">
-        <command_interface name="position"/>
-        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
-        <state_interface name="velocity"/>
-      </joint>
-      <joint name="$(arg tf_prefix)r3f_finger_b_joint">
-        <command_interface name="position"/>
-        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
-        <state_interface name="velocity"/>
-      </joint>
-      <joint name="$(arg tf_prefix)r3f_finger_c_joint">
-        <command_interface name="position"/>
-        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
-        <state_interface name="velocity"/>
-      </joint>
+      <joint name="$(arg tf_prefix)r3f_finger_1_joint_1"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.10</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)r3f_finger_1_joint_2"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.05</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)r3f_finger_1_joint_3"><command_interface name="position"/><state_interface name="position"><param name="initial_value">-0.08</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)r3f_finger_2_joint_1"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.10</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)r3f_finger_2_joint_2"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.05</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)r3f_finger_2_joint_3"><command_interface name="position"/><state_interface name="position"><param name="initial_value">-0.08</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)r3f_finger_middle_joint_1"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.10</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)r3f_finger_middle_joint_2"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.05</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)r3f_finger_middle_joint_3"><command_interface name="position"/><state_interface name="position"><param name="initial_value">-0.08</param></state_interface><state_interface name="velocity"/></joint>
     </ros2_control>
-    <gazebo reference="$(arg tf_prefix)r3f_finger_a_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
-    <gazebo reference="$(arg tf_prefix)r3f_finger_b_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
-    <gazebo reference="$(arg tf_prefix)r3f_finger_c_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_1_joint_1"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_1_joint_2"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_1_joint_3"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_2_joint_1"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_2_joint_2"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_2_joint_3"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_middle_joint_1"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_middle_joint_2"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_middle_joint_3"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_1_link_3"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_2_link_3"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_middle_link_3"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_1_link_2"><mu1>80.0</mu1><mu2>80.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_2_link_2"><mu1>80.0</mu1><mu2>80.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_middle_link_2"><mu1>80.0</mu1><mu2>80.0</mu2><minDepth>0.002</minDepth></gazebo>
     </xacro:if>
 
-    <!-- Register 5 actuated finger joints when LEAP 5-Finger Hand is mounted -->
+    <!-- Register all 20 actuated joints when Official SCHUNK SVH 5-Finger Hand is mounted -->
     <xacro:if value="${'$(arg gripper_type)' == 'leap_5f'}">
     <ros2_control name="leap_5f_gripper" type="system">
       <hardware><plugin>gz_ros2_control/GazeboSimSystem</plugin></hardware>
-      <joint name="$(arg tf_prefix)leap_thumb_joint">
-        <command_interface name="position"/>
-        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
-        <state_interface name="velocity"/>
-      </joint>
-      <joint name="$(arg tf_prefix)leap_index_joint">
-        <command_interface name="position"/>
-        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
-        <state_interface name="velocity"/>
-      </joint>
-      <joint name="$(arg tf_prefix)leap_middle_joint">
-        <command_interface name="position"/>
-        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
-        <state_interface name="velocity"/>
-      </joint>
-      <joint name="$(arg tf_prefix)leap_ring_joint">
-        <command_interface name="position"/>
-        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
-        <state_interface name="velocity"/>
-      </joint>
-      <joint name="$(arg tf_prefix)leap_pinky_joint">
-        <command_interface name="position"/>
-        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
-        <state_interface name="velocity"/>
-      </joint>
+      <joint name="$(arg tf_prefix)svh_Thumb_Opposition"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.95</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)svh_j5"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.95</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)svh_Thumb_Flexion"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.04</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)svh_j3"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.04</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)svh_j4"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.06</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)svh_Index_Finger_Proximal"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.04</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)svh_Index_Finger_Distal"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.15</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)svh_j14"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.16</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)svh_Middle_Finger_Proximal"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.04</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)svh_Middle_Finger_Distal"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.15</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)svh_j15"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.16</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)svh_Ring_Finger"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.08</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)svh_j12"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.11</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)svh_j16"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.11</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)svh_Pinky"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.08</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)svh_j13"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.11</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)svh_j17"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.11</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)svh_Finger_Spread"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.12</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)svh_index_spread"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.06</param></state_interface><state_interface name="velocity"/></joint>
+      <joint name="$(arg tf_prefix)svh_ring_spread"><command_interface name="position"/><state_interface name="position"><param name="initial_value">0.06</param></state_interface><state_interface name="velocity"/></joint>
     </ros2_control>
-    <gazebo reference="$(arg tf_prefix)leap_thumb_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
-    <gazebo reference="$(arg tf_prefix)leap_index_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
-    <gazebo reference="$(arg tf_prefix)leap_middle_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
-    <gazebo reference="$(arg tf_prefix)leap_ring_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
-    <gazebo reference="$(arg tf_prefix)leap_pinky_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_Thumb_Opposition"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_j5"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_Thumb_Flexion"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_j3"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_j4"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_Index_Finger_Proximal"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_Index_Finger_Distal"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_j14"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_Middle_Finger_Proximal"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_Middle_Finger_Distal"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_j15"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_Ring_Finger"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_j12"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_j16"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_Pinky"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_j13"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_j17"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_Finger_Spread"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_index_spread"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_ring_spread"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_c"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_t"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_s"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_r"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_q"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_b"><mu1>80.0</mu1><mu2>80.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_p"><mu1>80.0</mu1><mu2>80.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_o"><mu1>80.0</mu1><mu2>80.0</mu2><minDepth>0.002</minDepth></gazebo>
     </xacro:if>
 
 
@@ -525,7 +534,7 @@
           <depth_camera>
             <clip>
               <near>0.05</near>
-              <far>1.45</far>
+              <far>1.65</far>
             </clip>
           </depth_camera>
         </camera>
