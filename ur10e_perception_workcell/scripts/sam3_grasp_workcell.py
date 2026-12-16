@@ -67,6 +67,7 @@ from cadless_experiment import (
 from grasp_benchmark_scene import (
     BENCHMARK_PART_ROLES,
     generate_seeded_benchmark_scene,
+    generate_seeded_test_set_scene,
     spawn_benchmark_scene_in_gazebo,
 )
 from grasp_geometric_multi import GRIPPER_SPECS, validate_suction_patch
@@ -107,11 +108,18 @@ GRIPPER_TCP_YAW = {
 }
 
 SCENE_MODES = {
-    0: "9-Part Grasp Benchmark (6 Isolated + 2 Stacked + 1 Occluded)",
+    0: "9-Part Clean Grasp Benchmark (3x3 Isolated — T1 + T2 + T3)",
     1: TEST_TITLES[1],
     2: TEST_TITLES[2],
     3: TEST_TITLES[3],
 }
+
+SCENE_DROPDOWN_LABELS = [
+    (0, "Benchmark (9 parts)"),
+    (1, "Test 1 — Industrial (8 parts)"),
+    (2, "Test 2 — Mechanical (8 parts)"),
+    (3, "Test 3 — Abstract (8 parts)"),
+]
 
 
 def tcp_rpc(port: int, payload: dict, timeout: float = 120.0) -> dict:
@@ -892,50 +900,20 @@ class Sam3GraspSessionNode(Node):
         # Used ONLY after real physical bilateral finger stall (2F/3F/5F) or verified true-surface vacuum seal (suction)
         use_attachable = True
         if self.scene_mode == 0:
-            self.app.set_phase(f"Spawning Deterministic 9-Part Benchmark (seed={self.seed})...")
+            self.app.set_phase(f"Spawning 9-Part Clean Grasp Benchmark (3x3 Isolated, seed={self.seed})...")
             scene = generate_seeded_benchmark_scene(self.manifest, seed=self.seed)
-            self.active_items = scene["parts"]
-            self.gt_poses = spawn_benchmark_scene_in_gazebo(
-                scene, self.manifest, self.pkg_share, GZ_BIN, clear_existing=clear_existing, attachable=use_attachable
-            )
-            for p in self.active_items:
-                T_gt = self.gt_poses[p["id"]]
-                pts = load_stl_sample_points(os.path.join(self.pkg_share, p["mesh_stl"]), n_samples=3000)
-                self.gt_surface_pts[p["id"]] = (T_gt[:3, :3] @ pts.T).T + T_gt[:3, 3]
         else:
-            self.app.set_phase(f"Spawning {SCENE_MODES[self.scene_mode]} (seed={self.seed})...")
-            items = [it for it in self.manifest if it["test_set"] == self.scene_mode]
-            self.active_items = [dict(it, role="isolated") for it in items]
-            from grasp_benchmark_scene import _gz_remove, _gz_spawn, verify_and_heal_spawned_parts
-            for old_pid in ("part_pcb_cover", "part_itl", "occluder_box"):
-                _gz_remove(GZ_BIN, old_pid)
-            for it in self.manifest:
-                _gz_remove(GZ_BIN, it["id"])
-            time.sleep(0.45)
-            slots = [
-                (0.70, -0.27), (0.70, -0.09), (0.70, 0.09), (0.70, 0.27),
-                (0.94, -0.27), (0.94, -0.09), (0.94, 0.09), (0.94, 0.27),
-            ]
-            rng = random.Random(int(self.seed) + self.scene_mode)
-            rng.shuffle(slots)
-            expected_list = []
-            for idx, item in enumerate(self.active_items):
-                gx, gy = slots[idx]
-                sx, sy = gx + rng.uniform(-0.012, 0.012), gy + rng.uniform(-0.012, 0.012)
-                syaw = rng.uniform(-180.0, 180.0)
-                _gz_spawn(
-                    GZ_BIN, os.path.join(self.pkg_share, "models", item["id"], "model.sdf"),
-                    item["id"], sx, sy, 0.801, syaw, attachable=use_attachable,
-                )
-                time.sleep(0.08)
-                expected_list.append({"id": item["id"], "x": sx, "y": sy, "z": 0.801, "yaw_deg": syaw})
-                T_gt = np.eye(4, dtype=np.float64)
-                T_gt[:3, :3] = R.from_euler("z", math.radians(syaw)).as_matrix()
-                T_gt[:3, 3] = [sx, sy, 0.800]
-                self.gt_poses[item["id"]] = T_gt
-                pts = load_stl_sample_points(os.path.join(self.pkg_share, item["mesh_stl"]), n_samples=1500)
-                self.gt_surface_pts[item["id"]] = (T_gt[:3, :3] @ pts.T).T + T_gt[:3, 3]
-            verify_and_heal_spawned_parts(GZ_BIN, self.pkg_share, expected_list, attachable=use_attachable)
+            self.app.set_phase(f"Spawning {SCENE_MODES[self.scene_mode]} (Clean Isolated, seed={self.seed})...")
+            scene = generate_seeded_test_set_scene(self.manifest, test_set=self.scene_mode, seed=self.seed)
+
+        self.active_items = scene["parts"]
+        self.gt_poses = spawn_benchmark_scene_in_gazebo(
+            scene, self.manifest, self.pkg_share, GZ_BIN, clear_existing=clear_existing, attachable=use_attachable
+        )
+        for p in self.active_items:
+            T_gt = self.gt_poses[p["id"]]
+            pts = load_stl_sample_points(os.path.join(self.pkg_share, p["mesh_stl"]), n_samples=3000)
+            self.gt_surface_pts[p["id"]] = (T_gt[:3, :3] @ pts.T).T + T_gt[:3, 3]
 
         # Invariant 1: Gate strictly by Gazebo /clock sim_time AFTER parts settled while at OBSERVE_8!
         t_sim_arrived = max(self._sim_clock_sec, self._latest_rgb_stamp)
@@ -1900,6 +1878,8 @@ class Sam3GraspApp:
             self._inv_photos = {}
             self._row_widgets = {}
             self._eval_stats = {}  # tag -> (pose_pred_ok, actual_pick_ok)
+            if hasattr(self, "summary_lbl") and self.summary_lbl.winfo_exists():
+                self.summary_lbl.config(text="Pose Pred: 0/0  |  Actual Pick: 0/0  |  Pose↔Pick Agreement: --")
             for r_idx, ent in enumerate(entries, start=1):
                 tag = ent["tag"]
                 bg = "#111c30" if r_idx % 2 == 1 else "#16233b"
@@ -1992,7 +1972,7 @@ class Sam3GraspApp:
         hdr = tk.Frame(self._container, bg="#0f172a", padx=26, pady=16)
         hdr.pack(fill="x")
         tk.Label(hdr, text="SAM 3 + Qwen2.5-VL + 6-DoF Grasping Pose Benchmark", font=("DejaVu Sans", 17, "bold"), fg="#f8fafc", bg="#0f172a").pack(anchor="w")
-        tk.Label(hdr, text="Select End-Effector, Grasping Model & Seed — then launch the 9-Part Benchmark (6 Isolated + 2 Stacked + 1 Occluded) or any 8-Part Test Set", font=("DejaVu Sans", 10), fg="#94a3b8", bg="#0f172a").pack(anchor="w", pady=(3, 0))
+        tk.Label(hdr, text="Select End-Effector, Grasping Model & Seed — launch the 9-Part Clean Isolated Benchmark or ANY 8-Part Test Set (all 24 parts, full grasping)", font=("DejaVu Sans", 10), fg="#94a3b8", bg="#0f172a").pack(anchor="w", pady=(3, 0))
 
         # Config Bar (End-Effector + Grasp Model + Deterministic Seed)
         cfg = tk.Frame(self._container, bg="#111c30", padx=24, pady=14, highlightbackground="#24324a", highlightthickness=1)
@@ -2009,10 +1989,10 @@ class Sam3GraspApp:
         tk.Label(cfg, text="Seed:", font=("DejaVu Sans", 10, "bold"), fg="#f59e0b", bg="#111c30").pack(side="left", padx=(0, 8))
         tk.Entry(cfg, textvariable=self.seed_var, width=8, font=("DejaVu Sans", 10), fg="#f8fafc", bg="#0b1220", insertbackground="#38bdf8", relief="flat").pack(side="left")
 
-        # Featured 9-Part Benchmark Card
+        # Featured 9-Part Clean Benchmark Card
         feat = tk.Frame(self._container, bg="#132238", padx=22, pady=16, highlightbackground="#10b981", highlightthickness=2)
         feat.pack(fill="x", padx=24, pady=(4, 12))
-        tk.Label(feat, text="RECOMMENDED — Seeded 9-Part Grasping Benchmark (6 Isolated + 2 Stacked + 1 Occluded)", font=("DejaVu Sans", 12, "bold"), fg="#10b981", bg="#132238").pack(side="left")
+        tk.Label(feat, text="RECOMMENDED — Seeded 9-Part Clean Grasp Benchmark (3x3 Isolated: 3×T1 + 3×T2 + 3×T3, Zero Occlusion/Overlap)", font=("DejaVu Sans", 11, "bold"), fg="#10b981", bg="#132238").pack(side="left")
         tk.Button(
             feat, text="Launch 9-Part Benchmark  ->", font=("DejaVu Sans", 10, "bold"),
             fg="#ffffff", bg="#059669", activebackground="#047857", relief="flat", padx=20, pady=8, cursor="hand2",
@@ -2048,19 +2028,33 @@ class Sam3GraspApp:
 
     def _build_experiment_screen(self, scene_mode: int, gripper_type: str, seed: int):
         self._clear_container()
+        self._cur_gripper_type = gripper_type
+        self._cur_seed = seed
 
         hdr = tk.Frame(self._container, bg="#0f172a", padx=22, pady=12)
         hdr.pack(fill="x")
-        tk.Label(hdr, text=f"SAM 3 + Grasp Benchmark  •  {SCENE_MODES[scene_mode]}  •  EE: {gripper_type}  •  Seed: {seed}", font=("DejaVu Sans", 13, "bold"), fg="#f8fafc", bg="#0f172a").pack(anchor="w")
+        self.hdr_title_lbl = tk.Label(hdr, text=f"SAM 3 + Grasp Benchmark  •  {SCENE_MODES[scene_mode]}  •  EE: {gripper_type}  •  Seed: {seed}", font=("DejaVu Sans", 13, "bold"), fg="#f8fafc", bg="#0f172a")
+        self.hdr_title_lbl.pack(anchor="w")
         self.phase_lbl = tk.Label(hdr, text="Launching Gazebo & RViz2...", font=("DejaVu Sans", 10), fg="#38bdf8", bg="#0f172a")
         self.phase_lbl.pack(anchor="w", pady=(2, 0))
 
-        # Command Bar + Hot-Swap Grasp Model Selector
+        # Command Bar + Hot-Swap Grasp Model & Live Scene Switcher
         ctrl = tk.Frame(self._container, bg="#111c30", padx=18, pady=10, highlightbackground="#24324a", highlightthickness=1)
         ctrl.pack(fill="x", padx=20, pady=(10, 0))
 
         r_cmd = tk.Frame(ctrl, bg="#111c30")
         r_cmd.pack(fill="x")
+        tk.Label(r_cmd, text="Scene:", font=("DejaVu Sans", 9, "bold"), fg="#38bdf8", bg="#111c30").pack(side="left", padx=(0, 5))
+        lbl_by_mode = dict(SCENE_DROPDOWN_LABELS)
+        self.selected_scene_lbl = tk.StringVar(value=lbl_by_mode.get(scene_mode, SCENE_DROPDOWN_LABELS[0][1]))
+        ttk.Combobox(r_cmd, textvariable=self.selected_scene_lbl, values=[l for _, l in SCENE_DROPDOWN_LABELS], state="readonly", width=24).pack(side="left", padx=(0, 6))
+        self.switch_scene_btn = tk.Button(
+            r_cmd, text="Switch Scene", font=("DejaVu Sans", 9, "bold"),
+            fg="#ffffff", bg="#2563eb", activebackground="#1d4ed8", relief="flat", padx=10, pady=4, cursor="hand2",
+            command=self._on_switch_scene,
+        )
+        self.switch_scene_btn.pack(side="left", padx=(0, 14))
+
         tk.Label(r_cmd, text="Model:", font=("DejaVu Sans", 9, "bold"), fg="#10b981", bg="#111c30").pack(side="left", padx=(0, 6))
         ttk.Combobox(r_cmd, textvariable=self.selected_model, values=[k for k, _ in GRASP_MODELS], state="readonly", width=17).pack(side="left", padx=(0, 14))
 
@@ -2129,6 +2123,15 @@ class Sam3GraspApp:
             self.prompt_entry.icursor(tk.END)
         except Exception:
             pass
+
+    def _on_switch_scene(self):
+        if not self._send_enabled:
+            return
+        mode_by_lbl = {l: m for m, l in SCENE_DROPDOWN_LABELS}
+        new_mode = mode_by_lbl.get(self.selected_scene_lbl.get(), 0)
+        self.stop_cmd_ev.clear()
+        self.set_command_running_ui(True)
+        self._cmd_q.put(f"__SWITCH_SCENE__:{new_mode}")
 
     def _on_send_command(self):
         if not self._send_enabled:
@@ -2269,6 +2272,21 @@ class Sam3GraspApp:
                     continue
                 if prompt == "__RESET_SCENE__":
                     self.set_command_running_ui(True)
+                    node.setup_scene(clear_existing=True)
+                    self.current_process = "Idle (Ready for command)"
+                    self.set_command_running_ui(False)
+                    continue
+                if prompt.startswith("__SWITCH_SCENE__:"):
+                    new_mode = int(prompt.split(":", 1)[1])
+                    self.set_command_running_ui(True)
+                    node.scene_mode = new_mode
+                    self._ui_q.put(
+                        lambda nm=new_mode: hasattr(self, "hdr_title_lbl") and self.hdr_title_lbl.winfo_exists() and self.hdr_title_lbl.config(
+                            text=f"SAM 3 + Grasp Benchmark  •  {SCENE_MODES[nm]}  •  EE: {self._cur_gripper_type}  •  Seed: {self._cur_seed}"
+                        )
+                    )
+                    for sk in ("s1", "s2", "s3", "s4"):
+                        self.set_stage(sk, "Waiting...", "#e2e8f0")
                     node.setup_scene(clear_existing=True)
                     self.current_process = "Idle (Ready for command)"
                     self.set_command_running_ui(False)

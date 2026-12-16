@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 """
-Deterministic, Seeded 9-Part Grasping Benchmark Scene Generator
-===============================================================
-Creates a strictly reproducible tabletop layout inside the UR10e wrist camera FOV
-(`OBSERVE_8`) so every Grasping Pose Estimation model (GraspGen, Contact-GraspNet,
-Geometric Multi-Embodiment) and every End-Effector (2F, 3F, 5F, 1-Suction, 2-Suction)
-is evaluated on the EXACT same scene for a given integer `seed`:
+Deterministic, Seeded Clean Grasping Benchmark & Test Set Scene Generator
+=========================================================================
+Creates a strictly reproducible, collision-free isolated tabletop layout inside the
+UR10e wrist camera FOV (`OBSERVE_8`) so every Grasping Pose Estimation model (GraspGen,
+Contact-GraspNet, Geometric Multi-Embodiment) and every End-Effector (2F, 3F, 5F,
+1-Suction, 2-Suction) is evaluated purely on grasping performance across clean,
+non-overlapping, unoccluded parts:
 
-  - 6 Isolated parts (random seeded position & yaw, collision-free, no occlusion/overlap)
-  - 2 Overlapping / Stacked parts (top part resting cleanly on bottom part)
-  - 1 Occluded part (`occluder_box` placed on the camera-facing side)
-
-Parts span all 3 progressive test sets (3 from Test 1 Industrial, 3 from Test 2
-Unusual Mechanical, 3 from Test 3 Abstract Monochrome).
+  - Benchmark (mode 0): 9 Isolated parts (3 from Test 1 + 3 from Test 2 + 3 from Test 3) on a 3x3 grid
+  - Test 1 (mode 1)   : 8 Isolated real industrial parts
+  - Test 2 (mode 2)   : 8 Isolated unusual mechanical parts
+  - Test 3 (mode 3)   : 8 Isolated abstract monochrome procedural parts
 """
 
 import json
@@ -26,42 +25,35 @@ from typing import Dict, List, Tuple
 import numpy as np
 from scipy.spatial.transform import Rotation as R
 
-# 3 parts from Test 1, 3 from Test 2, 3 from Test 3
+# 3 parts from Test 1, 3 from Test 2, 3 from Test 3 — ALL 9 cleanly isolated (no overlap, no occlusion)
 BENCHMARK_PART_ROLES = [
-    # 6 Isolated parts (no occlusion, no overlap)
     ("part_pcb", "isolated", "Pick the flat green rectangular circuit board"),
     ("part_hinge", "isolated", "Pick the elongated black hinge with screw holes"),
+    ("part_ik60n", "isolated", "Pick the white industrial circuit breaker"),
     ("t2_u_clamp", "isolated", "Pick the turquoise U-shaped clamp"),
     ("t2_y_manifold", "isolated", "Pick the indigo Y-shaped three-way manifold"),
+    ("t2_z_crank", "isolated", "Pick the coral Z-shaped crank"),
     ("t3_tri_starfish", "isolated", "Pick the matte grey three-armed starfish object"),
     ("t3_twisted_ring", "isolated", "Pick the matte grey hollow twisted ring"),
-    # 2 Overlapping / Stacked parts
-    ("part_ik60n", "stacked_bottom", "Pick the white industrial circuit breaker underneath"),
-    ("t2_z_crank", "stacked_top", "Pick the coral Z-shaped crank on top"),
-    # 1 Occluded part
-    ("t3_spiked_spire", "occluded", "Pick the matte grey pointed spire behind the dark block"),
+    ("t3_spiked_spire", "isolated", "Pick the matte grey pointed spire"),
 ]
 
-# 8 collision-free base slots inside OBSERVE_8 FOV (6 isolated + 1 stacked pair + 1 occluded)
-# Spaced >= 18 cm in Y and >= 22 cm in X so no two footprints can ever collide.
+# 9 collision-free 3x3 slots centered inside OBSERVE_8 FOV (18 cm X-spacing, 24 cm Y-spacing).
+# Every slot projects well inside the 640x480 image (u in [189,444], v in [147,379]) with zero overlap!
 BASE_FOV_SLOTS = [
-    (0.69, -0.27), (0.69, -0.09), (0.69, 0.09), (0.69, 0.27),
-    (0.93, -0.27), (0.93, -0.09), (0.93, 0.09), (0.93, 0.27),
+    (0.65, -0.24), (0.65, 0.00), (0.65, 0.24),
+    (0.83, -0.24), (0.83, 0.00), (0.83, 0.24),
+    (1.01, -0.24), (1.01, 0.00), (1.01, 0.24),
 ]
 
-# Camera world XY position at OBSERVE_8 (used to place occluder_box on camera-facing side)
-OBSERVE_8_CAM_XY = (0.42, -0.18)
+# Camera world XY position at OBSERVE_8
+OBSERVE_8_CAM_XY = (0.32, -0.37)
 
 
 def generate_seeded_benchmark_scene(manifest: List[dict], seed: int = 42) -> Dict:
     """
-    Generate a 100% deterministic 9-part + occluder_box scene layout for `seed`.
-    Returns:
-        {
-          "seed": int,
-          "parts": [ {id, role, prompt, display_name, test_set, x, y, z, yaw_deg, extents, ...}, ... ],
-          "occluder": {id: "occluder_box", x, y, z, yaw_deg},
-        }
+    Generate a 100% deterministic 9-part clean isolated 3x3 scene layout for `seed`
+    (no occlusion, no stacking/overlap — pure multi-geometry grasping evaluation).
     """
     by_id = {it["id"]: it for it in manifest}
     rng = random.Random(int(seed))
@@ -69,62 +61,21 @@ def generate_seeded_benchmark_scene(manifest: List[dict], seed: int = 42) -> Dic
     slots = list(BASE_FOV_SLOTS)
     rng.shuffle(slots)
 
-    # Assign 6 slots to isolated parts, 1 slot to the stacked pair, 1 slot to the occluded part.
-    # Prefer a front/center slot for the occluded part so the occluder stays well inside the table.
-    occ_idx = next(
-        (i for i, (sx, sy) in enumerate(slots) if sx > 0.80 and abs(sy) < 0.22),
-        len(slots) - 1,
-    )
-    occ_slot = slots.pop(occ_idx)
-    stack_slot = slots.pop()
-    iso_slots = slots  # remaining 6 slots
-
     parts_out = []
-    iso_cursor = 0
-    stack_bottom_xy = None
-    stack_bottom_h = 0.018
-
-    for pid, role, prompt in BENCHMARK_PART_ROLES:
+    for idx, (pid, role, prompt) in enumerate(BENCHMARK_PART_ROLES):
         if pid not in by_id:
             raise KeyError(f"Benchmark part '{pid}' missing from cadless_parts_manifest.json")
         meta = by_id[pid]
         ext = meta.get("extents", [0.08, 0.06, 0.03])
-
-        if role == "isolated":
-            gx, gy = iso_slots[iso_cursor]
-            iso_cursor += 1
-            x = gx + rng.uniform(-0.015, 0.015)
-            y = gy + rng.uniform(-0.015, 0.015)
-            z = 0.801
-            yaw = rng.uniform(-180.0, 180.0)
-        elif role == "stacked_bottom":
-            gx, gy = stack_slot
-            x = gx + rng.uniform(-0.010, 0.010)
-            y = gy + rng.uniform(-0.010, 0.010)
-            z = 0.801
-            yaw = rng.uniform(-180.0, 180.0)
-            stack_bottom_xy = (x, y)
-            stack_bottom_h = float(ext[2])
-        elif role == "stacked_top":
-            bx, by = stack_bottom_xy
-            # Slight offset (~1.2 cm) so both parts are clearly visible while genuinely overlapping
-            ang = rng.uniform(0.0, 2.0 * math.pi)
-            x = bx + 0.012 * math.cos(ang)
-            y = by + 0.012 * math.sin(ang)
-            z = 0.801 + stack_bottom_h + 0.002
-            yaw = rng.uniform(-180.0, 180.0)
-        elif role == "occluded":
-            gx, gy = occ_slot
-            x = gx + rng.uniform(-0.010, 0.010)
-            y = gy + rng.uniform(-0.010, 0.010)
-            z = 0.801
-            yaw = rng.uniform(-180.0, 180.0)
-        else:
-            raise ValueError(f"Unknown role: {role}")
+        gx, gy = slots[idx]
+        x = gx + rng.uniform(-0.015, 0.015)
+        y = gy + rng.uniform(-0.015, 0.015)
+        z = 0.801
+        yaw = rng.uniform(-180.0, 180.0)
 
         parts_out.append({
             "id": pid,
-            "role": role,
+            "role": "isolated",
             "prompt": prompt,
             "display_name": meta["display_name"],
             "test_set": meta["test_set"],
@@ -140,24 +91,53 @@ def generate_seeded_benchmark_scene(manifest: List[dict], seed: int = 42) -> Dic
             "yaw_deg": round(yaw, 2),
         })
 
-    # Place occluder_box 6.8 cm toward the OBSERVE_8 camera from the occluded part
-    occ_part = next(p for p in parts_out if p["role"] == "occluded")
-    dx = OBSERVE_8_CAM_XY[0] - occ_part["x"]
-    dy = OBSERVE_8_CAM_XY[1] - occ_part["y"]
-    dist = max(math.hypot(dx, dy), 1e-6)
-    ux, uy = dx / dist, dy / dist
-    occ_box = {
-        "id": "occluder_box",
-        "x": round(occ_part["x"] + 0.068 * ux, 5),
-        "y": round(occ_part["y"] + 0.068 * uy, 5),
-        "z": 0.800,
-        "yaw_deg": round(math.degrees(math.atan2(uy, ux)), 2),
-    }
-
     return {
         "seed": int(seed),
         "parts": parts_out,
-        "occluder": occ_box,
+        "occluder": None,
+    }
+
+
+def generate_seeded_test_set_scene(manifest: List[dict], test_set: int, seed: int = 42) -> Dict:
+    """
+    Generate a 100% deterministic 8-part clean isolated scene layout for Test 1, Test 2, or Test 3
+    using the exact same collision-free 3x3 FOV grid as the 9-part benchmark.
+    """
+    items = [it for it in manifest if int(it["test_set"]) == int(test_set)]
+    rng = random.Random(int(seed) + int(test_set) * 100)
+    slots = list(BASE_FOV_SLOTS)
+    rng.shuffle(slots)
+
+    parts_out = []
+    for idx, meta in enumerate(items):
+        gx, gy = slots[idx]
+        x = gx + rng.uniform(-0.015, 0.015)
+        y = gy + rng.uniform(-0.015, 0.015)
+        z = 0.801
+        yaw = rng.uniform(-180.0, 180.0)
+        parts_out.append({
+            "id": meta["id"],
+            "role": "isolated",
+            "prompt": f"Pick up the {meta['display_name']}",
+            "display_name": meta["display_name"],
+            "test_set": meta["test_set"],
+            "description": meta.get("description", ""),
+            "mesh_stl": meta["mesh_stl"],
+            "mesh_obj": meta.get("mesh_obj", meta["mesh_stl"]),
+            "textured": bool(meta.get("textured", False)),
+            "rgba": meta.get("rgba", [0.7, 0.7, 0.7, 1.0]),
+            "extents": meta.get("extents", [0.08, 0.06, 0.03]),
+            "x": round(x, 5),
+            "y": round(y, 5),
+            "z": round(z, 5),
+            "yaw_deg": round(yaw, 2),
+        })
+
+    return {
+        "seed": int(seed),
+        "test_set": int(test_set),
+        "parts": parts_out,
+        "occluder": None,
     }
 
 
@@ -319,9 +299,10 @@ def spawn_benchmark_scene_in_gazebo(scene: Dict, manifest: List[dict], pkg_share
         T_gt[:3, 3] = [p["x"], p["y"], p["z"] - 0.001]
         gt_poses[p["id"]] = T_gt
 
-    occ = scene["occluder"]
-    occ_sdf = os.path.join(pkg_share, "models", "occluder_box", "model.sdf")
-    _gz_spawn(gz_bin, occ_sdf, "occluder_box", occ["x"], occ["y"], occ["z"], occ["yaw_deg"], attachable=False)
+    occ = scene.get("occluder")
+    if occ is not None:
+        occ_sdf = os.path.join(pkg_share, "models", "occluder_box", "model.sdf")
+        _gz_spawn(gz_bin, occ_sdf, "occluder_box", occ["x"], occ["y"], occ["z"], occ["yaw_deg"], attachable=False)
 
     # Bulletproof verification: guarantee 100% of parts detached & resting cleanly on table!
     verify_and_heal_spawned_parts(gz_bin, pkg_share, ordered_parts, attachable=attachable)
@@ -333,8 +314,6 @@ if __name__ == "__main__":
     with open(manifest_path) as f:
         m = json.load(f)
     s = generate_seeded_benchmark_scene(m, seed=42)
-    print(f"Generated deterministic 9-part benchmark scene (seed={s['seed']}):")
+    print(f"Generated deterministic 9-part clean isolated scene (seed={s['seed']}):")
     for p in s["parts"]:
         print(f"  [{p['role']:14s}] T{p['test_set']} {p['id']:16s} @ ({p['x']:.3f}, {p['y']:.3f}, {p['z']:.3f}) yaw={p['yaw_deg']:6.1f} deg")
-    occ = s["occluder"]
-    print(f"  [occluder      ]    {occ['id']:16s} @ ({occ['x']:.3f}, {occ['y']:.3f}, {occ['z']:.3f}) yaw={occ['yaw_deg']:6.1f} deg")
