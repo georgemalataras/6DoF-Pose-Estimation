@@ -352,7 +352,9 @@ def synthesize_geometric_grasps(
                     continue
 
                 cx_off = 0.5 * (px_lo + px_hi)
-                gz = max(table_z + 0.010, min(0.5 * (float(np.percentile(bz, 15)) + float(np.percentile(bz, 85))), table_z + 0.038))
+                z_top_b = float(np.percentile(bz, 90))
+                z_base_b = table_z if float(np.percentile(pts[:, 2], 5)) < table_z + 0.028 else float(np.percentile(pts[:, 2], 5))
+                gz = max(table_z + 0.010, min(0.5 * (z_base_b + z_top_b), table_z + 0.045))
                 g_center = np.array([pc_ref[0] + cx_off * x_dir[0], pc_ref[1] + cx_off * x_dir[1], gz])
 
                 for app in tilts:

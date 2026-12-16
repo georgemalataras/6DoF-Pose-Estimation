@@ -172,23 +172,29 @@ def _gz_remove(gz_bin: str, name: str):
 
 def _gz_spawn(gz_bin: str, sdf_path: str, name: str, x: float, y: float, z: float, yaw_deg: float, attachable: bool = False):
     spawn_sdf = sdf_path
-    if attachable:
-        # Inject native Gazebo 1000 Hz DetachableJoint (for vacuum suction / fixed-mesh multi-finger EEs)
-        # Child is ur10e_workcell (already spawned) -> zero missing-entity warnings!
+    use_exact_concave = name.startswith(("t2_", "t3_")) or name == "part_hinge"
+    if attachable or use_exact_concave:
         with open(sdf_path, "r") as f:
             raw_sdf = f.read()
-        plug = (
-            f'\n    <plugin filename="gz-sim-detachable-joint-system" name="gz::sim::systems::DetachableJoint">'
-            f'<parent_link>part_link</parent_link>'
-            f'<child_model>ur10e_workcell</child_model>'
-            f'<child_link>wrist_3_link</child_link>'
-            f'<detach_topic>/{name}/detach</detach_topic>'
-            f'<attach_topic>/{name}/attach</attach_topic>'
-            f'</plugin>\n'
-        )
+        # Use the exact concave visual STL (20-5120 tris) for collision instead of the filled convex-hull
+        # *_col.stl so parallel fingers can genuinely enter hollow ring centers, U-clamps & Y-manifold gaps!
+        if use_exact_concave:
+            raw_sdf = raw_sdf.replace(f"{name}_col.stl", f"{name}.stl")
+        if attachable:
+            # Inject native Gazebo 1000 Hz DetachableJoint (Child is ur10e_workcell -> zero missing-entity warnings!)
+            plug = (
+                f'\n    <plugin filename="gz-sim-detachable-joint-system" name="gz::sim::systems::DetachableJoint">'
+                f'<parent_link>part_link</parent_link>'
+                f'<child_model>ur10e_workcell</child_model>'
+                f'<child_link>wrist_3_link</child_link>'
+                f'<detach_topic>/{name}/detach</detach_topic>'
+                f'<attach_topic>/{name}/attach</attach_topic>'
+                f'</plugin>\n'
+            )
+            raw_sdf = raw_sdf.replace("</model>", plug + "</model>", 1)
         spawn_sdf = f"/tmp/gz_attach_{name}.sdf"
         with open(spawn_sdf, "w") as f:
-            f.write(raw_sdf.replace("</model>", plug + "</model>", 1))
+            f.write(raw_sdf)
 
     q = R.from_euler("z", math.radians(yaw_deg)).as_quat()
     req = (

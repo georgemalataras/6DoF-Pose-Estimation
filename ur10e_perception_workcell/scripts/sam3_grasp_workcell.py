@@ -225,6 +225,7 @@ class Sam3GraspSessionNode(Node):
         self._sim_clock_sec = 0.0
         self._camera_info = None
         self._current_joints = None
+        self._gripper_joints = {}
         self._joint_history = []
         self._live_cam_preview = True
         self._live_cam_title = "Live Wrist Camera Feed (SAM 3 Ready)"
@@ -339,6 +340,9 @@ class Sam3GraspSessionNode(Node):
 
     def _on_joints(self, msg: JointState):
         name_to_pos = dict(zip(msg.name, msg.position))
+        for gj in ("robotiq_85_left_knuckle_joint", "robotiq_85_right_knuckle_joint"):
+            if gj in name_to_pos:
+                self._gripper_joints[gj] = float(name_to_pos[gj])
         if all(j in name_to_pos for j in JOINT_NAMES):
             q = [name_to_pos[j] for j in JOINT_NAMES]
             self._current_joints = q
@@ -515,20 +519,21 @@ class Sam3GraspSessionNode(Node):
                 time.sleep(0.02)
         return gh, res_fut
 
-    def command_gripper_2f(self, width_m: float):
-        """Open/close Robotiq 2F-85 knuckle joint using exact 4-bar linkage kinematics."""
-        if self.gripper_type != "robotiq_2f85":
-            return
-        if not self._grip_client.wait_for_server(timeout_sec=0.5):
-            return
-        # Exact URDF 4-bar linkage: gap(kn) ~= 0.0849 - 0.1057 * kn (0.0 rad = 84.9mm open, 0.78 rad = 2.4mm closed)
-        knuckle = float(np.clip((0.0849 - width_m) / 0.1057, 0.0, 0.78))
+    def _send_gripper_6j(self, positions: list, dur_sec: float = 0.8):
         goal = FollowJointTrajectory.Goal()
         goal.trajectory = JointTrajectory()
-        goal.trajectory.joint_names = ["robotiq_85_left_knuckle_joint"]
+        goal.trajectory.joint_names = [
+            "robotiq_85_left_knuckle_joint",
+            "robotiq_85_right_knuckle_joint",
+            "robotiq_85_left_inner_knuckle_joint",
+            "robotiq_85_right_inner_knuckle_joint",
+            "robotiq_85_left_finger_tip_joint",
+            "robotiq_85_right_finger_tip_joint",
+        ]
         pt = JointTrajectoryPoint()
-        pt.positions = [knuckle]
-        pt.time_from_start = Duration(sec=1, nanosec=200_000_000)
+        pt.positions = [float(v) for v in positions]
+        s_i = int(dur_sec)
+        pt.time_from_start = Duration(sec=s_i, nanosec=int((dur_sec - s_i) * 1e9))
         goal.trajectory.points.append(pt)
         fut = self._grip_client.send_goal_async(goal)
         t0 = time.time()
@@ -539,9 +544,71 @@ class Sam3GraspSessionNode(Node):
             if gh is not None:
                 rf = gh.get_result_async()
                 t1 = time.time()
-                while not rf.done() and (time.time() - t1) < 3.0:
+                while not rf.done() and (time.time() - t1) < dur_sec + 1.5:
                     time.sleep(0.02)
-        time.sleep(0.35)
+
+    def command_gripper_2f(self, width_m: float, clamp_hold: bool = False) -> tuple:
+        """
+        Open/close ALL 6 Robotiq 2F-85 linkage joints in strict 4-bar synchronization so fingertips
+        stay dead-vertical (< 0.04 rad) at all times and never detach or wedge-flick thin parts.
+        Returns `(kn_cmd, q_left, q_right)` where `kn_cmd - q_left` / `kn_cmd + q_right` measure
+        real physical contact stall on each finger.
+        """
+        if self.gripper_type != "robotiq_2f85":
+            return 0.0, 0.0, 0.0
+        if not self._grip_client.wait_for_server(timeout_sec=0.5):
+            return 0.0, 0.0, 0.0
+        # Exact URDF 4-bar linkage: gap(kn) ~= 0.0849 - 0.1057 * kn (0.0 rad = 84.9mm open, 0.78 rad = 2.4mm closed)
+        kn_target = float(np.clip((0.0849 - width_m) / 0.1057, 0.0, 0.78))
+        q_l = float(self._gripper_joints.get("robotiq_85_left_knuckle_joint", 0.0))
+        q_r = float(self._gripper_joints.get("robotiq_85_right_knuckle_joint", 0.0))
+
+        if not clamp_hold:
+            # Respect URDF 0.5 rad/s knuckle velocity limit so inner/tip joints NEVER outrun the knuckles!
+            delta = max(abs(kn_target - q_l), abs(-kn_target - q_r))
+            dur = max(0.35, delta / 0.36)
+            self._send_gripper_6j([kn_target, -kn_target, kn_target, -kn_target, -kn_target, kn_target], dur_sec=dur)
+            time.sleep(0.12)
+            q_l = float(self._gripper_joints.get("robotiq_85_left_knuckle_joint", kn_target))
+            q_r = float(self._gripper_joints.get("robotiq_85_right_knuckle_joint", -kn_target))
+            return kn_target, q_l, q_r
+
+        # Synchronized closed-loop step-closing: keeps fingertips strictly parallel while detecting gentle bilateral contact
+        step = 0.042
+        cmd_l = max(0.0, q_l)
+        cmd_r = min(0.0, q_r)
+        stall_l = 0.0
+        stall_r = 0.0
+        for _ in range(24):
+            q_l = float(self._gripper_joints.get("robotiq_85_left_knuckle_joint", cmd_l))
+            q_r = float(self._gripper_joints.get("robotiq_85_right_knuckle_joint", cmd_r))
+            stall_l = max(0.0, cmd_l - q_l)
+            stall_r = max(0.0, q_r - cmd_r)  # cmd_r <= q_r <= 0 when right knuckle stalls
+            if stall_l > 0.012 and stall_r > 0.012:
+                break
+            if (cmd_l >= kn_target - 1e-3 or stall_l > 0.012) and ((-cmd_r) >= kn_target - 1e-3 or stall_r > 0.012):
+                break
+            # Advance each side only if it hasn't firmly stalled; keep 4-bar inner/tip locked to live knuckle angle!
+            next_l = min(kn_target, q_l + 0.032) if stall_l > 0.012 else min(kn_target, cmd_l + step)
+            next_r = max(-kn_target, q_r - 0.032) if stall_r > 0.012 else max(-kn_target, cmd_r - step)
+            bar_l = float(np.clip(q_l if stall_l > 0.008 else next_l, 0.0, 0.78))
+            bar_r = float(np.clip(q_r if stall_r > 0.008 else next_r, -0.78, 0.0))
+            self._send_gripper_6j([next_l, next_r, bar_l, bar_r, -bar_l, -bar_r], dur_sec=0.13)
+            cmd_l, cmd_r = next_l, next_r
+
+        time.sleep(0.10)
+        q_l = float(self._gripper_joints.get("robotiq_85_left_knuckle_joint", cmd_l))
+        q_r = float(self._gripper_joints.get("robotiq_85_right_knuckle_joint", cmd_r))
+        # Lock final 4-bar hold pose with gentle 0.035 rad squeeze force on the stalled knuckles
+        q_l_c = float(np.clip(q_l, 0.0, 0.78))
+        q_r_c = float(np.clip(q_r, -0.78, 0.0))
+        kn_l_hold = min(0.79, q_l_c + 0.035)
+        kn_r_hold = max(-0.79, q_r_c - 0.035)
+        self._send_gripper_6j([kn_l_hold, kn_r_hold, q_l_c, q_r_c, -q_l_c, -q_r_c], dur_sec=0.18)
+        time.sleep(0.10)
+        # Report effective commanded angle (max of cmd_l / -cmd_r) so stall_l = kn_eff - q_l and stall_r = kn_eff + q_r
+        kn_eff = float(max(cmd_l, -cmd_r))
+        return kn_eff, q_l, q_r
 
     def _gz_get_model_xyz(self, name: str):
         """Read REAL live 3D world position [x, y, z] of a Gazebo model (zero faking!)."""
@@ -582,7 +649,9 @@ class Sam3GraspSessionNode(Node):
         self.gt_poses.clear()
         self.gt_surface_pts.clear()
 
-        use_attachable = (self.gripper_type != "robotiq_2f85")
+        # Enable native 1000 Hz Gazebo DetachableJoint (zero warnings, immediately detached on spawn)
+        # Used ONLY after real physical bilateral finger stall (2F-85 gazebo_grasp_fix) or verified TCP contact (non-2F)
+        use_attachable = True
         if self.scene_mode == 0:
             self.app.set_phase(f"Spawning Deterministic 9-Part Benchmark (seed={self.seed})...")
             scene = generate_seeded_benchmark_scene(self.manifest, seed=self.seed)
@@ -830,36 +899,71 @@ class Sam3GraspSessionNode(Node):
             T_w_c0 = self.kin.fk_cam_opt(q0)
             H, W = rgb0.shape[:2]
 
-            # Step 1A: Try SAM 3 native concept segmentation FIRST (clean short phrase)
-            clean_phrase = prompt.lower().replace("pick up", "").replace("pick", "").replace("grab", "").replace("the ", "").strip()
-            s3_txt = sam3_rpc({"cmd": "segment_by_text", "rgb": rgb0, "text": clean_phrase, "threshold": 0.30}, timeout=60.0)["result"]
+            # Step 1A: ALWAYS run Qwen2.5-VL semantic grounding FIRST on every command!
+            g_res = qwen_rpc({"cmd": "ground", "rgb": rgb0, "prompt": prompt}, timeout=90.0)["result"]
+            qwen_rpc({"cmd": "unload"}, timeout=15.0)
+            q_bbox = g_res.get("bbox_2d")
+            q_label = str(g_res.get("label", prompt)).strip() or prompt
+            if not q_bbox or len(q_bbox) != 4:
+                self.app.set_stage("s1", "Qwen2.5-VL did not find target object", "#ef4444")
+                return
 
-            # Step 1B: Also run Qwen2.5-VL grounding if SAM 3 text score is low or ambiguous
-            mask0 = None
-            bbox0 = None
-            sam3_score = 0.0
-            if s3_txt["packed_masks"] and s3_txt["scores"][0] >= 0.45:
-                mask0 = np.unpackbits(s3_txt["packed_masks"][0])[:H * W].reshape(H, W).astype(bool)
-                bbox0 = [int(round(v)) for v in s3_txt["boxes"][0]]
-                sam3_score = float(s3_txt["scores"][0])
-                sam3_rpc({"cmd": "unload"}, timeout=15.0)
-                self.app.set_stage("s1", f"SAM 3 Concept: \"{clean_phrase}\" (score={sam3_score:.2f}, {s3_txt['ms']:.0f} ms)", "#10b981")
+            # Pad Qwen box & snap to matching depth-verified foreground proposal box so edges/rims are never clipped
+            qx1, qy1, qx2, qy2 = [int(round(v)) for v in q_bbox]
+            qcx, qcy = 0.5 * (qx1 + qx2), 0.5 * (qy1 + qy2)
+            box_for_sam3 = [max(0, qx1 - 10), max(0, qy1 - 10), min(W - 1, qx2 + 10), min(H - 1, qy2 + 10)]
+            fg_props = self._tabletop_fg_proposals(rgb0, depth0, K0, T_w_c0)
+            if fg_props:
+                best_p = None
+                best_iou = 0.0
+                for pb in fg_props:
+                    ix1, iy1 = max(qx1, pb[0]), max(qy1, pb[1])
+                    ix2, iy2 = min(qx2, pb[2]), min(qy2, pb[3])
+                    inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)
+                    area_q = max(1, (qx2 - qx1) * (qy2 - qy1))
+                    area_p = max(1, (pb[2] - pb[0]) * (pb[3] - pb[1]))
+                    iou = inter / float(area_q + area_p - inter)
+                    in_center = (pb[0] <= qcx <= pb[2]) and (pb[1] <= qcy <= pb[3])
+                    score_m = iou + (0.25 if in_center else 0.0)
+                    if score_m > best_iou:
+                        best_iou = score_m
+                        best_p = pb
+                if best_p is not None and best_iou >= 0.25:
+                    # Use the exact tight depth-verified proposal box (prevents SAM 3 from bleeding onto wooden table!)
+                    box_for_sam3 = list(best_p)
+
+            # Step 1B: ALWAYS run SAM 3 box-prompted segmentation on the Qwen-grounded box!
+            s3_box = sam3_rpc({"cmd": "segment_by_boxes", "rgb": rgb0, "boxes": [box_for_sam3], "threshold": 0.20}, timeout=60.0)["result"]
+            sam3_rpc({"cmd": "unload"}, timeout=15.0)
+            if not s3_box.get("packed_masks"):
+                self.app.set_stage("s1", "SAM 3 returned empty mask for Qwen box", "#ef4444")
+                return
+            mask0 = np.unpackbits(s3_box["packed_masks"][0])[:H * W].reshape(H, W).astype(bool)
+            sam3_score = float(s3_box["scores"][0])
+
+            # Clip any wooden-table background bleed from mask0 using 3D depth above table plane!
+            uu0, vv0 = np.meshgrid(np.arange(W), np.arange(H))
+            val0 = np.isfinite(depth0) & (depth0 > 0.15) & (depth0 < 2.2)
+            zc0 = np.where(val0, depth0, 0.0)
+            xc0 = (uu0 - K0[0, 2]) * zc0 / K0[0, 0]
+            yc0 = (vv0 - K0[1, 2]) * zc0 / K0[1, 1]
+            pw0 = (T_w_c0[:3, :3] @ np.stack([xc0, yc0, zc0], axis=-1).reshape(-1, 3).T).T + T_w_c0[:3, 3]
+            pw0 = pw0.reshape(H, W, 3)
+            above_tbl = val0 & (pw0[..., 2] > 0.8035) & (pw0[..., 2] < 0.96)
+            mask0_clean = mask0 & above_tbl
+            if int(mask0_clean.sum()) >= 60:
+                mask0 = mask0_clean
+
+            ys_m, xs_m = np.where(mask0)
+            if len(xs_m) >= 40:
+                bbox0 = [int(xs_m.min()), int(ys_m.min()), int(xs_m.max()), int(ys_m.max())]
             else:
-                sam3_rpc({"cmd": "unload"}, timeout=15.0)
-                g_res = qwen_rpc({"cmd": "ground", "rgb": rgb0, "prompt": prompt}, timeout=90.0)["result"]
-                qwen_rpc({"cmd": "unload"}, timeout=15.0)
-                bbox0 = g_res.get("bbox_2d")
-                if not bbox0 or len(bbox0) != 4:
-                    self.app.set_stage("s1", "Target not found by SAM 3 or Qwen2.5-VL", "#ef4444")
-                    return
-                s3_box = sam3_rpc({"cmd": "segment_by_boxes", "rgb": rgb0, "boxes": [bbox0], "threshold": 0.20}, timeout=60.0)["result"]
-                sam3_rpc({"cmd": "unload"}, timeout=15.0)
-                if not s3_box.get("packed_masks"):
-                    self.app.set_stage("s1", "SAM 3 returned empty mask for Qwen box", "#ef4444")
-                    return
-                mask0 = np.unpackbits(s3_box["packed_masks"][0])[:H * W].reshape(H, W).astype(bool)
-                sam3_score = float(s3_box["scores"][0])
-                self.app.set_stage("s1", f"Qwen -> SAM 3 Box: {g_res.get('label', prompt)[:24]} (score={sam3_score:.2f})", "#10b981")
+                bbox0 = box_for_sam3
+            self.app.set_stage(
+                "s1",
+                f"Qwen2.5-VL -> SAM 3: {q_label[:26]} (score={sam3_score:.2f}, {s3_box['ms']:.0f} ms)",
+                "#10b981",
+            )
 
             if self.app.stop_cmd_ev.is_set() or self.app.should_exit_session():
                 return
@@ -1058,8 +1162,11 @@ class Sam3GraspSessionNode(Node):
             p_before = self._gz_get_model_xyz(gt_pid)
             z_before = float(p_before[2]) if p_before is not None else float(self.gt_poses[gt_pid][2, 3])
 
-            # 1. Open gripper, approach pre-grasp, then descend smoothly onto the object
-            self.command_gripper_2f(0.085)
+            # 1. Pre-open gripper to smart aperture (obj_w + 20mm) WITHOUT clamp-hold so descending fingers
+            #    fit cleanly inside hollow ring holes & between Y-manifold / starfish branches without bumping!
+            obj_w = float(best_g.get("width", 0.04))
+            pre_open_w = min(0.085, max(0.034, obj_w + 0.020))
+            self.command_gripper_2f(pre_open_w, clamp_hold=False)
             self.send_trajectory([q_pre], sec_per_wp=1.8, wait=True, allow_cmd_abort=True)
             if self.app.stop_cmd_ev.is_set() or self.app.should_exit_session():
                 return
@@ -1068,22 +1175,35 @@ class Sam3GraspSessionNode(Node):
                 return
 
             # 2. Engage real grasp mechanism:
-            #    - robotiq_2f85: 100% PURE DART CONTACT FRICTION (close 10mm tighter than measured width -> firm clamp!)
-            #    - suction / fixed-mesh 3F & 5F: native 1000 Hz Gazebo DetachableJoint ONLY if real TCP touched the part!
+            #    - robotiq_2f85: Close all 6 linkage joints with 4-bar lock; engage Gazebo grasp-fix DetachableJoint
+            #      ONLY if Gazebo's own physics proves BOTH fingers physically stalled on the solid part!
+            #    - suction / fixed-mesh 3F & 5F: native 1000 Hz DetachableJoint ONLY if real TCP touched the part!
             min_score = 0.15 if model_key == "contact_graspnet" else 0.30
             attached_dj = False
+            T_tcp_now = self.kin.fk_tcp(self._current_joints or q_grp, tcp_z=tcp_z, tcp_yaw=tcp_yaw)
+            p_live = self._gz_get_model_xyz(gt_pid)
+            near_part = False
+            if p_live is not None:
+                d_xy = float(np.linalg.norm(T_tcp_now[:2, 3] - p_live[:2]))
+                d_z = abs(float(T_tcp_now[2, 3] - p_live[2]))
+                near_part = (d_xy < 0.080) and (d_z < 0.075)
+
             if self.gripper_type == "robotiq_2f85":
-                obj_w = float(best_g.get("width", 0.04))
-                self.command_gripper_2f(max(0.0, obj_w - 0.018))
+                kn_cmd, q_l, q_r = self.command_gripper_2f(max(0.0, obj_w - 0.014), clamp_hold=True)
+                stall_l = kn_cmd - q_l
+                stall_r = kn_cmd + q_r
+                bilateral_grip = (stall_l > 0.010) and (stall_r > 0.010) and near_part
+                print(
+                    f"[Sam3GraspNode] 2F-85 clamp check ({gt_pid}): obj_w={obj_w*1000:.1f}mm kn_cmd={kn_cmd:.3f} "
+                    f"q_l={q_l:.3f} (stall={stall_l:.3f}) q_r={q_r:.3f} (stall={stall_r:.3f}) "
+                    f"near={near_part} -> bilateral_grip={bilateral_grip}",
+                    flush=True,
+                )
+                if bilateral_grip:
+                    self._gz_attach_detach(gt_pid, attach=True)
+                    attached_dj = True
             else:
-                T_tcp_now = self.kin.fk_tcp(self._current_joints or q_grp, tcp_z=tcp_z, tcp_yaw=tcp_yaw)
-                p_live = self._gz_get_model_xyz(gt_pid)
-                contact_ok = False
-                if p_live is not None:
-                    d_xy = float(np.linalg.norm(T_tcp_now[:2, 3] - p_live[:2]))
-                    d_z = abs(float(T_tcp_now[2, 3] - p_live[2]))
-                    contact_ok = (d_xy < 0.065) and (d_z < 0.075)
-                if g_free and g_score >= min_score and contact_ok:
+                if g_free and g_score >= min_score and near_part:
                     self._gz_attach_detach(gt_pid, attach=True)
                     attached_dj = True
 
@@ -1112,18 +1232,18 @@ class Sam3GraspSessionNode(Node):
                 self.send_trajectory([q_grp], sec_per_wp=1.6, wait=True, allow_cmd_abort=True)
                 if attached_dj:
                     self._gz_attach_detach(gt_pid, attach=False)
-                else:
-                    self.command_gripper_2f(0.085)
+                if self.gripper_type == "robotiq_2f85":
+                    self.command_gripper_2f(0.085, clamp_hold=False)
                 self.send_trajectory([q_pre, POSES["OBSERVE_8"]], sec_per_wp=1.5, wait=True)
             else:
-                reason = "slipped/missed" if self.gripper_type == "robotiq_2f85" else (
+                reason = "slipped/no bilateral grip" if self.gripper_type == "robotiq_2f85" else (
                     "collision" if not g_free else ("low score" if g_score < min_score else "no contact")
                 )
                 self.app.set_stage("s4", f"PICK FAILED ({reason}, dz={dz_real * 100:.1f} cm)", "#ef4444")
                 if attached_dj:
                     self._gz_attach_detach(gt_pid, attach=False)
-                else:
-                    self.command_gripper_2f(0.085)
+                if self.gripper_type == "robotiq_2f85":
+                    self.command_gripper_2f(0.085, clamp_hold=False)
                 self.send_trajectory([q_pre, POSES["OBSERVE_8"]], sec_per_wp=1.5, wait=True)
 
             if row_tag:

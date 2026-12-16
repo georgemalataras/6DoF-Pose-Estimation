@@ -126,9 +126,9 @@ def _refine_and_validate_grasp(
         T_out[2, 3] = max(table_z + 0.008, z_top)
         return T_out, float(spec.get("cup_spacing", spec.get("cup_radius", 0.012) * 2.0))
 
-    # 3. For tabletop parallel / multi-finger grasping, level strongly tilted approaches to vertical top-down
+    # 3. For tabletop parallel / multi-finger grasping, level approaches cleanly to vertical top-down
     #    while preserving GraspGen's exact predicted (x, y) pinch location and horizontal closing axis +X!
-    if T_out[2, 2] > -0.94:
+    if T_out[2, 2] > -0.99:
         x_h = np.array([T_out[0, 0], T_out[1, 0], 0.0], dtype=np.float64)
         n_xh = float(np.linalg.norm(x_h))
         if n_xh < 1e-4:
@@ -169,20 +169,25 @@ def _refine_and_validate_grasp(
     if w_actual < min_w or w_actual > (max_w - 0.005):
         return None
 
-    # 5. Reject only if another solid branch physically collides with the 12mm finger pads just outside [px_lo, px_hi]
+    # 5. Reject if another solid branch physically collides with the descending finger pads outside [px_lo, px_hi]
     finger_block = (np.abs(py) < pad_half_y + 0.004) & (
-        ((px > px_hi + 0.005) & (px < px_hi + 0.019)) |
-        ((px < px_lo - 0.005) & (px > px_lo - 0.019))
+        ((px > px_hi + 0.005) & (px < px_hi + 0.024)) |
+        ((px < px_lo - 0.005) & (px > px_lo - 0.024))
     )
     if int(finger_block.sum()) > 10:
         return None
 
-    # Center pinch midpoint accurately along +X closing axis and set solid grip height Z
+    # Center pinch midpoint accurately along +X closing axis and place Z at TRUE 3D vertical midpoint
+    # (top-down camera only observes the upper surface, so use table_z as true bottom for tabletop parts!)
     in_seg = (np.abs(py) < pad_half_y) & (px >= px_lo - 0.002) & (px <= px_hi + 0.002)
     bz = pts_64[in_seg, 2] if int(in_seg.sum()) >= 4 else pts_64[in_corr, 2]
     T_out[:3, 3] = T_out[:3, 3] + T_out[:3, 0] * (0.5 * (px_lo + px_hi))
-    z_mid = 0.5 * (float(np.percentile(bz, 10)) + float(np.percentile(bz, 85)))
-    T_out[2, 3] = max(table_z + 0.010, min(z_mid, table_z + 0.038))
+    z_top = float(np.percentile(bz, 90))
+    z_base = float(np.percentile(pts_64[:, 2], 5))
+    if z_base < table_z + 0.028:
+        z_base = table_z
+    z_mid = 0.5 * (z_base + z_top)
+    T_out[2, 3] = max(table_z + 0.010, min(z_mid, table_z + 0.045))
     return T_out, float(w_actual)
 
 

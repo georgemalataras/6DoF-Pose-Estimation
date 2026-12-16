@@ -73,6 +73,11 @@ robotiq_gripper_controller:
   ros__parameters:
     joints:
       - robotiq_85_left_knuckle_joint
+      - robotiq_85_right_knuckle_joint
+      - robotiq_85_left_inner_knuckle_joint
+      - robotiq_85_right_inner_knuckle_joint
+      - robotiq_85_left_finger_tip_joint
+      - robotiq_85_right_finger_tip_joint
     command_interfaces:
       - position
     state_interfaces:
@@ -81,3 +86,12 @@ robotiq_gripper_controller:
     state_publish_rate: 100.0
     action_monitor_rate: 20.0
     allow_partial_joints_goal: false
+    constraints:
+      stopped_velocity_tolerance: 0.5
+      goal_time: 0.0
+      robotiq_85_left_knuckle_joint: { trajectory: 0.0, goal: 0.0 }
+      robotiq_85_right_knuckle_joint: { trajectory: 0.0, goal: 0.0 }
+      robotiq_85_left_inner_knuckle_joint: { trajectory: 0.0, goal: 0.0 }
+      robotiq_85_right_inner_knuckle_joint: { trajectory: 0.0, goal: 0.0 }
+      robotiq_85_left_finger_tip_joint: { trajectory: 0.0, goal: 0.0 }
+      robotiq_85_right_finger_tip_joint: { trajectory: 0.0, goal: 0.0 }

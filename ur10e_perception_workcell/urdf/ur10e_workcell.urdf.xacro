@@ -366,7 +366,9 @@
       tf_prefix="$(arg tf_prefix)"
     />
 
-    <!-- Register gripper joints ONLY when Robotiq 2F-85 is mounted -->
+    <!-- Register gripper joints ONLY when Robotiq 2F-85 is mounted.
+         Actuate ALL 6 linkage joints directly via position interface so the 4-bar fingertips
+         stay rigidly vertical & locked together under contact load (never detaching/flapping). -->
     <xacro:if value="${'$(arg gripper_type)' == 'robotiq_2f85'}">
     <ros2_control name="robotiq_gripper" type="system">
       <hardware>
@@ -374,39 +376,32 @@
       </hardware>
       <joint name="robotiq_85_left_knuckle_joint">
         <command_interface name="position"/>
-        <state_interface name="position">
-          <param name="initial_value">0.0</param>
-        </state_interface>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
         <state_interface name="velocity"/>
       </joint>
-      <joint name="robotiq_85_right_knuckle_joint">
-        <param name="mimic">robotiq_85_left_knuckle_joint</param>
-        <param name="multiplier">-1</param>
-        <state_interface name="position"/>
+      <joint name="robotiq_85_right_knuckle_joint" mimic="false">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
         <state_interface name="velocity"/>
       </joint>
-      <joint name="robotiq_85_left_inner_knuckle_joint">
-        <param name="mimic">robotiq_85_left_knuckle_joint</param>
-        <param name="multiplier">1</param>
-        <state_interface name="position"/>
+      <joint name="robotiq_85_left_inner_knuckle_joint" mimic="false">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
         <state_interface name="velocity"/>
       </joint>
-      <joint name="robotiq_85_right_inner_knuckle_joint">
-        <param name="mimic">robotiq_85_left_knuckle_joint</param>
-        <param name="multiplier">-1</param>
-        <state_interface name="position"/>
+      <joint name="robotiq_85_right_inner_knuckle_joint" mimic="false">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
         <state_interface name="velocity"/>
       </joint>
-      <joint name="robotiq_85_left_finger_tip_joint">
-        <param name="mimic">robotiq_85_left_knuckle_joint</param>
-        <param name="multiplier">-1</param>
-        <state_interface name="position"/>
+      <joint name="robotiq_85_left_finger_tip_joint" mimic="false">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
         <state_interface name="velocity"/>
       </joint>
-      <joint name="robotiq_85_right_finger_tip_joint">
-        <param name="mimic">robotiq_85_left_knuckle_joint</param>
-        <param name="multiplier">1</param>
-        <state_interface name="position"/>
+      <joint name="robotiq_85_right_finger_tip_joint" mimic="false">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
         <state_interface name="velocity"/>
       </joint>
     </ros2_control>
