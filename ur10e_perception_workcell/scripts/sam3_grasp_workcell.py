@@ -92,8 +92,8 @@ GRIPPER_TCP_Z = {
     "robotiq_2f85": 0.164,  # Exact closed-pad pinch center from tool0 (0.011 adapter + 4-bar linkage)
     "robotiq_3f": 0.155,
     "leap_5f": 0.160,
-    "suction_1cup": 0.121,
-    "suction_2cup": 0.126,
+    "suction_1cup": 0.166,  # Exact extended 24mm bellows cup face (clears wrist camera at z=0.1475m by 18.5mm)
+    "suction_2cup": 0.166,  # Exact extended dual 22mm bellows cup faces (55mm spacing along +X)
 }
 
 # ur_to_robotiq_joint mounts Robotiq 2F-85 with rpy=(0, 0, +pi/2) relative to tool0;
@@ -239,6 +239,8 @@ class Sam3GraspSessionNode(Node):
         self.grasp_markers_data = []  # list of {"pose": 4x4, "score": f, "width": f, "collision_free": bool}
         self._inv_entries = []
         self._inv_centers = []
+        self._scene_registered = False
+        self._fp_memory = {}  # pid -> {"cache_key", "T_world_obj", "obj_pts_local", "recon_vertices", "trans_mm", "adds_mm", "pose_pred_ok"}
 
         clock_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
         self.create_subscription(JointState, "/joint_states", self._on_joints, 1)
@@ -648,6 +650,12 @@ class Sam3GraspSessionNode(Node):
         self.grasp_markers_data.clear()
         self.gt_poses.clear()
         self.gt_surface_pts.clear()
+        self._scene_registered = False
+        self._fp_memory.clear()
+        try:
+            cadless_rpc({"cmd": "clear_cache"}, timeout=10.0)
+        except Exception:
+            pass
 
         # Enable native 1000 Hz Gazebo DetachableJoint (zero warnings, immediately detached on spawn)
         # Used ONLY after real physical bilateral finger stall (2F-85 gazebo_grasp_fix) or verified TCP contact (non-2F)
@@ -880,6 +888,179 @@ class Sam3GraspSessionNode(Node):
         self._live_cam_preview = False
         self.app.push_live_image(vis, title=f"SAM 3 Masks + Qwen2.5-VL BBoxes ({len(entries)} Objects | SAM3 {s3['ms']:.0f} ms)")
 
+    def _update_obb_and_metrics(self, pid: str, T_est_w: np.ndarray, recon_vertices: np.ndarray):
+        """Compute TransErr & ADD-S against GT surface points and publish tight green PCA OBB in RViz2."""
+        verts_w = (T_est_w[:3, :3] @ recon_vertices.T).T + T_est_w[:3, 3]
+        m_dict = compute_cadless_metrics(verts_w, self.gt_surface_pts[pid])
+        trans_mm = float(m_dict["trans_err_mm"])
+        adds_mm = float(m_dict["adds_mm"])
+        pose_pred_ok = bool(trans_mm < 10.0 and adds_mm < 6.0)
+        v_c = verts_w - verts_w.mean(axis=0)
+        _, evecs = np.linalg.eigh(np.cov(v_c.T))
+        if np.linalg.det(evecs) < 0:
+            evecs[:, 2] *= -1
+        proj = v_c @ evecs
+        ext = np.maximum(proj.max(axis=0) - proj.min(axis=0), 0.012)
+        T_obb = np.eye(4, dtype=np.float64)
+        T_obb[:3, :3] = evecs
+        T_obb[:3, 3] = verts_w.mean(axis=0) + evecs @ (0.5 * (proj.max(axis=0) + proj.min(axis=0)))
+        self.est_boxes[pid] = (T_obb, ext, pose_pred_ok)
+        return trans_mm, adds_mm, pose_pred_ok
+
+    def _register_all_scene_objects(
+        self,
+        cap0,
+        target_pid: str,
+        target_mask0: np.ndarray,
+        target_c0: np.ndarray,
+        target_row_tag: str,
+    ):
+        """
+        Perform ONE 9-view RGB-D scan of the scene and register ALL detected objects in FoundationPose
+        memory in a single batch so EVERY subsequent command (for ANY object) runs fast track_one()
+        without ever re-scanning!
+        """
+        rgb0, depth0, K0, q0 = cap0
+        T_w_c0 = self.kin.fk_cam_opt(q0)
+        H, W = rgb0.shape[:2]
+
+        # Build deduplicated list of all scene objects to register in one sweep
+        scene_objs = {target_pid: {"center": target_c0.copy(), "tag": target_row_tag or target_pid}}
+        for tag, c_w, pid in self._inv_centers:
+            if pid and pid in self.gt_poses and pid not in scene_objs:
+                scene_objs[pid] = {"center": np.asarray(c_w, dtype=np.float64), "tag": tag}
+        # Include any remaining active benchmark parts not yet listed (e.g. stacked_bottom / occluded)
+        for item in self.active_items:
+            pid = item["id"]
+            if pid in self.gt_poses and pid not in scene_objs:
+                p_live = self._gz_get_model_xyz(pid)
+                c_est = p_live if p_live is not None else self.gt_poses[pid][:3, 3].copy()
+                c_est[2] = max(c_est[2] + 0.015, 0.815)
+                scene_objs[pid] = {"center": c_est, "tag": pid}
+
+        obj_pids = list(scene_objs.keys())
+        obj_centers = np.array([scene_objs[p]["center"] for p in obj_pids], dtype=np.float64)
+
+        def _extract_view_masks(depth_v, K_v, T_w_cv):
+            uu, vv = np.meshgrid(np.arange(W), np.arange(H))
+            val = np.isfinite(depth_v) & (depth_v > 0.15) & (depth_v < 2.2)
+            zc = np.where(val, depth_v, 0.0)
+            xc = (uu - K_v[0, 2]) * zc / K_v[0, 0]
+            yc = (vv - K_v[1, 2]) * zc / K_v[1, 1]
+            pw = (T_w_cv[:3, :3] @ np.stack([xc, yc, zc], axis=-1).reshape(-1, 3).T).T + T_w_cv[:3, 3]
+            pw = pw.reshape(H, W, 3)
+            above = val & (pw[..., 2] > 0.803) & (pw[..., 2] < 0.96)
+            # Assign each above-table pixel to its NEAREST object center (prevents neighbor bleed on stacked/close parts!)
+            # Compute squared distance to every object center
+            dists = np.linalg.norm(pw[..., None, :] - obj_centers[None, None, :, :], axis=-1)
+            nearest_idx = np.argmin(dists, axis=-1)
+            min_dist = np.take_along_axis(dists, nearest_idx[..., None], axis=-1)[..., 0]
+            per_obj_masks = {}
+            per_obj_pts = {}
+            for idx_o, pid in enumerate(obj_pids):
+                mi = above & (nearest_idx == idx_o) & (min_dist < 0.115)
+                per_obj_masks[pid] = mi
+                per_obj_pts[pid] = pw[mi] if int(mi.sum()) > 15 else np.zeros((0, 3), dtype=np.float64)
+            return per_obj_masks, per_obj_pts
+
+        # View 1 (OBSERVE_8): use exact SAM 3 target mask for target_pid and depth-voronoi masks for all others
+        m0_all, pts0_all = _extract_view_masks(depth0, K0, T_w_c0)
+        m0_all[target_pid] = target_mask0.astype(bool)
+        pts0_all[target_pid] = self._depth_to_world_pts(depth0, K0, T_w_c0, mask=target_mask0)
+
+        fp_frames = [{"rgb": rgb0, "depth": depth0, "K": K0, "T_world_cam": T_w_c0}]
+        masks_by_pid = {pid: [m0_all[pid]] for pid in obj_pids}
+        pts_by_pid = {pid: [pts0_all[pid]] for pid in obj_pids if len(pts0_all[pid]) > 0}
+
+        scan_wps = [SWEEP_ARC[0], SWEEP_ARC[1], SWEEP_ARC[2], SWEEP_ARC[3], SWEEP_ARC[4], SWEEP_ARC[5], SWEEP_ARC[6], POSES["OBSERVE_8"]]
+        for w_idx, wp in enumerate(scan_wps, start=2):
+            if self.app.stop_cmd_ev.is_set() or self.app.should_exit_session():
+                self.send_trajectory([POSES["OBSERVE_8"]], sec_per_wp=1.8, wait=True)
+                return False
+            self.send_trajectory([wp], sec_per_wp=1.15, wait=True, allow_cmd_abort=True)
+            wp_min_st = max(self._sim_clock_sec, self._latest_rgb_stamp) + 0.12
+            cap_i = self._capture_rgbd(min_rgb_stamp=wp_min_st, timeout_sec=6.0)
+            if cap_i is None:
+                continue
+            rgbi, depthi, Ki, qi = cap_i
+            T_w_ci = self.kin.fk_cam_opt(qi)
+            mi_all, ptsi_all = _extract_view_masks(depthi, Ki, T_w_ci)
+            fp_frames.append({"rgb": rgbi, "depth": depthi, "K": Ki, "T_world_cam": T_w_ci})
+            for pid in obj_pids:
+                masks_by_pid[pid].append(mi_all[pid])
+                if len(ptsi_all[pid]) > 15:
+                    pts_by_pid.setdefault(pid, []).append(ptsi_all[pid])
+
+            # Render live target mask + tight BB overlay in UI throughout the initial 9-view scan
+            m_tgt = mi_all[target_pid]
+            if int(m_tgt.sum()) > 60:
+                vis_i = rgbi.copy()
+                vis_i[m_tgt] = (0.45 * vis_i[m_tgt] + 0.55 * np.array([16, 185, 129])).astype(np.uint8)
+                ys_i, xs_i = np.where(m_tgt)
+                bx1, by1, bx2, by2 = int(xs_i.min()), int(ys_i.min()), int(xs_i.max()), int(ys_i.max())
+                cv2.rectangle(vis_i, (bx1, by1), (bx2, by2), (239, 68, 68), 2)
+                cv2.putText(
+                    vis_i,
+                    f"{target_row_tag or target_pid} (All-Scene Reg {w_idx}/9)",
+                    (bx1 + 2, max(16, by1 - 5)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 2, cv2.LINE_AA,
+                )
+                self.app.push_live_image(vis_i, title=f"One-Time 9-View Scene Registration ({w_idx}/9) — All {len(obj_pids)} Objects")
+
+        self._live_cam_preview = False
+        self.app.set_phase(f"Stage 2/4 — Registering ALL {len(obj_pids)} objects in FoundationPose memory (one-time)...")
+
+        # Batch-register ALL objects in FoundationPose & keep them cached in server memory for instant tracking!
+        batch_objs = [
+            {"obj_idx": idx_o, "cache_key": pid, "masks": masks_by_pid[pid]}
+            for idx_o, pid in enumerate(obj_pids)
+        ]
+        fp_results = cadless_rpc({
+            "cmd": "reconstruct_and_estimate",
+            "frames": fp_frames,
+            "objects": batch_objs,
+            "eval_frame_idx": -1,
+            "iteration": 5,
+            "cache_objects": True,
+        }, timeout=240.0).get("results", {})
+
+        T_w_c_eval = fp_frames[-1]["T_world_cam"]
+        n_ok = 0
+        for idx_o, pid in enumerate(obj_pids):
+            fp_res = fp_results.get(idx_o) if isinstance(fp_results, dict) else None
+            if fp_res is None or "pose_in_cam" not in fp_res:
+                continue
+            T_est_w = T_w_c_eval @ fp_res["pose_in_cam"]
+            verts = fp_res["recon_vertices"]
+            trans_mm, adds_mm, pose_pred_ok = self._update_obb_and_metrics(pid, T_est_w, verts)
+
+            # Store clean multi-view fused point cloud in object-local frame so tracked poses reconstruct exact geometry!
+            raw_pts = np.vstack(pts_by_pid[pid]) if pts_by_pid.get(pid) else np.zeros((0, 3), dtype=np.float64)
+            if len(raw_pts) > 25:
+                med = np.median(raw_pts, axis=0)
+                raw_pts = raw_pts[np.linalg.norm(raw_pts - med, axis=1) < 0.12]
+                if len(raw_pts) > 3500:
+                    raw_pts = raw_pts[np.linspace(0, len(raw_pts) - 1, 3500, dtype=int)]
+                T_inv = np.linalg.inv(T_est_w)
+                pts_local = (T_inv[:3, :3] @ raw_pts.T).T + T_inv[:3, 3]
+            else:
+                pts_local = verts.copy()
+
+            self._fp_memory[pid] = {
+                "cache_key": pid,
+                "T_world_obj": T_est_w,
+                "obj_pts_local": pts_local,
+                "recon_vertices": verts,
+                "trans_mm": trans_mm,
+                "adds_mm": adds_mm,
+                "pose_pred_ok": pose_pred_ok,
+            }
+            n_ok += 1
+
+        self._scene_registered = (n_ok > 0)
+        print(f"[Sam3GraspNode] One-Time Scene Registration complete: {n_ok}/{len(obj_pids)} objects cached in FoundationPose memory!", flush=True)
+        return self._scene_registered
+
     def execute_command(self, prompt: str):
         self.app.stop_cmd_ev.clear()
         self.app.set_command_running_ui(True)
@@ -988,100 +1169,122 @@ class Sam3GraspSessionNode(Node):
             self._live_cam_preview = False
             self.app.push_live_image(vis0, title=f"SAM 3 Target Mask & BB — {lbl_txt}")
 
-            # Stage 2: 9-View RGB-D Multi-View Scan -> Open3D + FoundationPose (Model-Free 6D Pose Eval)
-            self.app.current_process = "Multi-View Scan + FoundationPose"
-            self.app.set_phase(f"Stage 2/4 — 9-view RGB-D scan for {gt_pid} (Open3D + FoundationPose)...")
-            views = [(rgb0, depth0, mask0, K0, T_w_c0)]
-            all_obj_pts = [obj_pts_0]
+            # Stage 2: One-Time All-Object Registration (1st command) -> Persistent FoundationPose Tracking (all later commands!)
             scene_pts_0 = self._depth_to_world_pts(depth0, K0, T_w_c0, mask=None)
-
-            scan_wps = [SWEEP_ARC[0], SWEEP_ARC[1], SWEEP_ARC[2], SWEEP_ARC[3], SWEEP_ARC[4], SWEEP_ARC[5], SWEEP_ARC[6], POSES["OBSERVE_8"]]
-            for w_idx, wp in enumerate(scan_wps, start=2):
-                if self.app.stop_cmd_ev.is_set() or self.app.should_exit_session():
-                    self.send_trajectory([POSES["OBSERVE_8"]], sec_per_wp=1.8, wait=True)
-                    return
-                self.send_trajectory([wp], sec_per_wp=1.15, wait=True, allow_cmd_abort=True)
-                wp_min_st = max(self._sim_clock_sec, self._latest_rgb_stamp) + 0.12
-                cap_i = self._capture_rgbd(min_rgb_stamp=wp_min_st, timeout_sec=6.0)
-                if cap_i is None:
-                    continue
-                rgbi, depthi, Ki, qi = cap_i
-                T_w_ci = self.kin.fk_cam_opt(qi)
-                # Project 3D target centroid into view i to build a tight box prompt
-                T_ci_w = np.linalg.inv(T_w_ci)
-                c_cam = T_ci_w[:3, :3] @ c_world_0 + T_ci_w[:3, 3]
-                if c_cam[2] > 0.15:
-                    u_c = int(round(Ki[0, 0] * c_cam[0] / c_cam[2] + Ki[0, 2]))
-                    v_c = int(round(Ki[1, 1] * c_cam[1] / c_cam[2] + Ki[1, 2]))
-                    r_px = 75
-                    bi = [max(0, u_c - r_px), max(0, v_c - r_px), min(W - 1, u_c + r_px), min(H - 1, v_c + r_px)]
-                    if bi[2] - bi[0] > 15 and bi[3] - bi[1] > 15:
-                        # Depth-proximity mask around projected 3D cluster for fast, drift-free multi-view fusion
-                        pts_i_all = self._depth_to_world_pts(depthi, Ki, T_w_ci)
-                        if len(pts_i_all) > 0:
-                            # Build pixel mask where world 3D point is within 8.5 cm of target centroid and above table
-                            uu, vv = np.meshgrid(np.arange(W), np.arange(H))
-                            val = np.isfinite(depthi) & (depthi > 0.15) & (depthi < 2.0)
-                            zc = np.where(val, depthi, 0.0)
-                            xc = (uu - Ki[0, 2]) * zc / Ki[0, 0]
-                            yc = (vv - Ki[1, 2]) * zc / Ki[1, 1]
-                            pw = (T_w_ci[:3, :3] @ np.stack([xc, yc, zc], axis=-1).reshape(-1, 3).T).T + T_w_ci[:3, 3]
-                            pw = pw.reshape(H, W, 3)
-                            dist_c = np.linalg.norm(pw - c_world_0[None, None, :], axis=-1)
-                            mi = val & (dist_c < 0.085) & (pw[..., 2] > 0.803)
-                            if int(mi.sum()) > 80:
-                                views.append((rgbi, depthi, mi, Ki, T_w_ci))
-                                all_obj_pts.append(pw[mi])
-                                # Render live target mask + tight bounding box on every scan view
-                                vis_i = rgbi.copy()
-                                vis_i[mi] = (0.45 * vis_i[mi] + 0.55 * np.array([16, 185, 129])).astype(np.uint8)
-                                ys_i, xs_i = np.where(mi)
-                                bx1, by1, bx2, by2 = int(xs_i.min()), int(ys_i.min()), int(xs_i.max()), int(ys_i.max())
-                                cv2.rectangle(vis_i, (bx1, by1), (bx2, by2), (239, 68, 68), 2)
-                                cv2.putText(vis_i, row_tag or gt_pid, (bx1 + 2, max(16, by1 - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (255, 255, 255), 2, cv2.LINE_AA)
-                                self.app.push_live_image(vis_i, title=f"9-View Scan ({w_idx}/9) — Target Mask & BB ({row_tag or gt_pid})")
-
-            self._live_cam_preview = False
-            fused_obj_pts = np.vstack(all_obj_pts)
-            # Clean outliers around median
-            med = np.median(fused_obj_pts, axis=0)
-            fused_obj_pts = fused_obj_pts[np.linalg.norm(fused_obj_pts - med, axis=1) < 0.12]
-
-            # FoundationPose Model-Free Registration -> TransErr & ADD-S -> Pose-Predicted Graspable
-            fp_frames = [{"rgb": v[0], "depth": v[1], "K": v[3], "T_world_cam": v[4]} for v in views]
-            fp_masks = [v[2].astype(bool) for v in views]
-            fp_results = cadless_rpc({
-                "cmd": "reconstruct_and_estimate",
-                "frames": fp_frames,
-                "objects": [{"obj_idx": 0, "masks": fp_masks}],
-                "eval_frame_idx": -1,
-                "iteration": 5,
-            }, timeout=120.0).get("results", {})
-            fp_res = fp_results.get(0) if isinstance(fp_results, dict) else (fp_results[0] if fp_results else None)
             pose_pred_ok = False
             metrics_txt = "FP failed"
-            if fp_res is not None and "pose_in_cam" in fp_res:
-                T_est_w = views[-1][4] @ fp_res["pose_in_cam"]
-                verts_w = (T_est_w[:3, :3] @ fp_res["recon_vertices"].T).T + T_est_w[:3, 3]
-                m_dict = compute_cadless_metrics(verts_w, self.gt_surface_pts[gt_pid])
-                trans_mm = float(m_dict["trans_err_mm"])
-                adds_mm = float(m_dict["adds_mm"])
-                pose_pred_ok = bool(trans_mm < 10.0 and adds_mm < 6.0)
-                metrics_txt = f"{trans_mm:.1f} / {adds_mm:.1f} mm"
-                # Tight green PCA OBB in RViz2
-                v_c = verts_w - verts_w.mean(axis=0)
-                _, evecs = np.linalg.eigh(np.cov(v_c.T))
-                if np.linalg.det(evecs) < 0:
-                    evecs[:, 2] *= -1
-                proj = v_c @ evecs
-                ext = np.maximum(proj.max(axis=0) - proj.min(axis=0), 0.012)
-                T_obb = np.eye(4, dtype=np.float64)
-                T_obb[:3, :3] = evecs
-                T_obb[:3, 3] = verts_w.mean(axis=0) + evecs @ (0.5 * (proj.max(axis=0) + proj.min(axis=0)))
-                self.est_boxes[gt_pid] = (T_obb, ext, pose_pred_ok)
-                self.app.set_stage("s2", f"FoundationPose: Trans={trans_mm:.1f}mm | ADD-S={adds_mm:.1f}mm -> Pred={'GRASPABLE' if pose_pred_ok else 'NO'}", "#10b981" if pose_pred_ok else "#f59e0b")
+            fused_obj_pts = obj_pts_0
+
+            if not self._scene_registered:
+                self.app.current_process = "One-Time 9-View Registration (All Objects)"
+                self.app.set_phase(f"Stage 2/4 — First command: 9-view scan & FoundationPose registration for ALL scene objects...")
+                ok_reg = self._register_all_scene_objects(cap0, gt_pid, mask0, c_world_0, row_tag)
+                if not ok_reg or self.app.stop_cmd_ev.is_set() or self.app.should_exit_session():
+                    return
+                mem = self._fp_memory.get(gt_pid)
+                if mem is not None:
+                    T_est_w = mem["T_world_obj"]
+                    fused_obj_pts = (T_est_w[:3, :3] @ mem["obj_pts_local"].T).T + T_est_w[:3, 3]
+                    trans_mm, adds_mm, pose_pred_ok = mem["trans_mm"], mem["adds_mm"], mem["pose_pred_ok"]
+                    metrics_txt = f"{trans_mm:.1f} / {adds_mm:.1f} mm"
+                    self.app.set_stage(
+                        "s2",
+                        f"FoundationPose REGISTER (All {len(self._fp_memory)} objs cached): Trans={trans_mm:.1f}mm | ADD-S={adds_mm:.1f}mm -> Pred={'GRASPABLE' if pose_pred_ok else 'NO'}",
+                        "#10b981" if pose_pred_ok else "#f59e0b",
+                    )
+                else:
+                    self.app.set_stage("s2", "FoundationPose registration failed for target", "#ef4444")
+            elif gt_pid in self._fp_memory:
+                # FAST PERSISTENT MEMORY TRACKING — ZERO 9-view re-scanning!
+                self.app.current_process = "FoundationPose Tracking (Memory)"
+                self.app.set_phase(f"Stage 2/4 — Tracking cached {gt_pid} via FoundationPose.track_one() (no re-scan)...")
+                mem = self._fp_memory[gt_pid]
+                T_c0_w_trk = np.linalg.inv(T_w_c0)
+                T_prev_cam = T_c0_w_trk @ mem["T_world_obj"]
+                trk_res = cadless_rpc({
+                    "cmd": "track_object",
+                    "cache_key": mem["cache_key"],
+                    "rgb": rgb0,
+                    "depth": depth0,
+                    "K": K0,
+                    "prev_pose_in_cam": T_prev_cam,
+                    "iteration": 3,
+                }, timeout=30.0).get("result", {})
+
+                if trk_res.get("ok") and "pose_in_cam" in trk_res:
+                    T_est_w = T_w_c0 @ trk_res["pose_in_cam"]
+                    # If object moved far (>10cm) since last pose, re-seed translation to live c_world_0 and re-track once
+                    if float(np.linalg.norm(T_est_w[:3, 3] - c_world_0)) > 0.10:
+                        T_reseed_w = mem["T_world_obj"].copy()
+                        T_reseed_w[:3, 3] = c_world_0
+                        trk_res2 = cadless_rpc({
+                            "cmd": "track_object",
+                            "cache_key": mem["cache_key"],
+                            "rgb": rgb0,
+                            "depth": depth0,
+                            "K": K0,
+                            "prev_pose_in_cam": T_c0_w_trk @ T_reseed_w,
+                            "iteration": 5,
+                        }, timeout=30.0).get("result", {})
+                        if trk_res2.get("ok") and "pose_in_cam" in trk_res2:
+                            T_est_w = T_w_c0 @ trk_res2["pose_in_cam"]
+                            trk_res = trk_res2
+                    mem["T_world_obj"] = T_est_w
+                    verts = trk_res["recon_vertices"]
+                    trans_mm, adds_mm, pose_pred_ok = self._update_obb_and_metrics(gt_pid, T_est_w, verts)
+                    mem["trans_mm"], mem["adds_mm"], mem["pose_pred_ok"] = trans_mm, adds_mm, pose_pred_ok
+                    metrics_txt = f"{trans_mm:.1f} / {adds_mm:.1f} mm"
+                    fused_obj_pts = (T_est_w[:3, :3] @ mem["obj_pts_local"].T).T + T_est_w[:3, 3]
+                    fp_ms = float(trk_res.get("fp_ms", 0.0))
+                    print(
+                        f"[Sam3GraspNode] FoundationPose TRACK ({gt_pid}) in {fp_ms:.0f} ms (NO re-scan): "
+                        f"Trans={trans_mm:.1f}mm ADD-S={adds_mm:.1f}mm",
+                        flush=True,
+                    )
+                    self.app.set_stage(
+                        "s2",
+                        f"FoundationPose TRACK ({fp_ms:.0f} ms, memory): Trans={trans_mm:.1f}mm | ADD-S={adds_mm:.1f}mm -> Pred={'GRASPABLE' if pose_pred_ok else 'NO'}",
+                        "#10b981" if pose_pred_ok else "#f59e0b",
+                    )
+                else:
+                    # Keep cached pose as fallback
+                    T_est_w = mem["T_world_obj"]
+                    fused_obj_pts = (T_est_w[:3, :3] @ mem["obj_pts_local"].T).T + T_est_w[:3, 3]
+                    trans_mm, adds_mm, pose_pred_ok = mem["trans_mm"], mem["adds_mm"], mem["pose_pred_ok"]
+                    metrics_txt = f"{trans_mm:.1f} / {adds_mm:.1f} mm"
+                    self.app.set_stage("s2", f"FoundationPose TRACK fallback (cached): {metrics_txt}", "#f59e0b")
             else:
-                self.app.set_stage("s2", "FoundationPose failed (empty mesh/register)", "#ef4444")
+                # Target wasn't visible during initial scene sweep -> single-object fallback registration & cache it
+                self.app.current_process = "FoundationPose Register (New Target)"
+                self.app.set_phase(f"Stage 2/4 — Registering previously unseen target {gt_pid}...")
+                fp_frames = [{"rgb": rgb0, "depth": depth0, "K": K0, "T_world_cam": T_w_c0}]
+                fp_results = cadless_rpc({
+                    "cmd": "reconstruct_and_estimate",
+                    "frames": fp_frames,
+                    "objects": [{"obj_idx": 0, "cache_key": gt_pid, "masks": [mask0.astype(bool)]}],
+                    "eval_frame_idx": -1,
+                    "iteration": 5,
+                    "cache_objects": True,
+                }, timeout=90.0).get("results", {})
+                fp_res = fp_results.get(0) if isinstance(fp_results, dict) else None
+                if fp_res is not None and "pose_in_cam" in fp_res:
+                    T_est_w = T_w_c0 @ fp_res["pose_in_cam"]
+                    verts = fp_res["recon_vertices"]
+                    trans_mm, adds_mm, pose_pred_ok = self._update_obb_and_metrics(gt_pid, T_est_w, verts)
+                    metrics_txt = f"{trans_mm:.1f} / {adds_mm:.1f} mm"
+                    T_inv = np.linalg.inv(T_est_w)
+                    self._fp_memory[gt_pid] = {
+                        "cache_key": gt_pid,
+                        "T_world_obj": T_est_w,
+                        "obj_pts_local": (T_inv[:3, :3] @ obj_pts_0.T).T + T_inv[:3, 3],
+                        "recon_vertices": verts,
+                        "trans_mm": trans_mm,
+                        "adds_mm": adds_mm,
+                        "pose_pred_ok": pose_pred_ok,
+                    }
+                    self.app.set_stage("s2", f"FoundationPose REGISTER (new): Trans={trans_mm:.1f}mm | ADD-S={adds_mm:.1f}mm -> Pred={'GRASPABLE' if pose_pred_ok else 'NO'}", "#10b981" if pose_pred_ok else "#f59e0b")
+                else:
+                    self.app.set_stage("s2", "FoundationPose failed for unseen target", "#ef4444")
 
             # Stage 3: 6-DoF Grasping Pose Estimation (selected model + selected end-effector!)
             self.app.current_process = f"6-DoF Grasp ({model_key})"
@@ -1136,8 +1339,10 @@ class Sam3GraspSessionNode(Node):
             tcp_yaw = GRIPPER_TCP_YAW.get(self.gripper_type, 0.0)
 
             T_grasp_exec = T_grasp.copy()
-            # Keep fingertip bottoms safely above the z=0.800 table plane (with exact tcp_z=0.164 for 2F-85, z=0.810 => bottom=0.8005m)
-            min_exec_z = 0.810 if self.gripper_type == "robotiq_2f85" else 0.806
+            # Keep fingertip bottoms safely above the z=0.800 table plane:
+            # 2F-85 pinch center at 0.810 => bottom=0.8005m; suction cup face can contact flat parts down to z=0.804m!
+            is_suction_ee = self.gripper_type.startswith("suction")
+            min_exec_z = 0.810 if self.gripper_type == "robotiq_2f85" else (0.804 if is_suction_ee else 0.806)
             T_grasp_exec[2, 3] = max(T_grasp_exec[2, 3], min_exec_z)
 
             T_pre = T_grasp_exec.copy()
@@ -1200,6 +1405,19 @@ class Sam3GraspSessionNode(Node):
                     flush=True,
                 )
                 if bilateral_grip:
+                    self._gz_attach_detach(gt_pid, attach=True)
+                    attached_dj = True
+            elif is_suction_ee:
+                # Strict vacuum seal verification: airtight full-rim flat patch + live cup actually touching surface (<12mm)!
+                seal_ok = bool(best_g.get("seal_ok", False))
+                d_surf = float(np.min(np.linalg.norm(fused_obj_pts - T_tcp_now[:3, 3][None, :], axis=1))) if len(fused_obj_pts) > 0 else 1.0
+                vacuum_sealed = seal_ok and g_free and (g_score >= min_score) and near_part and (d_surf < 0.014)
+                print(
+                    f"[Sam3GraspNode] Suction seal check ({gt_pid}): seal_ok={seal_ok} g_free={g_free} "
+                    f"score={g_score:.2f} d_surf={d_surf*1000:.1f}mm near={near_part} -> vacuum_sealed={vacuum_sealed}",
+                    flush=True,
+                )
+                if vacuum_sealed:
                     self._gz_attach_detach(gt_pid, attach=True)
                     attached_dj = True
             else:

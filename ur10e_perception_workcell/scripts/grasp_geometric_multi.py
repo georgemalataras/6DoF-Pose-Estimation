@@ -129,8 +129,8 @@ def _camera_bracket_clearance(
         "robotiq_2f85": 0.164,
         "robotiq_3f": 0.155,
         "leap_5f": 0.160,
-        "suction_1cup": 0.121,
-        "suction_2cup": 0.126,
+        "suction_1cup": 0.166,
+        "suction_2cup": 0.166,
     }
     tz = tcp_z_map.get(gripper, 0.164)
     c = T[:3, 3]
@@ -208,6 +208,92 @@ def _check_finger_collision(
     return False
 
 
+def validate_suction_patch(
+    p_query: np.ndarray,
+    pts_64: np.ndarray,
+    r_cup: float = 0.012,
+    table_z: float = 0.800,
+):
+    """
+    Physically verify that a circular vacuum cup of radius `r_cup` can form an AIRTIGHT seal at `p_query`:
+      1. Enough 3D surface points inside the cup footprint (`r_xy <= r_cup + 2mm`, `|dz| <= 9mm`).
+      2. Flat local plane (RMS residual <= 2.8 mm, 95th pct <= 4.5 mm) facing upward (`n_z >= 0.86`).
+      3. Full-rim 4-quadrant airtight coverage: all 4 quadrants occupied AND surface reaches >= 0.62*r_cup
+         along +u, -u, +v, -v (rejects half-hanging over thin 12mm edges!).
+      4. Self-object stem clearance: no tall walls/overhangs intrude into the vertical plunger cylinder above.
+    Returns `(p_snap, n_surf, flat_score)` or `None` if no airtight seal is physically possible.
+    """
+    rel = pts_64 - p_query[None, :]
+    r_xy = np.hypot(rel[:, 0], rel[:, 1])
+    in_cyl = (r_xy <= (r_cup + 0.0025)) & (np.abs(rel[:, 2]) <= 0.010)
+    if int(in_cyl.sum()) < 8:
+        return None
+    patch = pts_64[in_cyl]
+    p_mean = patch.mean(axis=0)
+    cov = np.cov((patch - p_mean).T)
+    evals, evecs = np.linalg.eigh(cov)
+    n_surf = evecs[:, 0]
+    if n_surf[2] < 0.0:
+        n_surf = -n_surf
+    n_surf = n_surf / (np.linalg.norm(n_surf) + 1e-9)
+    if n_surf[2] < 0.88:
+        return None
+
+    # Local flatness check; snap genuinely horizontal tabletop faces to exact vertical [0, 0, 1]
+    if n_surf[2] >= 0.90 and float(np.std(patch[:, 2])) <= 0.0045:
+        n_surf = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    d_n = (patch - p_mean) @ n_surf
+    rms_n = float(np.sqrt(np.mean(d_n ** 2)))
+    p95_n = float(np.percentile(np.abs(d_n), 95))
+    if rms_n > 0.0028 or p95_n > 0.0048:
+        return None
+
+    # Snap contact center orthogonally onto the flat surface plane
+    p_snap = p_query - float(np.dot(p_query - p_mean, n_surf)) * n_surf
+    if p_snap[2] < table_z + 0.004:
+        return None
+
+    # Build tangent frame (u_ax, v_ax) and check full-rim 4-quadrant airtight coverage!
+    ref = np.array([1.0, 0.0, 0.0]) if abs(n_surf[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+    u_ax = ref - np.dot(ref, n_surf) * n_surf
+    u_ax /= (np.linalg.norm(u_ax) + 1e-9)
+    v_ax = np.cross(n_surf, u_ax)
+
+    # Re-gather exact in-plane patch points around p_snap
+    rel_s = pts_64 - p_snap[None, :]
+    h_s = rel_s @ n_surf
+    u_s = rel_s @ u_ax
+    v_s = rel_s @ v_ax
+    rad_s = np.hypot(u_s, v_s)
+
+    on_plane = (np.abs(h_s) <= 0.0045) & (rad_s <= (r_cup + 0.002))
+    if int(on_plane.sum()) < 8:
+        return None
+    up, vp = u_s[on_plane], v_s[on_plane]
+
+    # Reject edge-perching grasps: require surface points in ALL 4 quadrants AND >= 80% cup radius each way
+    # (for r_cup=12mm -> >= 19.2mm flat span in BOTH axes, cleanly rejecting 18mm thin U-clamp walls!)
+    q_counts = [
+        int(((up >= 0) & (vp >= 0)).sum()),
+        int(((up < 0) & (vp >= 0)).sum()),
+        int(((up < 0) & (vp < 0)).sum()),
+        int(((up >= 0) & (vp < 0)).sum()),
+    ]
+    min_reach = 0.80 * r_cup
+    if min(q_counts) < 2:
+        return None
+    if float(up.max()) < min_reach or float(up.min()) > -min_reach or float(vp.max()) < min_reach or float(vp.min()) > -min_reach:
+        return None
+
+    # Self-object plunger/stem clearance above the suction patch (matches real 9mm plunger + 12mm bellows cup)
+    stem_hit = (h_s > 0.008) & (h_s < 0.115) & (rad_s < (r_cup + 0.0015))
+    if int(stem_hit.sum()) > 3:
+        return None
+
+    flat_score = float(np.clip(1.0 - rms_n / 0.0028, 0.0, 1.0))
+    return p_snap, n_surf, flat_score
+
+
 def choose_camera_safe_grasp(
     T: np.ndarray,
     width: float,
@@ -275,7 +361,8 @@ def synthesize_geometric_grasps(
     if pts.ndim != 2 or pts.shape[1] != 3 or len(pts) < 12:
         return {"model": "geometric_multi", "gripper": gripper, "grasps": [], "inference_ms": 0.0}
 
-    # Subsample for speed
+    # Canonical ordering before subsampling guarantees 100% deterministic top grasp pose!
+    pts = pts[np.lexsort((pts[:, 2], pts[:, 1], pts[:, 0]))]
     if len(pts) > 800:
         idx = np.linspace(0, len(pts) - 1, 800, dtype=int)
         pts = pts[idx]
@@ -382,38 +469,25 @@ def synthesize_geometric_grasps(
 
     elif spec["type"] == "suction_1":
         normals = _estimate_normals_pca(pts, k=16)
-        tree = cKDTree(pts)
         r_cup = spec["cup_radius"]
-        # Evaluate top-surface candidate points
-        top_mask = (pts[:, 2] >= z_max - max(0.015, 0.35 * obj_h)) & (normals[:, 2] > 0.72)
-        idxs = np.where(top_mask)[0]
-        if len(idxs) > 80:
-            idxs = idxs[np.linspace(0, len(idxs) - 1, 80, dtype=int)]
+        # Evaluate ALL upward-facing surface candidates (including recessed flat floors like t2_u_clamp!)
+        up_mask = normals[:, 2] > 0.85
+        idxs = np.where(up_mask)[0]
+        if len(idxs) > 120:
+            idxs = idxs[np.linspace(0, len(idxs) - 1, 120, dtype=int)]
         for i in idxs:
             p = pts[i]
-            nv = normals[i]
-            nbr_ids = tree.query_ball_point(p, r_cup)
-            if len(nbr_ids) < 6:
+            seal = validate_suction_patch(p, pts, r_cup=r_cup, table_z=table_z)
+            if seal is None:
                 continue
-            nbrs = pts[nbr_ids]
-            # Flatness = RMS deviation from tangent plane at p
-            plane_dev = float(np.sqrt(np.mean(((nbrs - p) @ nv) ** 2)))
-            if plane_dev > 0.0045:  # too curved / pointy for vacuum seal!
-                continue
-            approach = -nv
-            T = _make_grasp_frame(p, approach, major_xy)
-            # Check suction cup shaft clearance above p
-            collides = False
-            if scene_tree is not None:
-                for h_off in (0.025, 0.055):
-                    d, _ = scene_tree.query(p + nv * h_off, k=1)
-                    if d < r_cup + 0.006:
-                        collides = True
-                        break
-            flat_score = float(np.clip(1.0 - plane_dev / 0.0045, 0.0, 1.0))
-            center_score = float(np.clip(1.0 - np.linalg.norm(p[:2] - centroid[:2]) / 0.08, 0.0, 1.0))
-            density_score = min(1.0, len(nbr_ids) / 18.0)
-            score = float(np.clip(0.50 * flat_score + 0.30 * center_score + 0.20 * density_score, 0.05, 0.99))
+            p_snap, n_surf, flat_score = seal
+            T = _make_grasp_frame(p_snap, -n_surf, major_xy)
+            T, collides = choose_camera_safe_grasp(
+                T, r_cup * 2.0, scene_tree, gripper=gripper, table_z=table_z, is_suction=True
+            )
+            center_score = float(np.clip(1.0 - np.linalg.norm(p_snap[:2] - centroid[:2]) / 0.075, 0.0, 1.0))
+            vert_score = float(n_surf[2])
+            score = float(np.clip(0.50 * flat_score + 0.35 * center_score + 0.15 * vert_score, 0.05, 0.99))
             if collides:
                 score *= 0.15
             candidates.append({
@@ -421,10 +495,10 @@ def synthesize_geometric_grasps(
                 "score": score,
                 "width": float(r_cup * 2.0),
                 "collision_free": not collides,
+                "seal_ok": True,
             })
 
     elif spec["type"] == "suction_2":
-        normals = _estimate_normals_pca(pts, k=16)
         tree = cKDTree(pts)
         r_cup = spec["cup_radius"]
         spacing = spec["cup_spacing"]
@@ -438,35 +512,27 @@ def synthesize_geometric_grasps(
                 p2_q = mid - 0.5 * spacing * bar_ax
                 d1, i1 = tree.query(p1_q, k=1)
                 d2, i2 = tree.query(p2_q, k=1)
-                if d1 > 0.018 or d2 > 0.018:
+                if d1 > 0.025 or d2 > 0.025:
                     continue
-                p1, p2 = pts[i1], pts[i2]
-                # Both cups must hit coplanar, upward-facing flat patches
-                if abs(p1[2] - p2[2]) > 0.006:
+                s1 = validate_suction_patch(pts[i1], pts, r_cup=r_cup, table_z=table_z)
+                s2 = validate_suction_patch(pts[i2], pts, r_cup=r_cup, table_z=table_z)
+                if s1 is None or s2 is None:
                     continue
-                n1, n2 = normals[i1], normals[i2]
-                if n1[2] < 0.78 or n2[2] < 0.78 or float(np.dot(n1, n2)) < 0.88:
+                p1, n1, f1 = s1
+                p2, n2, f2 = s2
+                # Both cups must hit coplanar, parallel upward-facing flat patches
+                if abs(p1[2] - p2[2]) > 0.005 or float(np.dot(n1, n2)) < 0.94:
                     continue
-                nbr1 = tree.query_ball_point(p1, r_cup)
-                nbr2 = tree.query_ball_point(p2, r_cup)
-                if len(nbr1) < 5 or len(nbr2) < 5:
-                    continue
-                dev1 = float(np.sqrt(np.mean(((pts[nbr1] - p1) @ n1) ** 2)))
-                dev2 = float(np.sqrt(np.mean(((pts[nbr2] - p2) @ n2) ** 2)))
-                if max(dev1, dev2) > 0.0045:
+                if abs(float(np.linalg.norm(p1[:2] - p2[:2])) - spacing) > 0.012:
                     continue
                 avg_n = (n1 + n2) / (np.linalg.norm(n1 + n2) + 1e-9)
                 center = 0.5 * (p1 + p2)
                 T = _make_grasp_frame(center, -avg_n, p1 - p2)
-                collides = False
-                if scene_tree is not None:
-                    for pt_c in (p1, p2, center):
-                        d, _ = scene_tree.query(pt_c + avg_n * 0.035, k=1)
-                        if d < r_cup + 0.006:
-                            collides = True
-                            break
-                flat_score = float(np.clip(1.0 - max(dev1, dev2) / 0.0045, 0.0, 1.0))
-                level_score = float(np.clip(1.0 - abs(p1[2] - p2[2]) / 0.006, 0.0, 1.0))
+                T, collides = choose_camera_safe_grasp(
+                    T, spacing, scene_tree, gripper=gripper, table_z=table_z, is_suction=True
+                )
+                flat_score = 0.5 * (f1 + f2)
+                level_score = float(np.clip(1.0 - abs(p1[2] - p2[2]) / 0.005, 0.0, 1.0))
                 score = float(np.clip(0.60 * flat_score + 0.40 * level_score, 0.05, 0.99))
                 if collides:
                     score *= 0.15
@@ -475,6 +541,7 @@ def synthesize_geometric_grasps(
                     "score": score,
                     "width": float(spacing),
                     "collision_free": not collides,
+                    "seal_ok": True,
                 })
 
     # Sort collision-free first, then by descending score

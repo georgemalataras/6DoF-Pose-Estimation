@@ -45,8 +45,10 @@ sys.path.insert(0, "/home/lms/contact_graspnet_pytorch/contact_graspnet_pytorch"
 from grasp_geometric_multi import (
     GRIPPER_SPECS,
     _check_finger_collision,
+    _make_grasp_frame,
     choose_camera_safe_grasp,
     synthesize_geometric_grasps,
+    validate_suction_patch,
 )
 from scipy.spatial import cKDTree
 
@@ -117,14 +119,31 @@ def _refine_and_validate_grasp(
 
     T_out = T.copy()
     if is_suction:
-        # Snap suction contact point cleanly to local top surface patch
-        rel = pts_64 - T_out[:3, 3]
-        near_xy = np.linalg.norm(rel[:, :2], axis=1) < 0.018
-        if int(near_xy.sum()) < 4:
-            return None
-        z_top = float(np.percentile(pts_64[near_xy, 2], 90))
-        T_out[2, 3] = max(table_z + 0.008, z_top)
-        return T_out, float(spec.get("cup_spacing", spec.get("cup_radius", 0.012) * 2.0))
+        r_cup = float(spec.get("cup_radius", 0.012))
+        if spec.get("type") == "suction_2":
+            spacing = float(spec.get("cup_spacing", 0.055))
+            x_h = np.array([T_out[0, 0], T_out[1, 0], 0.0], dtype=np.float64)
+            nx = float(np.linalg.norm(x_h))
+            x_h = (x_h / nx) if nx > 1e-4 else np.array([1.0, 0.0, 0.0])
+            s1 = validate_suction_patch(T_out[:3, 3] + 0.5 * spacing * x_h, pts_64, r_cup=r_cup, table_z=table_z)
+            s2 = validate_suction_patch(T_out[:3, 3] - 0.5 * spacing * x_h, pts_64, r_cup=r_cup, table_z=table_z)
+            if s1 is None or s2 is None:
+                return None
+            p1, n1, _ = s1
+            p2, n2, _ = s2
+            if abs(p1[2] - p2[2]) > 0.005 or float(np.dot(n1, n2)) < 0.94:
+                return None
+            avg_n = (n1 + n2) / (np.linalg.norm(n1 + n2) + 1e-9)
+            T_flush = _make_grasp_frame(0.5 * (p1 + p2), -avg_n, p1 - p2)
+            return T_flush, spacing
+        else:
+            # Strict full-rim 4-quadrant airtight vacuum seal + flush normal alignment + stem clearance!
+            seal = validate_suction_patch(T_out[:3, 3], pts_64, r_cup=r_cup, table_z=table_z)
+            if seal is None:
+                return None
+            p_snap, n_surf, _ = seal
+            T_flush = _make_grasp_frame(p_snap, -n_surf, T_out[:3, 0])
+            return T_flush, float(r_cup * 2.0)
 
     # 3. For tabletop parallel / multi-finger grasping, level approaches cleanly to vertical top-down
     #    while preserving GraspGen's exact predicted (x, y) pinch location and horizontal closing axis +X!
@@ -241,17 +260,25 @@ class UnifiedGraspEngine:
         table_z: float = 0.800,
     ) -> dict:
         from grasp_gen.grasp_server import GraspGenSampler
+        # Enforce deterministic sampling so the same object always produces the exact same best grasp pose!
+        torch.manual_seed(42)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(42)
+        np.random.seed(42)
         variant = "suction" if gripper.startswith("suction") else "parallel"
         sampler = self._get_graspgen(variant)
         t0 = time.perf_counter()
 
         pts = np.asarray(obj_pts_world, dtype=np.float32)
+        # Canonical lexicographical ordering before subsampling guarantees 100% deterministic inference!
+        pts = pts[np.lexsort((pts[:, 2], pts[:, 1], pts[:, 0]))]
         if len(pts) > 2048:
             pts = pts[np.linspace(0, len(pts) - 1, 2048, dtype=int)]
 
-        # Run GraspGen in world coordinates with full 200-sample batch so top-down tabletop grasps aren't pruned before table filtering
+        # Run GraspGen in world coordinates with large batch so top-down & recessed flat faces are densely covered
+        n_samp = 300 if variant == "suction" else 200
         grasps_t, scores_t = GraspGenSampler.run_inference(
-            pts, sampler, grasp_threshold=-1.0, num_grasps=200, topk_num_grasps=200
+            pts, sampler, grasp_threshold=-1.0, num_grasps=n_samp, topk_num_grasps=n_samp
         )
         grasps_np = grasps_t.detach().cpu().numpy() if torch.is_tensor(grasps_t) else np.asarray(grasps_t)
         scores_np = scores_t.detach().cpu().numpy() if torch.is_tensor(scores_t) else np.asarray(scores_t)
@@ -286,6 +313,7 @@ class UnifiedGraspEngine:
                 "score": float(sc) * (0.15 if collides else 1.0),
                 "width": float(w_ok),
                 "collision_free": not collides,
+                "seal_ok": bool(is_suction),
             })
 
         out_grasps.sort(key=lambda c: (c["collision_free"], c["score"]), reverse=True)
@@ -307,12 +335,17 @@ class UnifiedGraspEngine:
         table_z: float = 0.800,
     ) -> dict:
         est = self._get_cgn()
+        torch.manual_seed(42)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(42)
+        np.random.seed(42)
         t0 = time.perf_counter()
 
         T_w_c = np.asarray(T_world_cam, dtype=np.float64)
         T_c_w = np.linalg.inv(T_w_c)
 
         obj_w = np.asarray(obj_pts_world, dtype=np.float64)
+        obj_w = obj_w[np.lexsort((obj_w[:, 2], obj_w[:, 1], obj_w[:, 0]))]
         obj_c = ((T_c_w[:3, :3] @ obj_w.T).T + T_c_w[:3, 3]).astype(np.float32)
 
         if scene_pts_world is not None and len(scene_pts_world) > 50:
@@ -358,6 +391,7 @@ class UnifiedGraspEngine:
                 "score": float(s_cam[i]) * (0.15 if collides else 1.0),
                 "width": w_ok,
                 "collision_free": not collides,
+                "seal_ok": bool(is_suction),
             })
 
         out_grasps.sort(key=lambda c: (c["collision_free"], c["score"]), reverse=True)
