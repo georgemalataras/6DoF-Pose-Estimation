@@ -528,7 +528,7 @@ class Sam3GraspSessionNode(Node):
         goal.trajectory.joint_names = ["robotiq_85_left_knuckle_joint"]
         pt = JointTrajectoryPoint()
         pt.positions = [knuckle]
-        pt.time_from_start = Duration(sec=0, nanosec=750_000_000)
+        pt.time_from_start = Duration(sec=1, nanosec=200_000_000)
         goal.trajectory.points.append(pt)
         fut = self._grip_client.send_goal_async(goal)
         t0 = time.time()
@@ -539,7 +539,7 @@ class Sam3GraspSessionNode(Node):
             if gh is not None:
                 rf = gh.get_result_async()
                 t1 = time.time()
-                while not rf.done() and (time.time() - t1) < 2.2:
+                while not rf.done() and (time.time() - t1) < 3.0:
                     time.sleep(0.02)
         time.sleep(0.35)
 
@@ -1074,7 +1074,7 @@ class Sam3GraspSessionNode(Node):
             attached_dj = False
             if self.gripper_type == "robotiq_2f85":
                 obj_w = float(best_g.get("width", 0.04))
-                self.command_gripper_2f(max(0.0, obj_w - 0.010))
+                self.command_gripper_2f(max(0.0, obj_w - 0.018))
             else:
                 T_tcp_now = self.kin.fk_tcp(self._current_joints or q_grp, tcp_z=tcp_z, tcp_yaw=tcp_yaw)
                 p_live = self._gz_get_model_xyz(gt_pid)
@@ -1283,6 +1283,33 @@ class Sam3GraspApp:
                 a_lbl = tk.Label(self.inv_tbl, text="--", width=8, font=("DejaVu Sans", 7, "bold"), fg="#94a3b8", bg="#1e293b", padx=4, pady=2)
                 a_lbl.grid(row=r_idx, column=6, padx=3, pady=2)
                 self._row_widgets[tag] = (m_lbl, p_lbl, a_lbl)
+
+            # Dynamically rebuild Quick Prompts from Qwen2.5-VL object titles: `Pick up the <qwen_title>`
+            if hasattr(self, "quick_row") and self.quick_row.winfo_exists():
+                for w in self.quick_row.winfo_children():
+                    w.destroy()
+                tk.Label(self.quick_row, text="Quick prompts:", font=("DejaVu Sans", 8, "bold"), fg="#64748b", bg="#111c30").pack(side="left", padx=(0, 6))
+                btns_wrap = tk.Frame(self.quick_row, bg="#111c30")
+                btns_wrap.pack(side="left", fill="x", expand=True)
+                for idx, ent in enumerate(entries):
+                    q_title = str(ent.get("qwen_title", "")).strip()
+                    if not q_title:
+                        continue
+                    full_prompt = f"Pick up the {q_title}"
+                    btn_txt = f"{ent['tag']}: {q_title}"
+                    if len(btn_txt) > 30:
+                        btn_txt = btn_txt[:29] + "…"
+                    r_b, c_b = divmod(idx, 5)
+                    tk.Button(
+                        btns_wrap, text=btn_txt, font=("DejaVu Sans", 8), fg="#e2e8f0", bg="#1e293b",
+                        activebackground="#334155", activeforeground="#ffffff", relief="flat",
+                        padx=7, pady=2, cursor="hand2",
+                        command=lambda p=full_prompt: self._set_quick_prompt(p),
+                    ).grid(row=r_b, column=c_b, padx=2, pady=2, sticky="w")
+                if entries and hasattr(self, "prompt_var"):
+                    first_title = str(entries[0].get("qwen_title", "")).strip()
+                    if first_title:
+                        self.prompt_var.set(f"Pick up the {first_title}")
         self._ui_q.put(_do)
 
     def update_row_results(self, tag: str, metrics_txt: str, pose_pred_ok: bool, actual_pick_ok: bool, pick_label: str):
@@ -1405,8 +1432,7 @@ class Sam3GraspApp:
         ttk.Combobox(r_cmd, textvariable=self.selected_model, values=[k for k, _ in GRASP_MODELS], state="readonly", width=17).pack(side="left", padx=(0, 14))
 
         tk.Label(r_cmd, text="Command:", font=("DejaVu Sans", 10, "bold"), fg="#e2e8f0", bg="#111c30").pack(side="left", padx=(0, 8))
-        default_p = BENCHMARK_PART_ROLES[0][2] if scene_mode == 0 else "Pick the green rectangular circuit board"
-        self.prompt_var = tk.StringVar(value=default_p)
+        self.prompt_var = tk.StringVar(value="")
         self.prompt_entry = tk.Entry(r_cmd, textvariable=self.prompt_var, font=("DejaVu Sans", 10), fg="#f8fafc", bg="#0b1220", insertbackground="#38bdf8", relief="flat", highlightthickness=1, highlightbackground="#334155")
         self.prompt_entry.pack(side="left", fill="x", expand=True, ipady=6, padx=(0, 10))
         self.root.bind("<Return>", lambda _e: self._on_send_command())
@@ -1418,15 +1444,10 @@ class Sam3GraspApp:
 
         self.stop_cmd_btn = tk.Button(r_cmd, text="Stop Command Execution", font=("DejaVu Sans", 10, "bold"), fg="#ffffff", bg="#dc2626", relief="flat", padx=12, pady=5, cursor="hand2", command=self.on_stop_command)
 
-        # Quick Prompts (fill ONLY, never auto-run!)
-        q_row = tk.Frame(ctrl, bg="#111c30")
-        q_row.pack(fill="x", pady=(8, 0))
-        tk.Label(q_row, text="Quick prompts:", font=("DejaVu Sans", 8, "bold"), fg="#64748b", bg="#111c30").pack(side="left", padx=(0, 6))
-        for pid, role, full_p in BENCHMARK_PART_ROLES[:9]:
-            short = f"{pid.replace('part_', '').replace('t2_', '').replace('t3_', '')}"
-            if role != "isolated":
-                short += f" ({role[:3].upper()})"
-            tk.Button(q_row, text=short, font=("DejaVu Sans", 8), fg="#cbd5e1", bg="#1e293b", relief="flat", padx=6, pady=2, cursor="hand2", command=lambda p=full_p: self._set_quick_prompt(p)).pack(side="left", padx=2)
+        # Quick Prompts — dynamically populated after Qwen2.5-VL generates object titles (fill ONLY, never auto-run!)
+        self.quick_row = tk.Frame(ctrl, bg="#111c30")
+        self.quick_row.pack(fill="x", pady=(8, 0))
+        tk.Label(self.quick_row, text="Quick prompts: Waiting for Qwen2.5-VL titles...", font=("DejaVu Sans", 8, "italic"), fg="#64748b", bg="#111c30").pack(side="left", padx=(0, 6))
 
         # Main Two-Card Body
         body = tk.Frame(self._container, bg="#0b1220", padx=20, pady=10)

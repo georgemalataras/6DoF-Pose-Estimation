@@ -113,18 +113,73 @@ def _make_grasp_frame(center: np.ndarray, approach: np.ndarray, x_hint: np.ndarr
     return T
 
 
+def _camera_bracket_clearance(
+    T: np.ndarray,
+    scene_tree: Optional[cKDTree],
+    gripper: str = "robotiq_2f85",
+    table_z: float = 0.800,
+) -> float:
+    """
+    Compute minimum clearance (m) of the UR10e eye-in-hand camera housing & bracket
+    (mounted at tool0 x=+0.095, y in [-0.045, +0.045], z in [0.04, 0.148]) against both
+    the tabletop plane and all scene obstacles (e.g., occluder_box, neighboring parts).
+    Returns negative/small value if colliding.
+    """
+    tcp_z_map = {
+        "robotiq_2f85": 0.164,
+        "robotiq_3f": 0.155,
+        "leap_5f": 0.160,
+        "suction_1cup": 0.121,
+        "suction_2cup": 0.126,
+    }
+    tz = tcp_z_map.get(gripper, 0.164)
+    c = T[:3, 3]
+    x_tcp, y_tcp, z_tcp = T[:3, 0], T[:3, 1], T[:3, 2]
+
+    # Map tool0 axes into world frame:
+    # robotiq_2f85 has ur_to_robotiq_joint yaw=+pi/2 -> x_tool0 = -y_tcp, y_tool0 = +x_tcp
+    if gripper == "robotiq_2f85":
+        x_tool, y_tool = -y_tcp, x_tcp
+    else:
+        x_tool, y_tool = x_tcp, y_tcp
+    z_tool = z_tcp
+    p_tool0 = c - z_tool * tz
+
+    # Sample the full camera housing + bracket standoff volume
+    cam_pts = []
+    for yt in (-0.045, 0.0, 0.045):
+        for zt in (0.060, 0.105, 0.145):
+            cam_pts.append(p_tool0 + x_tool * 0.095 + y_tool * yt + z_tool * zt)
+    # Also outer camera lens front edge
+    cam_pts.append(p_tool0 + x_tool * 0.112 + z_tool * 0.140)
+    cam_pts = np.asarray(cam_pts, dtype=np.float64)
+
+    min_tbl = float(np.min(cam_pts[:, 2]) - (table_z + 0.012))
+    if min_tbl < 0.0:
+        return min_tbl
+
+    min_obs = 1.0
+    if scene_tree is not None:
+        dists, _ = scene_tree.query(cam_pts, k=1)
+        # Camera box half-thickness ~15mm + 12mm safety margin = 27mm
+        min_obs = float(np.min(dists) - 0.027)
+    return min(min_tbl, min_obs)
+
+
 def _check_finger_collision(
     T: np.ndarray,
     width: float,
     scene_tree: Optional[cKDTree],
     finger_thick: float = 0.014,
     table_z: float = 0.800,
+    gripper: str = "robotiq_2f85",
 ) -> bool:
-    """Return True if finger tips or approach palm collide with table or scene obstacles."""
+    """Return True if finger tips, palm, OR eye-in-hand camera bracket collide with table or scene obstacles."""
     c = T[:3, 3]
     x_ax = T[:3, 0]
     z_ax = T[:3, 2]
-    half_w = width * 0.5 + finger_thick * 0.6
+    # Check both OPEN-approach finger exterior (0.044m) and closed finger width
+    half_w = max(width * 0.5 + finger_thick * 0.6, 0.024)
 
     # Check both finger tips and wrist standoff against table plane
     p_left = c + x_ax * half_w
@@ -132,19 +187,66 @@ def _check_finger_collision(
     if min(p_left[2], p_right[2], c[2]) < table_z + 0.002:
         return True
 
+    # Check eye-in-hand camera housing & standoff bracket against table & scene obstacles!
+    if _camera_bracket_clearance(T, scene_tree, gripper=gripper, table_z=table_z) < 0.0:
+        return True
+
     if scene_tree is not None:
         # Sample finger exterior clearance points & pre-grasp palm point
         probes = [
             p_left + x_ax * 0.008,
             p_right - x_ax * 0.008,
+            p_left + x_ax * 0.016 - z_ax * 0.015,
+            p_right - x_ax * 0.016 - z_ax * 0.015,
             c - z_ax * 0.055,
             c - z_ax * 0.085,
         ]
         for pr in probes:
             d, _ = scene_tree.query(pr, k=1)
-            if d < 0.010:
+            if d < 0.012:
                 return True
     return False
+
+
+def choose_camera_safe_grasp(
+    T: np.ndarray,
+    width: float,
+    scene_tree: Optional[cKDTree],
+    gripper: str = "robotiq_2f85",
+    finger_thick: float = 0.014,
+    table_z: float = 0.800,
+    is_suction: bool = False,
+):
+    """
+    For symmetric grippers (2F, 1-cup, 2-cup), evaluate BOTH 0 deg and 180 deg rotation
+    around +Z (identical finger pinch, opposite camera bracket side!) and return
+    `(T_best, collides)` with maximum camera & finger clearance from obstacles like occluder_box.
+    """
+    cands = [T]
+    if gripper in ("robotiq_2f85", "suction_1cup", "suction_2cup"):
+        T_flip = T.copy()
+        T_flip[:3, 0] *= -1.0
+        T_flip[:3, 1] *= -1.0
+        cands.append(T_flip)
+
+    best_T = T
+    best_col = True
+    best_clr = -1e9
+    for Tc in cands:
+        clr = _camera_bracket_clearance(Tc, scene_tree, gripper=gripper, table_z=table_z)
+        if is_suction:
+            col = (clr < 0.0)
+            if not col and scene_tree is not None:
+                for h_off in (0.025, 0.055):
+                    d_obs, _ = scene_tree.query(Tc[:3, 3] - Tc[:3, 2] * h_off, k=1)
+                    if d_obs < 0.018:
+                        col = True
+                        break
+        else:
+            col = _check_finger_collision(Tc, width, scene_tree, finger_thick, table_z, gripper=gripper)
+        if (not col and best_col) or (col == best_col and clr > best_clr):
+            best_T, best_col, best_clr = Tc, col, clr
+    return best_T, best_col
 
 
 def synthesize_geometric_grasps(
@@ -178,17 +280,21 @@ def synthesize_geometric_grasps(
         idx = np.linspace(0, len(pts) - 1, 800, dtype=int)
         pts = pts[idx]
 
-    # Build scene obstacle KDTree excluding the target object itself (points > 1.5 cm from target)
+    # Build dense tabletop scene obstacle KDTree (filter above-table ROI BEFORE subsampling!)
     scene_tree = None
     if scene_pts_world is not None and len(scene_pts_world) > 20:
         s_pts = np.asarray(scene_pts_world, dtype=np.float64)
-        if len(s_pts) > 4000:
-            s_pts = s_pts[np.linspace(0, len(s_pts) - 1, 4000, dtype=int)]
-        obj_tree = cKDTree(pts)
-        d_to_obj, _ = obj_tree.query(s_pts, k=1)
-        obs_pts = s_pts[(d_to_obj > 0.016) & (s_pts[:, 2] > table_z + 0.008)]
-        if len(obs_pts) > 10:
-            scene_tree = cKDTree(obs_pts)
+        obj_c = pts.mean(axis=0)
+        near_roi = (s_pts[:, 2] > table_z + 0.008) & (np.linalg.norm(s_pts[:, :2] - obj_c[:2], axis=1) < 0.45)
+        s_roi = s_pts[near_roi]
+        if len(s_roi) > 4000:
+            s_roi = s_roi[np.linspace(0, len(s_roi) - 1, 4000, dtype=int)]
+        if len(s_roi) > 10:
+            obj_tree = cKDTree(pts)
+            d_to_obj, _ = obj_tree.query(s_roi, k=1)
+            obs_pts = s_roi[d_to_obj > 0.016]
+            if len(obs_pts) > 10:
+                scene_tree = cKDTree(obs_pts)
 
     centroid = pts.mean(axis=0)
     z_min, z_max = float(pts[:, 2].min()), float(pts[:, 2].max())
@@ -204,53 +310,73 @@ def synthesize_geometric_grasps(
     if spec["type"] in ("parallel", "multi_finger"):
         max_w = spec["max_width"]
         min_w = spec["min_width"]
-        # Sample yaw angles around Z + slight tilt approaches (top-down & +/-15 deg)
+        # Sample centroid + 4 local limb/rim centers (for hollow rings, Y-manifolds, starfish!)
+        probe_centers = [centroid]
+        for ang_d in (0, 90, 180, 270):
+            ang = math.radians(ang_d) if "math" in globals() else np.deg2rad(ang_d)
+            d_vec = np.array([np.cos(ang), np.sin(ang)])
+            proj_r = (pts[:, :2] - centroid[:2]) @ d_vec
+            far_mask = proj_r > np.percentile(proj_r, 72)
+            if int(far_mask.sum()) >= 12:
+                probe_centers.append(pts[far_mask].mean(axis=0))
+
+        # Sample yaw angles around Z + top-down approach (vertical preferred for tabletop clearance!)
         base_yaw = float(np.arctan2(minor_xy[1], minor_xy[0]))
-        yaws = [base_yaw + np.deg2rad(d) for d in (0, 15, -15, 30, -30, 45, -45, 90)]
-        tilts = [np.array([0.0, 0.0, -1.0]), np.array([0.22, 0.0, -0.975]), np.array([-0.22, 0.0, -0.975]),
-                 np.array([0.0, 0.22, -0.975]), np.array([0.0, -0.22, -0.975])]
+        yaws = [base_yaw + np.deg2rad(d) for d in (0, 20, -20, 40, -40, 60, -60, 90)]
+        tilts = [np.array([0.0, 0.0, -1.0])]
+        band = 0.014 if spec["type"] == "parallel" else 0.036
 
-        for yaw in yaws:
-            x_dir = np.array([np.cos(yaw), np.sin(yaw), 0.0])
-            y_dir = np.array([-np.sin(yaw), np.cos(yaw), 0.0])
-            proj_x = (pts - centroid) @ x_dir
-            proj_y = (pts - centroid) @ y_dir
+        for pc_ref in probe_centers:
+            for yaw in yaws:
+                x_dir = np.array([np.cos(yaw), np.sin(yaw), 0.0])
+                y_dir = np.array([-np.sin(yaw), np.cos(yaw), 0.0])
+                proj_x = (pts - pc_ref) @ x_dir
+                proj_y = (pts - pc_ref) @ y_dir
 
-            # Slice points near the grasp corridor (|y| < 2.2 cm for 2F, 4.0 cm for 3F/5F)
-            band = 0.022 if spec["type"] == "parallel" else 0.042
-            in_band = np.abs(proj_y) < band
-            if int(in_band.sum()) < 8:
-                continue
-            bx = proj_x[in_band]
-            bz = pts[in_band, 2]
-            width = float(np.percentile(bx, 96) - np.percentile(bx, 4))
-            if width < min_w or width > max_w:
-                continue
+                # Slice points inside the real finger pad corridor
+                in_band = (np.abs(proj_y) < band) & (np.abs(proj_x) < max_w * 0.60)
+                if int(in_band.sum()) < 10:
+                    continue
+                bx = proj_x[in_band]
+                bz = pts[in_band, 2]
+                px_lo, px_hi = float(np.percentile(bx, 3)), float(np.percentile(bx, 97))
+                width = px_hi - px_lo
+                if width < min_w or width > (max_w - 0.004):
+                    continue
+                # Ensure fingers don't collide with other parts of the same object just outside [px_lo, px_hi]
+                finger_clear = (np.abs(proj_y) < band + 0.006) & (
+                    ((proj_x > px_hi + 0.004) & (proj_x < px_hi + 0.022)) |
+                    ((proj_x < px_lo - 0.004) & (proj_x > px_lo - 0.022))
+                )
+                if int(finger_clear.sum()) > 5:
+                    continue
 
-            cx_off = 0.5 * (float(np.percentile(bx, 96)) + float(np.percentile(bx, 4)))
-            gz = max(table_z + 0.008, float(np.percentile(bz, 50)))
-            g_center = np.array([centroid[0] + cx_off * x_dir[0], centroid[1] + cx_off * x_dir[1], gz])
+                cx_off = 0.5 * (px_lo + px_hi)
+                gz = max(table_z + 0.010, min(0.5 * (float(np.percentile(bz, 15)) + float(np.percentile(bz, 85))), table_z + 0.038))
+                g_center = np.array([pc_ref[0] + cx_off * x_dir[0], pc_ref[1] + cx_off * x_dir[1], gz])
 
-            for app in tilts:
-                T = _make_grasp_frame(g_center, app, x_dir)
-                collides = _check_finger_collision(T, width, scene_tree, spec["finger_thick"], table_z)
+                for app in tilts:
+                    T = _make_grasp_frame(g_center, app, x_dir)
+                    T, collides = choose_camera_safe_grasp(
+                        T, width, scene_tree, gripper=gripper, finger_thick=spec["finger_thick"], table_z=table_z
+                    )
 
-                # Score: prefer small width margin, close to centroid, vertical approach, enough object height
-                width_score = 1.0 - abs(width / max_w - 0.45)
-                center_pen = float(np.linalg.norm(g_center[:2] - centroid[:2])) * 4.0
-                vert_score = float(-app[2])
-                height_bonus = min(1.0, obj_h / 0.022)  # thin flat parts (<12mm) harder for 2F parallel!
-                if spec["type"] == "parallel" and obj_h < 0.014:
-                    height_bonus *= 0.65
-                score = float(np.clip(0.45 * width_score + 0.30 * vert_score + 0.25 * height_bonus - center_pen, 0.05, 0.99))
-                if collides:
-                    score *= 0.15
-                candidates.append({
-                    "pose": T,
-                    "score": score,
-                    "width": float(width),
-                    "collision_free": not collides,
-                })
+                    # Score: prefer solid narrow grip, close to centroid, vertical approach, enough object height
+                    width_score = 1.0 - abs(width / max_w - 0.42)
+                    center_pen = float(np.linalg.norm(g_center[:2] - centroid[:2])) * 3.0
+                    vert_score = float(-app[2])
+                    height_bonus = min(1.0, obj_h / 0.022)
+                    if spec["type"] == "parallel" and obj_h < 0.014:
+                        height_bonus *= 0.72
+                    score = float(np.clip(0.45 * width_score + 0.30 * vert_score + 0.25 * height_bonus - center_pen, 0.05, 0.99))
+                    if collides:
+                        score *= 0.15
+                    candidates.append({
+                        "pose": T,
+                        "score": score,
+                        "width": float(width),
+                        "collision_free": not collides,
+                    })
 
     elif spec["type"] == "suction_1":
         normals = _estimate_normals_pca(pts, k=16)

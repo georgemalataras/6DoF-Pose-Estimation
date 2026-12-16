@@ -45,6 +45,7 @@ sys.path.insert(0, "/home/lms/contact_graspnet_pytorch/contact_graspnet_pytorch"
 from grasp_geometric_multi import (
     GRIPPER_SPECS,
     _check_finger_collision,
+    choose_camera_safe_grasp,
     synthesize_geometric_grasps,
 )
 from scipy.spatial import cKDTree
@@ -78,11 +79,17 @@ def _build_scene_obstacle_tree(obj_pts_world: np.ndarray, scene_pts_world: Optio
     if scene_pts_world is None or len(scene_pts_world) < 20:
         return None
     s_pts = np.asarray(scene_pts_world, dtype=np.float64)
-    if len(s_pts) > 4000:
-        s_pts = s_pts[np.linspace(0, len(s_pts) - 1, 4000, dtype=int)]
+    obj_c = np.mean(obj_pts_world, axis=0)
+    # Filter to above-table ROI near target BEFORE subsampling so occluder_box & neighbors stay dense!
+    near_roi = (s_pts[:, 2] > table_z + 0.008) & (np.linalg.norm(s_pts[:, :2] - obj_c[:2], axis=1) < 0.45)
+    s_roi = s_pts[near_roi]
+    if len(s_roi) < 10:
+        return None
+    if len(s_roi) > 4000:
+        s_roi = s_roi[np.linspace(0, len(s_roi) - 1, 4000, dtype=int)]
     obj_tree = cKDTree(obj_pts_world)
-    d_to_obj, _ = obj_tree.query(s_pts, k=1)
-    obs_pts = s_pts[(d_to_obj > 0.016) & (s_pts[:, 2] > table_z + 0.008)]
+    d_to_obj, _ = obj_tree.query(s_roi, k=1)
+    obs_pts = s_roi[d_to_obj > 0.016]
     return cKDTree(obs_pts) if len(obs_pts) > 10 else None
 
 
@@ -95,14 +102,12 @@ def _refine_and_validate_grasp(
     table_z: float = 0.800,
 ):
     """
-    Validate tabletop approach angle, on-object proximity, and real pinch width along +X.
+    Validate tabletop approach angle, on-object proximity, local contiguous pinch segment
+    (so hollow rings & multi-arm parts don't span across empty holes!), and finger clearance.
     Returns `(T_refined, actual_width)` or `None` if physically ungraspable for this gripper.
     """
-    # 1. Enforce genuine overhead tabletop approach (thin parts <20mm require near-vertical <=25 deg
-    #    so one finger does not hit the table while the opposing finger floats above the thin part!)
-    obj_h = float(np.percentile(pts_64[:, 2], 95) - table_z)
-    min_vert = -0.90 if (not is_suction and obj_h < 0.022) else (-0.75 if is_suction else -0.72)
-    if T[2, 2] > min_vert:
+    # 1. Accept genuine overhead tabletop grasps (within ~47 deg of vertical -Z)
+    if T[2, 2] > (-0.75 if is_suction else -0.68):
         return None
 
     # 2. Must be physically on/near the target object (< 3.5 cm)
@@ -121,27 +126,63 @@ def _refine_and_validate_grasp(
         T_out[2, 3] = max(table_z + 0.008, z_top)
         return T_out, float(spec.get("cup_spacing", spec.get("cup_radius", 0.012) * 2.0))
 
-    # 3. For parallel / multi-finger grippers: measure REAL object span along closing axis +X
+    # 3. For tabletop parallel / multi-finger grasping, level strongly tilted approaches to vertical top-down
+    #    while preserving GraspGen's exact predicted (x, y) pinch location and horizontal closing axis +X!
+    if T_out[2, 2] > -0.94:
+        x_h = np.array([T_out[0, 0], T_out[1, 0], 0.0], dtype=np.float64)
+        n_xh = float(np.linalg.norm(x_h))
+        if n_xh < 1e-4:
+            return None
+        x_h /= n_xh
+        z_v = np.array([0.0, 0.0, -1.0], dtype=np.float64)
+        y_h = np.cross(z_v, x_h)
+        T_out[:3, 0] = x_h
+        T_out[:3, 1] = y_h
+        T_out[:3, 2] = z_v
+
+    # 4. Measure REAL contiguous object segment around px=0 inside actual pad width (|py| < 14mm)
+    max_w = float(spec.get("max_width", 0.080))
+    min_w = float(spec.get("min_width", 0.004))
+    pad_half_y = 0.014 if spec.get("type") == "parallel" else 0.032
+
     rel = pts_64 - T_out[:3, 3]
     px = rel @ T_out[:3, 0]
     py = rel @ T_out[:3, 1]
-    in_band = np.abs(py) < 0.028
-    if int(in_band.sum()) < 6:
-        return None
-    bx = px[in_band]
-    bz = pts_64[in_band, 2]
-    px_lo = float(np.percentile(bx, 3))
-    px_hi = float(np.percentile(bx, 97))
-    w_actual = px_hi - px_lo
-    max_w = float(spec.get("max_width", 0.080))
-    min_w = float(spec.get("min_width", 0.004))
-    if w_actual < min_w or w_actual > max_w:
+    in_corr = (np.abs(py) < pad_half_y) & (np.abs(px) < max_w * 0.52)
+    if int(in_corr.sum()) < 8:
         return None
 
-    # Center pinch midpoint accurately along +X closing axis and place Z at solid grip height
+    # Keep only the contiguous solid cluster closest to px=0 (don't bridge across hollow holes!)
+    bx_all = np.sort(px[in_corr])
+    gaps = np.where(np.diff(bx_all) > 0.016)[0]
+    if len(gaps) > 0:
+        # Split into contiguous segments and pick the segment closest to 0.0
+        splits = np.split(bx_all, gaps + 1)
+        best_seg = min(splits, key=lambda s: float(np.min(np.abs(s))))
+        if len(best_seg) < 6:
+            return None
+        px_lo, px_hi = float(np.percentile(best_seg, 3)), float(np.percentile(best_seg, 97))
+    else:
+        px_lo, px_hi = float(np.percentile(bx_all, 3)), float(np.percentile(bx_all, 97))
+
+    w_actual = px_hi - px_lo
+    if w_actual < min_w or w_actual > (max_w - 0.005):
+        return None
+
+    # 5. Reject only if another solid branch physically collides with the 12mm finger pads just outside [px_lo, px_hi]
+    finger_block = (np.abs(py) < pad_half_y + 0.004) & (
+        ((px > px_hi + 0.005) & (px < px_hi + 0.019)) |
+        ((px < px_lo - 0.005) & (px > px_lo - 0.019))
+    )
+    if int(finger_block.sum()) > 10:
+        return None
+
+    # Center pinch midpoint accurately along +X closing axis and set solid grip height Z
+    in_seg = (np.abs(py) < pad_half_y) & (px >= px_lo - 0.002) & (px <= px_hi + 0.002)
+    bz = pts_64[in_seg, 2] if int(in_seg.sum()) >= 4 else pts_64[in_corr, 2]
     T_out[:3, 3] = T_out[:3, 3] + T_out[:3, 0] * (0.5 * (px_lo + px_hi))
-    z_mid = 0.5 * (float(np.percentile(bz, 15)) + float(np.percentile(bz, 85)))
-    T_out[2, 3] = max(table_z + 0.010, min(z_mid, table_z + 0.045))
+    z_mid = 0.5 * (float(np.percentile(bz, 10)) + float(np.percentile(bz, 85)))
+    T_out[2, 3] = max(table_z + 0.010, min(z_mid, table_z + 0.038))
     return T_out, float(w_actual)
 
 
@@ -232,13 +273,9 @@ class UnifiedGraspEngine:
             if refined is None:
                 continue
             T_ok, w_ok = refined
-            collides = False if is_suction else _check_finger_collision(T_ok, w_ok, scene_tree, f_thick, table_z)
-            if is_suction and scene_tree is not None:
-                for h_off in (0.025, 0.055):
-                    d_obs, _ = scene_tree.query(T_ok[:3, 3] - T_ok[:3, 2] * h_off, k=1)
-                    if d_obs < 0.018:
-                        collides = True
-                        break
+            T_ok, collides = choose_camera_safe_grasp(
+                T_ok, w_ok, scene_tree, gripper=gripper, finger_thick=f_thick, table_z=table_z, is_suction=is_suction
+            )
             out_grasps.append({
                 "pose": T_ok,
                 "score": float(sc) * (0.15 if collides else 1.0),
@@ -308,7 +345,9 @@ class UnifiedGraspEngine:
             if refined is None:
                 continue
             T_ok, w_ok = refined
-            collides = _check_finger_collision(T_ok, w_ok, scene_tree, f_thick, table_z)
+            T_ok, collides = choose_camera_safe_grasp(
+                T_ok, w_ok, scene_tree, gripper=gripper, finger_thick=f_thick, table_z=table_z, is_suction=is_suction
+            )
             out_grasps.append({
                 "pose": T_ok,
                 "score": float(s_cam[i]) * (0.15 if collides else 1.0),
