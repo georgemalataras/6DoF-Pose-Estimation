@@ -156,11 +156,11 @@ Visualization Manager:
       Size (m): 0.003
       Style: Points
       Topic:
-        Depth: 5
+        Depth: 1
         Durability Policy: Volatile
         History Policy: Keep Last
         Reliability Policy: Reliable
-        Value: /wrist_camera/active_points
+        Value: /wrist_camera/points
       Use Fixed Frame: true
       Value: true
   Enabled: true

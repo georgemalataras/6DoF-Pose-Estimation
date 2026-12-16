@@ -4,6 +4,8 @@
   <!-- Arguments -->
   <xacro:arg name="ur_type" default="ur10e"/>
   <xacro:arg name="tf_prefix" default=""/>
+  <xacro:arg name="gripper_type" default="robotiq_2f85"/>
+  <xacro:arg name="include_legacy_detach" default="true"/>
   <xacro:arg name="include_gripper_ros2_control" default="false"/>
   <xacro:arg name="use_fake_hardware" default="true"/>
   <xacro:arg name="sim_gazebo" default="false"/>
@@ -12,9 +14,10 @@
   <!-- Include UR robot macro from ur_description -->
   <xacro:include filename="$(find ur_description)/urdf/ur_macro.xacro"/>
 
-  <!-- Include Robotiq 2F-85 adapter & gripper macros from robotiq_description -->
+  <!-- Include Robotiq 2F-85 adapter & gripper macros + modular open-source end-effectors -->
   <xacro:include filename="$(find robotiq_description)/urdf/ur_to_robotiq_adapter.urdf.xacro"/>
   <xacro:include filename="$(find robotiq_description)/urdf/robotiq_2f_85_macro.urdf.xacro"/>
+  <xacro:include filename="$(find ur10e_perception_workcell)/urdf/end_effectors.xacro"/>
 
   <!-- Include Gazebo simulation control if sim_gazebo is true -->
   <xacro:if value="$(arg sim_gazebo)">
@@ -81,29 +84,45 @@
     <origin xyz="0 0 0" rpy="0 0 0"/>
   </xacro:ur_robot>
 
-  <!-- UR to Robotiq Adapter Flange attached to tool0 -->
-  <xacro:ur_to_robotiq
-    prefix="$(arg tf_prefix)"
-    connected_to="$(arg tf_prefix)tool0"
-    rotation="1.570796"/>
+  <!-- Modular Swappable End-Effector attached to tool0 -->
+  <xacro:if value="${'$(arg gripper_type)' == 'robotiq_2f85'}">
+    <!-- UR to Robotiq Adapter Flange attached to tool0 -->
+    <xacro:ur_to_robotiq
+      prefix="$(arg tf_prefix)"
+      connected_to="$(arg tf_prefix)tool0"
+      rotation="1.570796"/>
 
-  <!-- Robotiq 2F-85 Gripper attached to the adapter flange -->
-  <xacro:robotiq_gripper
-    name="RobotiqGripperHardwareInterface"
-    prefix="$(arg tf_prefix)"
-    parent="$(arg tf_prefix)gripper_mount_link"
-    include_ros2_control="$(arg include_gripper_ros2_control)"
-    use_fake_hardware="$(arg use_fake_hardware)">
-    <origin xyz="0 0 0" rpy="0 0 0"/>
-  </xacro:robotiq_gripper>
+    <!-- Robotiq 2F-85 Gripper attached to the adapter flange -->
+    <xacro:robotiq_gripper
+      name="RobotiqGripperHardwareInterface"
+      prefix="$(arg tf_prefix)"
+      parent="$(arg tf_prefix)gripper_mount_link"
+      include_ros2_control="$(arg include_gripper_ros2_control)"
+      use_fake_hardware="$(arg use_fake_hardware)">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </xacro:robotiq_gripper>
 
-  <!-- TCP (Tool Center Point) Link: central grasp point between the fingertips -->
-  <link name="$(arg tf_prefix)tcp_link"/>
-  <joint name="$(arg tf_prefix)tcp_joint" type="fixed">
-    <parent link="$(arg tf_prefix)robotiq_85_base_link"/>
-    <child link="$(arg tf_prefix)tcp_link"/>
-    <origin xyz="0 0 0.14" rpy="0 0 0"/>
-  </joint>
+    <!-- TCP (Tool Center Point) Link: central grasp point between the fingertips -->
+    <link name="$(arg tf_prefix)tcp_link"/>
+    <joint name="$(arg tf_prefix)tcp_joint" type="fixed">
+      <parent link="$(arg tf_prefix)robotiq_85_base_link"/>
+      <child link="$(arg tf_prefix)tcp_link"/>
+      <origin xyz="0 0 0.14" rpy="0 0 0"/>
+    </joint>
+  </xacro:if>
+
+  <xacro:if value="${'$(arg gripper_type)' == 'robotiq_3f'}">
+    <xacro:ur10e_robotiq_3f prefix="$(arg tf_prefix)" parent="$(arg tf_prefix)tool0"/>
+  </xacro:if>
+  <xacro:if value="${'$(arg gripper_type)' == 'leap_5f'}">
+    <xacro:ur10e_leap_5f prefix="$(arg tf_prefix)" parent="$(arg tf_prefix)tool0"/>
+  </xacro:if>
+  <xacro:if value="${'$(arg gripper_type)' == 'suction_1cup'}">
+    <xacro:ur10e_suction_1cup prefix="$(arg tf_prefix)" parent="$(arg tf_prefix)tool0"/>
+  </xacro:if>
+  <xacro:if value="${'$(arg gripper_type)' == 'suction_2cup'}">
+    <xacro:ur10e_suction_2cup prefix="$(arg tf_prefix)" parent="$(arg tf_prefix)tool0"/>
+  </xacro:if>
 
   <!-- Eye-in-Hand Camera Bracket attached directly to tool0 (robot wrist flange) -->
   <link name="$(arg tf_prefix)camera_bracket_link">
@@ -347,46 +366,42 @@
       tf_prefix="$(arg tf_prefix)"
     />
 
-    <!-- Register gripper joints: main knuckle joint has position command; mimic joints are automatically synchronized by gz_ros2_control -->
+    <!-- Register gripper joints ONLY when Robotiq 2F-85 is mounted.
+         Actuate ALL 6 linkage joints directly via position interface so the 4-bar fingertips
+         stay rigidly vertical & locked together under contact load (never detaching/flapping). -->
+    <xacro:if value="${'$(arg gripper_type)' == 'robotiq_2f85'}">
     <ros2_control name="robotiq_gripper" type="system">
       <hardware>
         <plugin>gz_ros2_control/GazeboSimSystem</plugin>
       </hardware>
       <joint name="robotiq_85_left_knuckle_joint">
         <command_interface name="position"/>
-        <state_interface name="position">
-          <param name="initial_value">0.0</param>
-        </state_interface>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
         <state_interface name="velocity"/>
       </joint>
-      <joint name="robotiq_85_right_knuckle_joint">
-        <param name="mimic">robotiq_85_left_knuckle_joint</param>
-        <param name="multiplier">-1</param>
-        <state_interface name="position"/>
+      <joint name="robotiq_85_right_knuckle_joint" mimic="false">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
         <state_interface name="velocity"/>
       </joint>
-      <joint name="robotiq_85_left_inner_knuckle_joint">
-        <param name="mimic">robotiq_85_left_knuckle_joint</param>
-        <param name="multiplier">1</param>
-        <state_interface name="position"/>
+      <joint name="robotiq_85_left_inner_knuckle_joint" mimic="false">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
         <state_interface name="velocity"/>
       </joint>
-      <joint name="robotiq_85_right_inner_knuckle_joint">
-        <param name="mimic">robotiq_85_left_knuckle_joint</param>
-        <param name="multiplier">-1</param>
-        <state_interface name="position"/>
+      <joint name="robotiq_85_right_inner_knuckle_joint" mimic="false">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
         <state_interface name="velocity"/>
       </joint>
-      <joint name="robotiq_85_left_finger_tip_joint">
-        <param name="mimic">robotiq_85_left_knuckle_joint</param>
-        <param name="multiplier">-1</param>
-        <state_interface name="position"/>
+      <joint name="robotiq_85_left_finger_tip_joint" mimic="false">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
         <state_interface name="velocity"/>
       </joint>
-      <joint name="robotiq_85_right_finger_tip_joint">
-        <param name="mimic">robotiq_85_left_knuckle_joint</param>
-        <param name="multiplier">1</param>
-        <state_interface name="position"/>
+      <joint name="robotiq_85_right_finger_tip_joint" mimic="false">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
         <state_interface name="velocity"/>
       </joint>
     </ros2_control>
@@ -428,6 +443,69 @@
       <minDepth>0.002</minDepth>
       <maxVel>0.0</maxVel>
     </gazebo>
+    </xacro:if>
+
+    <!-- Register 3 actuated finger joints when Robotiq 3-Finger is mounted -->
+    <xacro:if value="${'$(arg gripper_type)' == 'robotiq_3f'}">
+    <ros2_control name="robotiq_3f_gripper" type="system">
+      <hardware><plugin>gz_ros2_control/GazeboSimSystem</plugin></hardware>
+      <joint name="$(arg tf_prefix)r3f_finger_a_joint">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="$(arg tf_prefix)r3f_finger_b_joint">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="$(arg tf_prefix)r3f_finger_c_joint">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+    </ros2_control>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_a_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_b_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_c_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    </xacro:if>
+
+    <!-- Register 5 actuated finger joints when LEAP 5-Finger Hand is mounted -->
+    <xacro:if value="${'$(arg gripper_type)' == 'leap_5f'}">
+    <ros2_control name="leap_5f_gripper" type="system">
+      <hardware><plugin>gz_ros2_control/GazeboSimSystem</plugin></hardware>
+      <joint name="$(arg tf_prefix)leap_thumb_joint">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="$(arg tf_prefix)leap_index_joint">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="$(arg tf_prefix)leap_middle_joint">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="$(arg tf_prefix)leap_ring_joint">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="$(arg tf_prefix)leap_pinky_joint">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+    </ros2_control>
+    <gazebo reference="$(arg tf_prefix)leap_thumb_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)leap_index_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)leap_middle_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)leap_ring_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)leap_pinky_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    </xacro:if>
 
 
     <!-- Eye-in-Hand RGB-D Camera Sensor in Gazebo (Color + Depth + 3D PointCloud) -->
@@ -459,7 +537,8 @@
       </sensor>
     </gazebo>
 
-    <!-- Detachable Joint Systems for picking and placing any of the 6 CAD parts in Gazebo -->
+    <!-- Detachable Joint Systems ONLY when legacy default parts are spawned -->
+    <xacro:if value="$(arg include_legacy_detach)">
     <gazebo>
       <plugin filename="gz-sim-detachable-joint-system" name="gz::sim::systems::DetachableJoint">
         <parent_link>$(arg tf_prefix)wrist_3_link</parent_link>
@@ -476,6 +555,7 @@
         <attach_topic>/part_hinge_cover/attach</attach_topic>
       </plugin>
     </gazebo>
+    </xacro:if>
   </xacro:if>
 
 </robot>

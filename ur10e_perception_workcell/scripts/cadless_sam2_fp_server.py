@@ -93,6 +93,7 @@ class CadlessSam2FoundationPoseEngine:
         self.peak_vram_mb = torch.cuda.max_memory_allocated() / (1024.0 * 1024.0)
         self._stream_obj_ids = []
         self._stream_last_boxes = []
+        self._cached_objects = {}
         print(
             f"[CadlessServer] Ready in {self.cold_load_time_s:.2f}s | Peak VRAM: {self.peak_vram_mb:.1f} MB",
             flush=True,
@@ -467,6 +468,54 @@ class CadlessSam2FoundationPoseEngine:
         tmesh.apply_translation(-center)
         return tmesh
 
+    def clear_cache(self):
+        self._cached_objects.clear()
+        torch.cuda.empty_cache()
+        print("[CadlessServer] Cleared cached FoundationPose objects.", flush=True)
+
+    @torch.no_grad()
+    def track_object(
+        self,
+        cache_key: str,
+        rgb: np.ndarray,
+        depth: np.ndarray,
+        K: np.ndarray,
+        prev_pose_in_cam: np.ndarray,
+        iteration: int = 3,
+    ) -> dict:
+        """Track a previously registered CAD-less object via FoundationPose.track_one() (NO re-scanning!)."""
+        entry = self._cached_objects.get(cache_key)
+        if entry is None:
+            return {"ok": False, "error": f"Object '{cache_key}' not in cache"}
+        est = entry["est"]
+        rgb_u8 = np.ascontiguousarray(rgb, dtype=np.uint8)
+        depth_f64 = np.asarray(depth, dtype=np.float64)
+        depth_f64 = np.where(np.isfinite(depth_f64) & (depth_f64 > 0.0), depth_f64, 0.0)
+        K_f64 = np.asarray(K, dtype=np.float64)
+        T_seed = np.asarray(prev_pose_in_cam, dtype=np.float64)
+
+        t0 = time.perf_counter()
+        try:
+            est.pose_last = torch.as_tensor(T_seed, device="cuda", dtype=torch.float32).reshape(1, 4, 4)
+            pose_cam = est.track_one(rgb=rgb_u8, depth=depth_f64, K=K_f64, iteration=int(iteration))
+            fp_ms = (time.perf_counter() - t0) * 1000.0
+            pose_np = np.asarray(pose_cam, dtype=np.float64)
+            if pose_np.ndim == 3:
+                pose_np = pose_np[0]
+            return {
+                "ok": True,
+                "pose_in_cam": pose_np,
+                "recon_vertices": entry["recon_vertices"],
+                "recon_faces": entry["recon_faces"],
+                "fp_ms": fp_ms,
+                "method": "track_one",
+            }
+        except Exception as e:
+            print(f"[CadlessServer] track_object failed for {cache_key}: {e}", flush=True)
+            return {"ok": False, "error": str(e)}
+        finally:
+            torch.cuda.empty_cache()
+
     @torch.no_grad()
     def reconstruct_and_estimate(
         self,
@@ -474,8 +523,9 @@ class CadlessSam2FoundationPoseEngine:
         objects: list,
         eval_frame_idx: int = -1,
         iteration: int = 5,
+        cache_objects: bool = False,
     ) -> dict:
-        """Reconstruct each object's 3D mesh from SAM 2 masks + run FoundationPose.register()."""
+        """Reconstruct each object's 3D mesh from masks + run FoundationPose.register() (and optionally cache for track_one)."""
         torch.cuda.reset_peak_memory_stats()
         eval_fr = frames[eval_frame_idx]
         rgb_eval = np.ascontiguousarray(eval_fr["rgb"], dtype=np.uint8)
@@ -486,6 +536,7 @@ class CadlessSam2FoundationPoseEngine:
         results = {}
         for obj in objects:
             oid = obj["obj_idx"]
+            cache_key = obj.get("cache_key")
             masks = obj["masks"]
             eval_mask = np.asarray(masks[eval_frame_idx], dtype=bool)
             if eval_mask.sum() < 40:
@@ -518,10 +569,18 @@ class CadlessSam2FoundationPoseEngine:
                 )
                 fp_ms = (time.perf_counter() - t_fp0) * 1000.0
                 vram_mb = torch.cuda.max_memory_allocated() / (1024.0 * 1024.0)
+                verts_np = np.asarray(recon_mesh.vertices, dtype=np.float64)
+                faces_np = np.asarray(recon_mesh.faces, dtype=np.int64)
+                if cache_objects and cache_key is not None:
+                    self._cached_objects[str(cache_key)] = {
+                        "est": est,
+                        "recon_vertices": verts_np,
+                        "recon_faces": faces_np,
+                    }
                 results[oid] = {
                     "pose_in_cam": np.asarray(pose_cam, dtype=np.float64),
-                    "recon_vertices": np.asarray(recon_mesh.vertices, dtype=np.float64),
-                    "recon_faces": np.asarray(recon_mesh.faces, dtype=np.int64),
+                    "recon_vertices": verts_np,
+                    "recon_faces": faces_np,
                     "recon_ms": recon_ms,
                     "fp_ms": fp_ms,
                     "vram_mb": vram_mb,
@@ -586,8 +645,22 @@ def main():
                     objects=req["objects"],
                     eval_frame_idx=req.get("eval_frame_idx", -1),
                     iteration=req.get("iteration", 5),
+                    cache_objects=bool(req.get("cache_objects", False)),
                 )
                 send_msg(conn, {"status": "ok", "results": res})
+            elif cmd == "track_object":
+                res = engine.track_object(
+                    cache_key=str(req["cache_key"]),
+                    rgb=req["rgb"],
+                    depth=req["depth"],
+                    K=req["K"],
+                    prev_pose_in_cam=req["prev_pose_in_cam"],
+                    iteration=int(req.get("iteration", 3)),
+                )
+                send_msg(conn, {"status": "ok", "result": res})
+            elif cmd == "clear_cache":
+                engine.clear_cache()
+                send_msg(conn, {"status": "ok"})
             else:
                 send_msg(conn, {"status": "error", "error": f"Unknown cmd: {cmd}"})
         except Exception as e:

@@ -14,6 +14,12 @@ controller_manager:
     robotiq_gripper_controller:
       type: joint_trajectory_controller/JointTrajectoryController
 
+    robotiq_3f_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+
+    leap_5f_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+
 scaled_joint_trajectory_controller:
   ros__parameters:
     joints:
@@ -73,6 +79,11 @@ robotiq_gripper_controller:
   ros__parameters:
     joints:
       - robotiq_85_left_knuckle_joint
+      - robotiq_85_right_knuckle_joint
+      - robotiq_85_left_inner_knuckle_joint
+      - robotiq_85_right_inner_knuckle_joint
+      - robotiq_85_left_finger_tip_joint
+      - robotiq_85_right_finger_tip_joint
     command_interfaces:
       - position
     state_interfaces:
@@ -81,3 +92,58 @@ robotiq_gripper_controller:
     state_publish_rate: 100.0
     action_monitor_rate: 20.0
     allow_partial_joints_goal: false
+    constraints:
+      stopped_velocity_tolerance: 0.5
+      goal_time: 0.0
+      robotiq_85_left_knuckle_joint: { trajectory: 0.0, goal: 0.0 }
+      robotiq_85_right_knuckle_joint: { trajectory: 0.0, goal: 0.0 }
+      robotiq_85_left_inner_knuckle_joint: { trajectory: 0.0, goal: 0.0 }
+      robotiq_85_right_inner_knuckle_joint: { trajectory: 0.0, goal: 0.0 }
+      robotiq_85_left_finger_tip_joint: { trajectory: 0.0, goal: 0.0 }
+      robotiq_85_right_finger_tip_joint: { trajectory: 0.0, goal: 0.0 }
+
+robotiq_3f_controller:
+  ros__parameters:
+    joints:
+      - r3f_finger_a_joint
+      - r3f_finger_b_joint
+      - r3f_finger_c_joint
+    command_interfaces:
+      - position
+    state_interfaces:
+      - position
+      - velocity
+    state_publish_rate: 100.0
+    action_monitor_rate: 20.0
+    allow_partial_joints_goal: false
+    constraints:
+      stopped_velocity_tolerance: 0.5
+      goal_time: 0.0
+      r3f_finger_a_joint: { trajectory: 0.0, goal: 0.0 }
+      r3f_finger_b_joint: { trajectory: 0.0, goal: 0.0 }
+      r3f_finger_c_joint: { trajectory: 0.0, goal: 0.0 }
+
+leap_5f_controller:
+  ros__parameters:
+    joints:
+      - leap_thumb_joint
+      - leap_index_joint
+      - leap_middle_joint
+      - leap_ring_joint
+      - leap_pinky_joint
+    command_interfaces:
+      - position
+    state_interfaces:
+      - position
+      - velocity
+    state_publish_rate: 100.0
+    action_monitor_rate: 20.0
+    allow_partial_joints_goal: false
+    constraints:
+      stopped_velocity_tolerance: 0.5
+      goal_time: 0.0
+      leap_thumb_joint: { trajectory: 0.0, goal: 0.0 }
+      leap_index_joint: { trajectory: 0.0, goal: 0.0 }
+      leap_middle_joint: { trajectory: 0.0, goal: 0.0 }
+      leap_ring_joint: { trajectory: 0.0, goal: 0.0 }
+      leap_pinky_joint: { trajectory: 0.0, goal: 0.0 }

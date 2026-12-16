@@ -2,7 +2,7 @@
 
 Self-contained ROS 2 (Jazzy / Lyrical) 6D object pose estimation, zero-shot segmentation, and vision-language manipulation workcell for the **UR10e + Robotiq 2F-85** eye-in-hand robot in **Gazebo Harmonic**, **MoveIt 2**, and **RViz2**.
 
-The repository progresses from classical CAD-based 3D ICP through multi-object CAD FoundationPose & MegaPose benchmarking, all the way to **completely CAD-less 6D pose estimation (SAM 2.1 + Open3D + FoundationPose Model-Free)** and **natural-language VLM-guided object grounding (`Qwen2.5-VL-3B-Instruct`)**.
+The repository progresses from classical CAD-based 3D ICP through multi-object CAD FoundationPose & MegaPose benchmarking, to **completely CAD-less 6D pose estimation (SAM 2.1 + Open3D + FoundationPose Model-Free)**, **natural-language VLM-guided object grounding (`Qwen2.5-VL-3B-Instruct`)**, and **end-to-end CAD-less 6-DoF Grasping Pose Estimation & Physical Pick-and-Lift (`Meta SAM 3` + 3 Grasping Models × 5 Open-Source End-Effectors)**.
 
 ---
 
@@ -16,6 +16,7 @@ The repository progresses from classical CAD-based 3D ICP through multi-object C
 | `feature/6-megapose-benchmark` | **Benchmark Suite** | Strictly paired 10-run benchmark comparing **NVIDIA FoundationPose** vs. **MegaPose** across 10 industrial parts (Ideal, Noisy RGB-D, Occlusion, Post-Shuffle Recovery & Blind Re-ID), including full technical reports (`docs/`). |
 | `feature/7-cadless-sam2-pose` | **CAD-less Stage 1 (SAM 2.1)** | **Zero-CAD** 6D pose estimation: live FP16 **SAM 2.1** segmentation & tracking + multi-view eye-in-hand RGB-D **Open3D Poisson** 3D reconstruction + **FoundationPose Model-Free** across 3 progressive 8-part test sets, with full-screen desktop UI & RViz2 3D OBB/TF display. |
 | `feature/8-vlm-qwen25-cadless-pose` | **CAD-less Stage 2 (Qwen2.5-VL)** | Integrates **`Qwen2.5-VL-3B-Instruct` (4-bit NF4, offline)** on top of Stage 1 for free-form natural-language object selection, semantic scene labeling, dynamic self-healing of split masks, scene pose memory, and an initial human-in-the-loop disambiguation banner for ambiguous prompts. |
+| `feature/9-sam3-grasp-pose` | **Stage 3 — SAM 3 + 6-DoF Grasping (`v5.0.0`)** | Upgrades segmentation to **Meta SAM 3 (FP16)** paired with **Qwen2.5-VL** on every command, adds **one-time all-object FoundationPose registration + instant `track_one()` memory**, benchmarks **3 CAD-less 6-DoF grasping models** (`NVIDIA GraspGen`, `Contact-GraspNet`, `Geometric Multi-Embodiment`) across **5 swappable open-source end-effectors** (`robotiq_2f85`, `robotiq_3f`, `leap_5f`, `suction_1cup`, `suction_2cup`) on a deterministic seeded 9-part scene (`6 isolated + 2 stacked + 1 occluded`), and executes real Gazebo DART physics Pick → Lift 16 cm → Hold 2.0 s → Place Back. |
 
 ---
 
@@ -34,6 +35,33 @@ The repository progresses from classical CAD-based 3D ICP through multi-object C
 - **Natural-Language Grounding:** Accepts free-form user prompts (e.g., *"Pick the green rectangular circuit board"* or *"Pick the three-armed starfish shaped object"*), grounds the target in raw RGB, refines the mask with SAM 2.1, and runs on-demand 9-view reconstruction + FoundationPose registration.
 - **Human-in-the-Loop Disambiguation & Scene Memory:** Prompts the operator with `[A]..[F]` candidate buttons when a query matches multiple similar parts (initial prototype, undergoing refinement), self-heals split inventory rows dynamically, and caches registered 6D poses in scene memory so repeat commands execute without re-scanning.
 
+### Stage 3 — SAM 3 + 6-DoF Grasping Pose Benchmark & 5 Open-Source End-Effectors (`feature/9-sam3-grasp-pose`)
+- **Dual VLM + SAM 3 Grounding on Every Command:** `Qwen2.5-VL-3B-Instruct` grounds the target bounding box semantically, snaps to depth-verified foreground proposals, and `Meta SAM 3` (`facebook/sam3`, FP16 offline) refines the pixel-accurate mask with 3D above-table depth clipping. Dynamic Quick Prompts (`Pick up the <qwen_title>`) populate automatically after scene discovery.
+- **One-Time All-Object FoundationPose Registration + Persistent Tracking Memory:** The 1st command runs a single 9-view sweep registering all detected objects into `cadless_sam2_fp_server.py` memory (with an `occluder_box` Voronoi barrier); every subsequent command runs instant `FoundationPose.track_one()` (~60–150 ms, zero re-scanning!).
+- **3 CAD-less 6-DoF Grasping Models (`grasp_pose_server.py`, Port 5558):**
+  1. **`graspgen`** — NVIDIA GraspGen Diffusion Transformer (`robotiq_2f_140` & `single_suction_cup_30mm` checkpoints)
+  2. **`contact_graspnet`** — Contact-GraspNet PyTorch (PointNet++ scene baseline)
+  3. **`geometric_multi`** — Open3D/SciPy Geometric Multi-Embodiment synthesizer supporting all 5 grippers natively
+  - Deterministic RNG seeding, CoM centroid-proximity ranking, exact wrist camera-bracket collision checking with 180° Z-flip symmetry (`0.0 mm` `occluder_box` shift), and 4-quadrant airtight suction seal validation.
+- **5 Swappable Open-Source End-Effectors (`gripper_type` launch arg):**
+  - `robotiq_2f85` (6-joint actuated 4-bar parallel gripper with synchronized closed-loop step-closing)
+  - `robotiq_3f` (3-DOF actuated adaptive 3-finger gripper with bolted palm flange & per-finger collisions)
+  - `leap_5f` (5-DOF actuated anthropomorphic 5-finger hand with palm flange & per-finger collisions)
+  - `suction_1cup` (extended 24 mm single vacuum cup, `tcp_z=0.166 m`, true-surface Gazebo seal verification)
+  - `suction_2cup` (extended dual 22 mm vacuum bar, 55 mm spacing, coplanar dual-cup seal verification)
+- **Live 54-Trial Benchmark Summary (`seed=42`, 6 isolated + 2 stacked + 1 occluded, `results/benchmark_2ee_3models_seed42.json`):**
+
+| Gripper | Grasp Model | Total Pick | Isolated (6) | Stacked (2) | Occluded (1) | Pose↔Pick Agree | Avg Grasp | Max Occluder Shift |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `robotiq_2f85` | **`graspgen`** | **7/9 (78%)** | 5/6 | **2/2** | 0/1 | 6/9 (67%) | 330 ms | **0.0 mm** |
+| `robotiq_2f85` | **`geometric_multi`** | **6/9 (67%)** | 5/6 | 1/2 | 0/1 | 7/9 (78%) | **28 ms** | **0.0 mm** |
+| `robotiq_2f85` | `contact_graspnet` | 2/9 (22%) | 2/6 | 0/2 | 0/1 | 7/9 (78%) | 1059 ms | **0.0 mm** |
+| `suction_1cup` | **`geometric_multi`** | **7/9 (78%)** | 5/6 | 1/2 | 1/1 | 6/9 (67%) | **118 ms** | **0.0 mm** |
+| `suction_1cup` | **`graspgen`** | **6/9 (67%)** | 4/6 | 1/2 | 1/1 | 5/9 (56%) | 293 ms | **0.0 mm** |
+| `suction_1cup` | `contact_graspnet` | 1/9 (11%) | 1/6 | 0/2 | 0/1 | 6/9 (67%) | 971 ms | **0.0 mm** |
+
+> **Pose-Predicted Graspability (`TransErr < 10 mm & ADD-S < 6 mm`) vs. Actual Pick:** Across top models (`GraspGen` + `Geometric`, $N=36$), the criterion achieves **93.8% precision** when predicting `GRASPABLE` (`15/16`), while overall agreement is **66.7%** due to local point-cloud grasp robustness on stacked/occluded parts where global 6D pose error exceeds `10 mm`.
+
 ---
 
 ## Build & Run
@@ -46,19 +74,25 @@ colcon build --symlink-install --packages-select ur10e_perception_workcell
 source install/setup.bash
 ```
 
-### 2. Launch CAD-less Stage 1 (SAM 2.1 + FoundationPose Model-Free)
+### 2. Launch Stage 3 — SAM 3 + Qwen2.5-VL + 6-DoF Grasping Benchmark (5 End-Effectors)
+```bash
+git checkout feature/9-sam3-grasp-pose
+./run_sam3_grasp.sh
+```
+
+### 3. Launch CAD-less Stage 1 (SAM 2.1 + FoundationPose Model-Free)
 ```bash
 git checkout feature/7-cadless-sam2-pose
 ./run_cadless_experiment.sh
 ```
 
-### 3. Launch CAD-less Stage 2 (Qwen2.5-VL + SAM 2.1 + FoundationPose Model-Free)
+### 4. Launch CAD-less Stage 2 (Qwen2.5-VL + SAM 2.1 + FoundationPose Model-Free)
 ```bash
 git checkout feature/8-vlm-qwen25-cadless-pose
 ./run_vlm_cadless.sh
 ```
 
-### 4. Launch Legacy ICP Workcell (Stages 1–2)
+### 5. Launch Legacy ICP Workcell (Stages 1–2)
 ```bash
 ./run_vision_pick_and_place.sh
 ```
@@ -66,9 +100,16 @@ git checkout feature/8-vlm-qwen25-cadless-pose
 ---
 
 ## Key Repository Contents
+- [`ur10e_perception_workcell/scripts/sam3_grasp_workcell.py`](ur10e_perception_workcell/scripts/sam3_grasp_workcell.py) — Stage 3 SAM 3 + Qwen2.5-VL + 6-DoF Grasping & 5-Effector Desktop UI & ROS 2 session node
+- [`ur10e_perception_workcell/scripts/sam3_server.py`](ur10e_perception_workcell/scripts/sam3_server.py) — Persistent offline FP16 Meta SAM 3 GPU server (Port 5559)
+- [`ur10e_perception_workcell/scripts/grasp_pose_server.py`](ur10e_perception_workcell/scripts/grasp_pose_server.py) — Unified 6-DoF Grasp Pose server (GraspGen, Contact-GraspNet, Geometric Multi-Embodiment, Port 5558)
+- [`ur10e_perception_workcell/scripts/grasp_geometric_multi.py`](ur10e_perception_workcell/scripts/grasp_geometric_multi.py) — Geometric Multi-Embodiment synthesizer, suction seal & camera-bracket collision validator
+- [`ur10e_perception_workcell/scripts/grasp_benchmark_scene.py`](ur10e_perception_workcell/scripts/grasp_benchmark_scene.py) — Deterministic seeded 9-part benchmark generator & exact concave Gazebo spawner
+- [`ur10e_perception_workcell/urdf/end_effectors.xacro`](ur10e_perception_workcell/urdf/end_effectors.xacro) — 5 modular open-source end-effector macros (`robotiq_2f85`, `robotiq_3f`, `leap_5f`, `suction_1cup`, `suction_2cup`)
+- [`results/benchmark_2ee_3models_seed42.json`](results/benchmark_2ee_3models_seed42.json) — Complete 54-trial live benchmark telemetry (`seed=42`)
 - [`ur10e_perception_workcell/scripts/cadless_experiment.py`](ur10e_perception_workcell/scripts/cadless_experiment.py) — Stage 1 CAD-less Desktop UI & ROS 2 session node
 - [`ur10e_perception_workcell/scripts/vlm_cadless_pick_and_place.py`](ur10e_perception_workcell/scripts/vlm_cadless_pick_and_place.py) — Stage 2 Qwen2.5-VL + SAM 2.1 + CAD-less 6D Pose Desktop UI & ROS 2 node
-- [`ur10e_perception_workcell/scripts/cadless_sam2_fp_server.py`](ur10e_perception_workcell/scripts/cadless_sam2_fp_server.py) — Persistent FP16 SAM 2.1 + Open3D Poisson + FoundationPose GPU server
+- [`ur10e_perception_workcell/scripts/cadless_sam2_fp_server.py`](ur10e_perception_workcell/scripts/cadless_sam2_fp_server.py) — Persistent FP16 SAM 2.1 + Open3D Poisson + FoundationPose GPU server (with object tracking memory)
 - [`ur10e_perception_workcell/scripts/qwen_vl_server.py`](ur10e_perception_workcell/scripts/qwen_vl_server.py) — Persistent offline 4-bit `Qwen2.5-VL-3B-Instruct` GPU server with dynamic VRAM unloading
 - [`ur10e_perception_workcell/config/workcell.rviz`](ur10e_perception_workcell/config/workcell.rviz) — Preconfigured compact RViz2 visualization layout
-- [`run_cadless_experiment.sh`](run_cadless_experiment.sh) / [`run_vlm_cadless.sh`](run_vlm_cadless.sh) — One-command launchers
+- [`run_sam3_grasp.sh`](run_sam3_grasp.sh) / [`run_cadless_experiment.sh`](run_cadless_experiment.sh) / [`run_vlm_cadless.sh`](run_vlm_cadless.sh) — One-command launchers
