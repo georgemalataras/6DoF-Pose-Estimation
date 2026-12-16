@@ -38,19 +38,19 @@ GRIPPER_SPECS = {
     "robotiq_3f": {
         "display": "3-Finger Adaptive (Robotiq 3F)",
         "type": "multi_finger",
-        "max_width": 0.115,
-        "min_width": 0.012,
-        "finger_thick": 0.018,
+        "max_width": 0.095,
+        "min_width": 0.010,
+        "finger_thick": 0.014,
         "finger_len": 0.060,
         "palm_clearance": 0.075,
     },
     "leap_5f": {
         "display": "5-Finger Hand (LEAP Hand)",
         "type": "multi_finger",
-        "max_width": 0.125,
-        "min_width": 0.015,
-        "finger_thick": 0.018,
-        "finger_len": 0.065,
+        "max_width": 0.092,
+        "min_width": 0.010,
+        "finger_thick": 0.014,
+        "finger_len": 0.060,
         "palm_clearance": 0.080,
     },
     "suction_1cup": {
@@ -127,8 +127,8 @@ def _camera_bracket_clearance(
     """
     tcp_z_map = {
         "robotiq_2f85": 0.164,
-        "robotiq_3f": 0.155,
-        "leap_5f": 0.160,
+        "robotiq_3f": 0.162,
+        "leap_5f": 0.162,
         "suction_1cup": 0.166,
         "suction_2cup": 0.166,
     }

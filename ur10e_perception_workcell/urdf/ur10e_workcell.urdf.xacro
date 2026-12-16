@@ -445,6 +445,68 @@
     </gazebo>
     </xacro:if>
 
+    <!-- Register 3 actuated finger joints when Robotiq 3-Finger is mounted -->
+    <xacro:if value="${'$(arg gripper_type)' == 'robotiq_3f'}">
+    <ros2_control name="robotiq_3f_gripper" type="system">
+      <hardware><plugin>gz_ros2_control/GazeboSimSystem</plugin></hardware>
+      <joint name="$(arg tf_prefix)r3f_finger_a_joint">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="$(arg tf_prefix)r3f_finger_b_joint">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="$(arg tf_prefix)r3f_finger_c_joint">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+    </ros2_control>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_a_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_b_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_c_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    </xacro:if>
+
+    <!-- Register 5 actuated finger joints when LEAP 5-Finger Hand is mounted -->
+    <xacro:if value="${'$(arg gripper_type)' == 'leap_5f'}">
+    <ros2_control name="leap_5f_gripper" type="system">
+      <hardware><plugin>gz_ros2_control/GazeboSimSystem</plugin></hardware>
+      <joint name="$(arg tf_prefix)leap_thumb_joint">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="$(arg tf_prefix)leap_index_joint">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="$(arg tf_prefix)leap_middle_joint">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="$(arg tf_prefix)leap_ring_joint">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="$(arg tf_prefix)leap_pinky_joint">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+    </ros2_control>
+    <gazebo reference="$(arg tf_prefix)leap_thumb_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)leap_index_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)leap_middle_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)leap_ring_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)leap_pinky_link"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
+    </xacro:if>
+
 
     <!-- Eye-in-Hand RGB-D Camera Sensor in Gazebo (Color + Depth + 3D PointCloud) -->
     <gazebo reference="$(arg tf_prefix)wrist_camera_link">

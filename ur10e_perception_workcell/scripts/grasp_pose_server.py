@@ -159,10 +159,10 @@ def _refine_and_validate_grasp(
         T_out[:3, 1] = y_h
         T_out[:3, 2] = z_v
 
-    # 4. Measure REAL contiguous object segment around px=0 inside actual pad width (|py| < 14mm)
+    # 4. Measure REAL contiguous object segment around px=0 inside actual pad width
     max_w = float(spec.get("max_width", 0.080))
     min_w = float(spec.get("min_width", 0.004))
-    pad_half_y = 0.014 if spec.get("type") == "parallel" else 0.032
+    pad_half_y = 0.014 if spec.get("type") == "parallel" else 0.036
 
     rel = pts_64 - T_out[:3, 3]
     px = rel @ T_out[:3, 0]

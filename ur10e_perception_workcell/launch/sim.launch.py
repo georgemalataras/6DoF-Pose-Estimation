@@ -308,6 +308,30 @@ def generate_launch_description():
         ],
     )
 
+    robotiq_3f_controller_spawner = Node(
+        package="controller_manager",
+        executable="spawner",
+        arguments=[
+            "robotiq_3f_controller",
+            "--controller-manager",
+            "/controller_manager",
+            "--param-file",
+            controllers_file,
+        ],
+    )
+
+    leap_5f_controller_spawner = Node(
+        package="controller_manager",
+        executable="spawner",
+        arguments=[
+            "leap_5f_controller",
+            "--controller-manager",
+            "/controller_manager",
+            "--param-file",
+            controllers_file,
+        ],
+    )
+
     delay_joint_state_broadcaster = RegisterEventHandler(
         event_handler=OnProcessExit(
             target_action=gz_spawn_entity,
@@ -327,6 +351,22 @@ def generate_launch_description():
         event_handler=OnProcessExit(
             target_action=joint_state_broadcaster_spawner,
             on_exit=[robotiq_gripper_controller_spawner],
+        )
+    )
+
+    delay_robotiq_3f_controller = RegisterEventHandler(
+        condition=IfCondition(PythonExpression(["'", gripper_type, "' == 'robotiq_3f'"])),
+        event_handler=OnProcessExit(
+            target_action=joint_state_broadcaster_spawner,
+            on_exit=[robotiq_3f_controller_spawner],
+        )
+    )
+
+    delay_leap_5f_controller = RegisterEventHandler(
+        condition=IfCondition(PythonExpression(["'", gripper_type, "' == 'leap_5f'"])),
+        event_handler=OnProcessExit(
+            target_action=joint_state_broadcaster_spawner,
+            on_exit=[leap_5f_controller_spawner],
         )
     )
 
@@ -367,5 +407,7 @@ def generate_launch_description():
             delay_joint_state_broadcaster,
             delay_joint_trajectory_controller,
             delay_robotiq_gripper_controller,
+            delay_robotiq_3f_controller,
+            delay_leap_5f_controller,
         ]
     )
