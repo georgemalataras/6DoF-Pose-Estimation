@@ -69,7 +69,7 @@ from grasp_benchmark_scene import (
     generate_seeded_benchmark_scene,
     spawn_benchmark_scene_in_gazebo,
 )
-from grasp_geometric_multi import GRIPPER_SPECS
+from grasp_geometric_multi import GRIPPER_SPECS, validate_suction_patch
 from vlm_cadless_pick_and_place import (
     QWEN_PYTHON,
     UR10eCamKinematics,
@@ -669,7 +669,7 @@ class Sam3GraspSessionNode(Node):
             )
             for p in self.active_items:
                 T_gt = self.gt_poses[p["id"]]
-                pts = load_stl_sample_points(os.path.join(self.pkg_share, p["mesh_stl"]), n_samples=1500)
+                pts = load_stl_sample_points(os.path.join(self.pkg_share, p["mesh_stl"]), n_samples=3000)
                 self.gt_surface_pts[p["id"]] = (T_gt[:3, :3] @ pts.T).T + T_gt[:3, 3]
         else:
             self.app.set_phase(f"Spawning {SCENE_MODES[self.scene_mode]} (seed={self.seed})...")
@@ -939,7 +939,12 @@ class Sam3GraspSessionNode(Node):
                 scene_objs[pid] = {"center": c_est, "tag": pid}
 
         obj_pids = list(scene_objs.keys())
-        obj_centers = np.array([scene_objs[p]["center"] for p in obj_pids], dtype=np.float64)
+        voronoi_centers = [scene_objs[p]["center"] for p in obj_pids]
+        # Add occluder_box as a non-target Voronoi barrier so its flat top NEVER bleeds into t3_spiked_spire!
+        p_occ = self._gz_get_model_xyz("occluder_box")
+        if p_occ is not None:
+            voronoi_centers.append(np.array([p_occ[0], p_occ[1], p_occ[2] + 0.035], dtype=np.float64))
+        obj_centers = np.array(voronoi_centers, dtype=np.float64)
 
         def _extract_view_masks(depth_v, K_v, T_w_cv):
             uu, vv = np.meshgrid(np.arange(W), np.arange(H))
@@ -1408,13 +1413,41 @@ class Sam3GraspSessionNode(Node):
                     self._gz_attach_detach(gt_pid, attach=True)
                     attached_dj = True
             elif is_suction_ee:
-                # Strict vacuum seal verification: airtight full-rim flat patch + live cup actually touching surface (<12mm)!
+                # 100% physically honest Gazebo vacuum seal check against the TRUE live surface mesh of gt_pid!
+                # Prevents levitating occluded parts across an air gap or sealing on sharp pyramid tips/thin edges.
                 seal_ok = bool(best_g.get("seal_ok", False))
-                d_surf = float(np.min(np.linalg.norm(fused_obj_pts - T_tcp_now[:3, 3][None, :], axis=1))) if len(fused_obj_pts) > 0 else 1.0
-                vacuum_sealed = seal_ok and g_free and (g_score >= min_score) and near_part and (d_surf < 0.014)
+                d_true_surf = 1.0
+                true_seal_ok = False
+                if p_live is not None and gt_pid in self.gt_surface_pts:
+                    shift = p_live - self.gt_poses[gt_pid][:3, 3]
+                    gt_pts_live = self.gt_surface_pts[gt_pid] + shift[None, :]
+                    d_true_surf = float(np.min(np.linalg.norm(gt_pts_live - T_tcp_now[:3, 3][None, :], axis=1)))
+                    spec_ee = GRIPPER_SPECS.get(self.gripper_type, {})
+                    r_cup_ee = float(spec_ee.get("cup_radius", 0.012))
+                    if self.gripper_type == "suction_2cup":
+                        sp_ee = float(spec_ee.get("cup_spacing", 0.055))
+                        c1 = T_tcp_now[:3, 3] + 0.5 * sp_ee * T_tcp_now[:3, 0]
+                        c2 = T_tcp_now[:3, 3] - 0.5 * sp_ee * T_tcp_now[:3, 0]
+                        s1 = validate_suction_patch(c1, gt_pts_live, r_cup=r_cup_ee, table_z=0.800)
+                        s2 = validate_suction_patch(c2, gt_pts_live, r_cup=r_cup_ee, table_z=0.800)
+                        true_seal_ok = (
+                            s1 is not None and s2 is not None
+                            and float(np.linalg.norm(c1 - s1[0])) < 0.008
+                            and float(np.linalg.norm(c2 - s2[0])) < 0.008
+                            and float(np.dot(-T_tcp_now[:3, 2], s1[1])) > 0.88
+                            and float(np.dot(-T_tcp_now[:3, 2], s2[1])) > 0.88
+                        )
+                    else:
+                        s_true = validate_suction_patch(T_tcp_now[:3, 3], gt_pts_live, r_cup=r_cup_ee, table_z=0.800)
+                        true_seal_ok = (
+                            s_true is not None
+                            and float(np.linalg.norm(T_tcp_now[:3, 3] - s_true[0])) < 0.008
+                            and float(np.dot(-T_tcp_now[:3, 2], s_true[1])) > 0.88
+                        )
+                vacuum_sealed = seal_ok and true_seal_ok and g_free and (g_score >= min_score) and near_part and (d_true_surf < 0.008)
                 print(
-                    f"[Sam3GraspNode] Suction seal check ({gt_pid}): seal_ok={seal_ok} g_free={g_free} "
-                    f"score={g_score:.2f} d_surf={d_surf*1000:.1f}mm near={near_part} -> vacuum_sealed={vacuum_sealed}",
+                    f"[Sam3GraspNode] Suction seal check ({gt_pid}): seal_ok={seal_ok} true_seal={true_seal_ok} "
+                    f"g_free={g_free} score={g_score:.2f} d_true_surf={d_true_surf*1000:.1f}mm near={near_part} -> vacuum_sealed={vacuum_sealed}",
                     flush=True,
                 )
                 if vacuum_sealed:
