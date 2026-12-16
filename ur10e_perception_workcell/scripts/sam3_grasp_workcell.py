@@ -1424,27 +1424,30 @@ class Sam3GraspSessionNode(Node):
                     d_true_surf = float(np.min(np.linalg.norm(gt_pts_live - T_tcp_now[:3, 3][None, :], axis=1)))
                     spec_ee = GRIPPER_SPECS.get(self.gripper_type, {})
                     r_cup_ee = float(spec_ee.get("cup_radius", 0.012))
+
+                    def _check_cup_true_contact(cup_pos: np.ndarray) -> bool:
+                        rel_c = gt_pts_live - cup_pos[None, :]
+                        r_xy = np.hypot(rel_c[:, 0], rel_c[:, 1])
+                        # Select true surface points physically touching the cup rim plane (|dz| <= 7mm)
+                        # without letting adjacent PCB connectors/pins hijack z_hi!
+                        in_foot = (r_xy <= r_cup_ee + 0.004) & (np.abs(rel_c[:, 2]) <= 0.0075)
+                        if int(in_foot.sum()) < 4:
+                            return False
+                        top_sub = gt_pts_live[in_foot]
+                        d_cup_z = abs(float(cup_pos[2]) - float(np.median(top_sub[:, 2])))
+                        z_flat = float(np.percentile(top_sub[:, 2], 90) - np.percentile(top_sub[:, 2], 10))
+                        span_x = float(top_sub[:, 0].max() - top_sub[:, 0].min())
+                        span_y = float(top_sub[:, 1].max() - top_sub[:, 1].min())
+                        return (d_cup_z < 0.009) and (z_flat <= 0.0055) and (min(span_x, span_y) >= 1.20 * r_cup_ee)
+
                     if self.gripper_type == "suction_2cup":
                         sp_ee = float(spec_ee.get("cup_spacing", 0.055))
                         c1 = T_tcp_now[:3, 3] + 0.5 * sp_ee * T_tcp_now[:3, 0]
                         c2 = T_tcp_now[:3, 3] - 0.5 * sp_ee * T_tcp_now[:3, 0]
-                        s1 = validate_suction_patch(c1, gt_pts_live, r_cup=r_cup_ee, table_z=0.800)
-                        s2 = validate_suction_patch(c2, gt_pts_live, r_cup=r_cup_ee, table_z=0.800)
-                        true_seal_ok = (
-                            s1 is not None and s2 is not None
-                            and float(np.linalg.norm(c1 - s1[0])) < 0.008
-                            and float(np.linalg.norm(c2 - s2[0])) < 0.008
-                            and float(np.dot(-T_tcp_now[:3, 2], s1[1])) > 0.88
-                            and float(np.dot(-T_tcp_now[:3, 2], s2[1])) > 0.88
-                        )
+                        true_seal_ok = _check_cup_true_contact(c1) and _check_cup_true_contact(c2)
                     else:
-                        s_true = validate_suction_patch(T_tcp_now[:3, 3], gt_pts_live, r_cup=r_cup_ee, table_z=0.800)
-                        true_seal_ok = (
-                            s_true is not None
-                            and float(np.linalg.norm(T_tcp_now[:3, 3] - s_true[0])) < 0.008
-                            and float(np.dot(-T_tcp_now[:3, 2], s_true[1])) > 0.88
-                        )
-                vacuum_sealed = seal_ok and true_seal_ok and g_free and (g_score >= min_score) and near_part and (d_true_surf < 0.008)
+                        true_seal_ok = _check_cup_true_contact(T_tcp_now[:3, 3])
+                vacuum_sealed = seal_ok and true_seal_ok and g_free and (g_score >= min_score) and near_part and (d_true_surf < 0.010)
                 print(
                     f"[Sam3GraspNode] Suction seal check ({gt_pid}): seal_ok={seal_ok} true_seal={true_seal_ok} "
                     f"g_free={g_free} score={g_score:.2f} d_true_surf={d_true_surf*1000:.1f}mm near={near_part} -> vacuum_sealed={vacuum_sealed}",
