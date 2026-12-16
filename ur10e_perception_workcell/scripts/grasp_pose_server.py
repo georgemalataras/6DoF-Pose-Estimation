@@ -284,11 +284,13 @@ class UnifiedGraspEngine:
         scores_np = scores_t.detach().cpu().numpy() if torch.is_tensor(scores_t) else np.asarray(scores_t)
 
         pts_64 = pts.astype(np.float64)
+        obj_centroid = pts_64.mean(axis=0)
         obj_tree = cKDTree(pts_64)
         scene_tree = _build_scene_obstacle_tree(pts_64, scene_pts_world, table_z)
         spec = GRIPPER_SPECS.get(gripper, GRIPPER_SPECS["robotiq_2f85"])
         f_thick = spec.get("finger_thick", 0.014)
         is_suction = (variant == "suction")
+        com_w = 0.25 if is_suction else 0.15
 
         # Convert GraspGen frame -> unified TCP pinch/contact frame (+Z pointing INTO object, ~[0,0,-1] for top-down):
         #   - robotiq_2f_140: base at z=0, fingertips at z=+0.195m (+Z already points toward object; pinch at +0.185m)
@@ -308,15 +310,20 @@ class UnifiedGraspEngine:
             T_ok, collides = choose_camera_safe_grasp(
                 T_ok, w_ok, scene_tree, gripper=gripper, finger_thick=f_thick, table_z=table_z, is_suction=is_suction
             )
+            base_sc = float(sc) * (0.15 if collides else 1.0)
+            d_com = float(np.linalg.norm(T_ok[:2, 3] - obj_centroid[:2]))
+            center_sc = float(np.clip(1.0 - d_com / 0.08, 0.0, 1.0))
+            rank_sc = base_sc * ((1.0 - com_w) + com_w * center_sc)
             out_grasps.append({
                 "pose": T_ok,
-                "score": float(sc) * (0.15 if collides else 1.0),
+                "score": base_sc,
+                "rank_score": rank_sc,
                 "width": float(w_ok),
                 "collision_free": not collides,
                 "seal_ok": bool(is_suction),
             })
 
-        out_grasps.sort(key=lambda c: (c["collision_free"], c["score"]), reverse=True)
+        out_grasps.sort(key=lambda c: (c["collision_free"], c["rank_score"]), reverse=True)
         return {
             "model": "graspgen",
             "variant": variant,
@@ -366,11 +373,13 @@ class UnifiedGraspEngine:
         s_cam = scores.get(1, np.zeros((0,)))
         w_cam = openings.get(1, np.full((len(g_cam),), 0.06))
 
+        obj_centroid = obj_w.mean(axis=0)
         obj_tree = cKDTree(obj_w)
         scene_tree = _build_scene_obstacle_tree(obj_w, scene_pts_world, table_z)
         spec = GRIPPER_SPECS.get(gripper, GRIPPER_SPECS["robotiq_2f85"])
         f_thick = spec.get("finger_thick", 0.014)
         is_suction = gripper.startswith("suction")
+        com_w = 0.25 if is_suction else 0.15
 
         # Convert Contact-GraspNet Panda base pose -> unified TCP pinch center (gripper_depth = 0.1034m along +Z)
         cgn_tcp_offset_z = 0.1034
@@ -386,15 +395,20 @@ class UnifiedGraspEngine:
             T_ok, collides = choose_camera_safe_grasp(
                 T_ok, w_ok, scene_tree, gripper=gripper, finger_thick=f_thick, table_z=table_z, is_suction=is_suction
             )
+            base_sc = float(s_cam[i]) * (0.15 if collides else 1.0)
+            d_com = float(np.linalg.norm(T_ok[:2, 3] - obj_centroid[:2]))
+            center_sc = float(np.clip(1.0 - d_com / 0.08, 0.0, 1.0))
+            rank_sc = base_sc * ((1.0 - com_w) + com_w * center_sc)
             out_grasps.append({
                 "pose": T_ok,
-                "score": float(s_cam[i]) * (0.15 if collides else 1.0),
+                "score": base_sc,
+                "rank_score": rank_sc,
                 "width": w_ok,
                 "collision_free": not collides,
                 "seal_ok": bool(is_suction),
             })
 
-        out_grasps.sort(key=lambda c: (c["collision_free"], c["score"]), reverse=True)
+        out_grasps.sort(key=lambda c: (c["collision_free"], c["rank_score"]), reverse=True)
         return {
             "model": "contact_graspnet",
             "gripper": gripper,
