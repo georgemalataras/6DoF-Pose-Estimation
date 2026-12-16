@@ -38,29 +38,29 @@ GRIPPER_SPECS = {
     "robotiq_3f": {
         "display": "3-Finger Adaptive (Robotiq 3F)",
         "type": "multi_finger",
-        "max_width": 0.095,
+        "max_width": 0.115,
         "min_width": 0.010,
-        "finger_thick": 0.014,
-        "finger_len": 0.060,
-        "palm_clearance": 0.075,
+        "finger_thick": 0.016,
+        "finger_len": 0.065,
+        "palm_clearance": 0.080,
     },
     "leap_5f": {
-        "display": "5-Finger Hand (LEAP Hand)",
+        "display": "5-Finger Hand (SCHUNK SVH)",
         "type": "multi_finger",
-        "max_width": 0.092,
+        "max_width": 0.100,
         "min_width": 0.010,
         "finger_thick": 0.014,
-        "finger_len": 0.060,
+        "finger_len": 0.065,
         "palm_clearance": 0.080,
     },
     "suction_1cup": {
-        "display": "1-Suction Cup (Single Vacuum)",
+        "display": "1-Suction Cup (Robotiq EPick)",
         "type": "suction_1",
         "cup_radius": 0.012,
         "cup_clearance": 0.030,
     },
     "suction_2cup": {
-        "display": "2-Suction Cups (Dual Vacuum Bar)",
+        "display": "2-Suction Cups (OnRobot VGC10)",
         "type": "suction_2",
         "cup_radius": 0.011,
         "cup_spacing": 0.055,
@@ -120,15 +120,15 @@ def _camera_bracket_clearance(
     table_z: float = 0.800,
 ) -> float:
     """
-    Compute minimum clearance (m) of the UR10e eye-in-hand camera housing & bracket
-    (mounted at tool0 x=+0.095, y in [-0.045, +0.045], z in [0.04, 0.148]) against both
+    Compute minimum clearance (m) of the UR10e eye-in-hand camera housing & gkouvas flange bracket
+    (mounted flush at tool0 x=+0.092, y in [-0.045, +0.045], z in [0.015, 0.048]) against both
     the tabletop plane and all scene obstacles (e.g., occluder_box, neighboring parts).
     Returns negative/small value if colliding.
     """
     tcp_z_map = {
         "robotiq_2f85": 0.164,
-        "robotiq_3f": 0.162,
-        "leap_5f": 0.162,
+        "robotiq_3f": 0.210,
+        "leap_5f": 0.194,
         "suction_1cup": 0.166,
         "suction_2cup": 0.166,
     }
@@ -137,21 +137,20 @@ def _camera_bracket_clearance(
     x_tcp, y_tcp, z_tcp = T[:3, 0], T[:3, 1], T[:3, 2]
 
     # Map tool0 axes into world frame:
-    # robotiq_2f85 has ur_to_robotiq_joint yaw=+pi/2 -> x_tool0 = -y_tcp, y_tool0 = +x_tcp
-    if gripper == "robotiq_2f85":
+    # Fingered grippers (2F-85, 3F, SCHUNK SVH) mount at yaw=+pi/2 -> x_tool0 = -y_tcp, y_tool0 = +x_tcp
+    if gripper in ("robotiq_2f85", "robotiq_3f", "leap_5f"):
         x_tool, y_tool = -y_tcp, x_tcp
     else:
         x_tool, y_tool = x_tcp, y_tcp
     z_tool = z_tcp
     p_tool0 = c - z_tool * tz
 
-    # Sample the full camera housing + bracket standoff volume
+    # Sample the compact flange-mounted camera housing + bracket volume (z in [0.015, 0.048])
     cam_pts = []
     for yt in (-0.045, 0.0, 0.045):
-        for zt in (0.060, 0.105, 0.145):
-            cam_pts.append(p_tool0 + x_tool * 0.095 + y_tool * yt + z_tool * zt)
-    # Also outer camera lens front edge
-    cam_pts.append(p_tool0 + x_tool * 0.112 + z_tool * 0.140)
+        for zt in (0.018, 0.032, 0.046):
+            cam_pts.append(p_tool0 + x_tool * 0.092 + y_tool * yt + z_tool * zt)
+    cam_pts.append(p_tool0 + x_tool * 0.106 + z_tool * 0.038)
     cam_pts = np.asarray(cam_pts, dtype=np.float64)
 
     min_tbl = float(np.min(cam_pts[:, 2]) - (table_z + 0.012))
