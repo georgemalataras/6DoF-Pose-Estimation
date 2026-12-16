@@ -248,9 +248,9 @@ def validate_suction_patch(
     if rms_n > 0.0028 or p95_n > 0.0048:
         return None
 
-    # Snap contact center orthogonally onto the flat surface plane
+    # Snap contact center orthogonally onto the flat surface plane (allow ultra-thin 2-3.5mm PCBs!)
     p_snap = p_query - float(np.dot(p_query - p_mean, n_surf)) * n_surf
-    if p_snap[2] < table_z + 0.004:
+    if p_snap[2] < table_z + 0.0018:
         return None
 
     # Build tangent frame (u_ax, v_ax) and check full-rim 4-quadrant airtight coverage!

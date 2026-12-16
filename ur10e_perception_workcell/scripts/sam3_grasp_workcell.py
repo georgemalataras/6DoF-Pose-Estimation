@@ -645,7 +645,7 @@ class Sam3GraspSessionNode(Node):
             time.sleep(0.05)
         return False
 
-    def setup_scene(self):
+    def setup_scene(self, clear_existing: bool = False):
         self.est_boxes.clear()
         self.grasp_markers_data.clear()
         self.gt_poses.clear()
@@ -665,7 +665,7 @@ class Sam3GraspSessionNode(Node):
             scene = generate_seeded_benchmark_scene(self.manifest, seed=self.seed)
             self.active_items = scene["parts"]
             self.gt_poses = spawn_benchmark_scene_in_gazebo(
-                scene, self.manifest, self.pkg_share, GZ_BIN, attachable=use_attachable
+                scene, self.manifest, self.pkg_share, GZ_BIN, clear_existing=clear_existing, attachable=use_attachable
             )
             for p in self.active_items:
                 T_gt = self.gt_poses[p["id"]]
@@ -1342,7 +1342,7 @@ class Sam3GraspSessionNode(Node):
             # Keep fingertip bottoms safely above the z=0.800 table plane:
             # 2F-85 pinch center at 0.810 => bottom=0.8005m; suction cup face can contact flat parts down to z=0.804m!
             is_suction_ee = self.gripper_type.startswith("suction")
-            min_exec_z = 0.810 if self.gripper_type == "robotiq_2f85" else (0.804 if is_suction_ee else 0.806)
+            min_exec_z = 0.810 if self.gripper_type == "robotiq_2f85" else (0.802 if is_suction_ee else 0.806)
             T_grasp_exec[2, 3] = max(T_grasp_exec[2, 3], min_exec_z)
 
             T_pre = T_grasp_exec.copy()
@@ -1960,6 +1960,7 @@ class Sam3GraspApp:
             if not rclpy.ok():
                 rclpy.init()
             node = Sam3GraspSessionNode(self, scene_mode, gripper, model, seed)
+            self._active_node = node
             if not node.wait_for_sim_ready() or self.should_exit_session():
                 return
             node.setup_scene()
@@ -1971,10 +1972,17 @@ class Sam3GraspApp:
                     prompt = self._cmd_q.get(timeout=0.08)
                 except queue.Empty:
                     continue
+                if prompt == "__RESET_SCENE__":
+                    self.set_command_running_ui(True)
+                    node.setup_scene(clear_existing=True)
+                    self.current_process = "Idle (Ready for command)"
+                    self.set_command_running_ui(False)
+                    continue
                 node.execute_command(prompt)
         except Exception as e:
             print(f"[Sam3GraspApp] Session error: {e}", flush=True)
         finally:
+            self._active_node = None
             self.set_topmost(False)
             if node is not None:
                 node.stop_viz()
