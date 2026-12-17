@@ -145,12 +145,12 @@ def _camera_bracket_clearance(
     z_tool = z_tcp
     p_tool0 = c - z_tool * tz
 
-    # Sample the compact flange-mounted camera housing + bracket volume (z in [0.015, 0.048])
+    # Sample the extended flange-mounted camera housing + riser volume (x=0.135, z in [0.050, 0.082])
     cam_pts = []
     for yt in (-0.045, 0.0, 0.045):
-        for zt in (0.018, 0.032, 0.046):
-            cam_pts.append(p_tool0 + x_tool * 0.092 + y_tool * yt + z_tool * zt)
-    cam_pts.append(p_tool0 + x_tool * 0.106 + z_tool * 0.038)
+        for zt in (0.052, 0.068, 0.082):
+            cam_pts.append(p_tool0 + x_tool * 0.135 + y_tool * yt + z_tool * zt)
+    cam_pts.append(p_tool0 + x_tool * 0.148 + z_tool * 0.074)
     cam_pts = np.asarray(cam_pts, dtype=np.float64)
 
     min_tbl = float(np.min(cam_pts[:, 2]) - (table_z + 0.012))

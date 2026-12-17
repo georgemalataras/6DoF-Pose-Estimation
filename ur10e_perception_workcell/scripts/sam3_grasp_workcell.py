@@ -1035,14 +1035,29 @@ class Sam3GraspSessionNode(Node):
         sam3_rpc({"cmd": "unload"}, timeout=15.0)
         H0, W0 = s3["shape"]
         masks = [np.unpackbits(pm)[:H0 * W0].reshape(H0, W0).astype(bool) for pm in s3["packed_masks"]]
+        # Clip all initial SAM 3 masks strictly to the 3D tabletop interior (zero table-leg/floor/tool bleed!)
+        uu_i, vv_i = np.meshgrid(np.arange(W0), np.arange(H0))
+        val_i = np.isfinite(depth0) & (depth0 > 0.25) & (depth0 < 2.2)
+        zc_i = np.where(val_i, depth0, 0.0)
+        xc_i = (uu_i - K0[0, 2]) * zc_i / K0[0, 0]
+        yc_i = (vv_i - K0[1, 2]) * zc_i / K0[1, 1]
+        pw_i = (T_w_c0[:3, :3] @ np.stack([xc_i, yc_i, zc_i], axis=-1).reshape(-1, 3).T).T + T_w_c0[:3, 3]
+        pw_i = pw_i.reshape(H0, W0, 3)
+        tbl_int = (
+            val_i
+            & (pw_i[..., 0] >= 0.565) & (pw_i[..., 0] <= 1.335)
+            & (pw_i[..., 1] >= -0.57) & (pw_i[..., 1] <= 0.57)
+            & (pw_i[..., 2] > 0.803) & (pw_i[..., 2] < 0.96)
+        )
         bboxes = []
         valid_masks = []
         for m in masks:
-            ys, xs = np.where(m)
-            if len(xs) < 80:
+            m_cl = m & tbl_int
+            ys, xs = np.where(m_cl)
+            if len(xs) < 60:
                 continue
             bboxes.append([int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())])
-            valid_masks.append(m)
+            valid_masks.append(m_cl)
         if not valid_masks:
             return
 
@@ -1327,8 +1342,27 @@ class Sam3GraspSessionNode(Node):
                 if best_p is not None and best_iou >= 0.25:
                     # Use the exact tight depth-verified proposal box (prevents SAM 3 from bleeding onto wooden table!)
                     box_for_sam3 = list(best_p)
+                else:
+                    # Qwen box landed off-table (e.g. dark table leg/shadow)! First try matching a known
+                    # tabletop Qwen inventory title from Quick Prompts; otherwise snap to nearest tabletop proposal.
+                    p_low = prompt.lower().strip()
+                    matched_inv = None
+                    for ent in getattr(self, "_inv_entries", []):
+                        qt = str(ent.get("qwen_title", "")).lower().strip()
+                        if qt and (qt in p_low or p_low.endswith(qt)):
+                            matched_inv = ent
+                            break
+                    if matched_inv is not None and matched_inv.get("bbox"):
+                        box_for_sam3 = list(matched_inv["bbox"])
+                    else:
+                        # Snap to nearest real tabletop foreground proposal so we NEVER segment a table leg/floor!
+                        nearest_p = min(
+                            fg_props,
+                            key=lambda pb: math.hypot(0.5 * (pb[0] + pb[2]) - qcx, 0.5 * (pb[1] + pb[3]) - qcy),
+                        )
+                        box_for_sam3 = list(nearest_p)
 
-            # Step 1B: ALWAYS run SAM 3 box-prompted segmentation on the Qwen-grounded box!
+            # Step 1B: ALWAYS run SAM 3 box-prompted segmentation on the Qwen-grounded tabletop box!
             s3_box = sam3_rpc({"cmd": "segment_by_boxes", "rgb": rgb0, "boxes": [box_for_sam3], "threshold": 0.20}, timeout=60.0)["result"]
             sam3_rpc({"cmd": "unload"}, timeout=15.0)
             if not s3_box.get("packed_masks"):
@@ -1337,18 +1371,31 @@ class Sam3GraspSessionNode(Node):
             mask0 = np.unpackbits(s3_box["packed_masks"][0])[:H * W].reshape(H, W).astype(bool)
             sam3_score = float(s3_box["scores"][0])
 
-            # Clip any wooden-table background bleed from mask0 using 3D depth above table plane!
+            # STRICT 3D tabletop-interior clip: NEVER allow table legs, floor, shadows, or tool parts into mask0!
             uu0, vv0 = np.meshgrid(np.arange(W), np.arange(H))
-            val0 = np.isfinite(depth0) & (depth0 > 0.15) & (depth0 < 2.2)
+            val0 = np.isfinite(depth0) & (depth0 > 0.25) & (depth0 < 2.2)
             zc0 = np.where(val0, depth0, 0.0)
             xc0 = (uu0 - K0[0, 2]) * zc0 / K0[0, 0]
             yc0 = (vv0 - K0[1, 2]) * zc0 / K0[1, 1]
             pw0 = (T_w_c0[:3, :3] @ np.stack([xc0, yc0, zc0], axis=-1).reshape(-1, 3).T).T + T_w_c0[:3, 3]
             pw0 = pw0.reshape(H, W, 3)
-            above_tbl = val0 & (pw0[..., 2] > 0.8035) & (pw0[..., 2] < 0.96)
+            above_tbl = (
+                val0
+                & (pw0[..., 0] >= 0.565) & (pw0[..., 0] <= 1.335)
+                & (pw0[..., 1] >= -0.57) & (pw0[..., 1] <= 0.57)
+                & (pw0[..., 2] > 0.8035) & (pw0[..., 2] < 0.96)
+            )
             mask0_clean = mask0 & above_tbl
-            if int(mask0_clean.sum()) >= 60:
-                mask0 = mask0_clean
+            if int(mask0_clean.sum()) < 40:
+                # Fallback: use the depth-verified foreground pixels inside box_for_sam3 (guaranteed on tabletop!)
+                bx1, by1, bx2, by2 = [int(v) for v in box_for_sam3]
+                box_m = np.zeros((H, W), dtype=bool)
+                box_m[max(0, by1):min(H, by2 + 1), max(0, bx1):min(W, bx2 + 1)] = True
+                mask0_clean = box_m & above_tbl
+            if int(mask0_clean.sum()) < 35:
+                self.app.set_stage("s1", "Target box contains no tabletop object (rejected off-table mask)", "#ef4444")
+                return
+            mask0 = mask0_clean
 
             ys_m, xs_m = np.where(mask0)
             if len(xs_m) >= 40:
