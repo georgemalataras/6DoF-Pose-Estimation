@@ -27,7 +27,7 @@ from scipy.spatial.transform import Rotation as R
 
 # 3 parts from Test 1, 3 from Test 2, 3 from Test 3 — ALL 9 cleanly isolated (no overlap, no occlusion)
 BENCHMARK_PART_ROLES = [
-    ("part_pcb", "isolated", "Pick the flat green rectangular circuit board"),
+    ("part_sirius", "isolated", "Pick the dark grey rectangular industrial contactor"),
     ("part_hinge", "isolated", "Pick the elongated black hinge with screw holes"),
     ("part_ik60n", "isolated", "Pick the white industrial circuit breaker"),
     ("t2_u_clamp", "isolated", "Pick the turquoise U-shaped clamp"),

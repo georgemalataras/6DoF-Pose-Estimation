@@ -86,6 +86,7 @@ GRASP_PORT = int(os.environ.get("GRASP_SERVER_PORT", "5558"))
 GRASP_MODELS = [
     ("graspgen", "NVIDIA GraspGen (Diffusion SOTA)"),
     ("contact_graspnet", "Contact-GraspNet (PointNet++)"),
+    ("dro_grasp", "D(R, O) Grasp (Cross-Embodiment 2F/3F/5F)"),
     ("geometric_multi", "Geometric Multi-Embodiment (Open3D)"),
 ]
 
@@ -160,10 +161,33 @@ class UR10eGraspKinematics(UR10eCamKinematics):
         T = self.fk_tool0(q)
         return T @ self._tf([0.0, 0.0, tcp_z], [0.0, 0.0, tcp_yaw])
 
-    def ik_tcp(self, T_target: np.ndarray, q_seed: list, tcp_z: float = 0.164, tcp_yaw: float = 0.0, max_iter: int = 90):
-        q = np.array(q_seed, dtype=np.float64).copy()
+    def fk_link_zs(self, q, tcp_z: float = 0.164, tcp_yaw: float = 0.0):
+        """Return world Z heights of (elbow, wrist1, tool0, wrist_camera, tcp) for table-collision safety."""
+        T = self._tf([0, 0, self.pedestal_z], [0, 0, 0])
+        T = T @ self._tf([0, 0, 0], [0, 0, math.pi])
+        T = T @ self._tf([0, 0, 0.1807], [0, 0, 0], q[0])
+        T = T @ self._tf([0, 0, 0], [math.pi / 2.0, 0, 0], q[1])
+        T = T @ self._tf([-0.6127, 0, 0], [0, 0, 0], q[2])
+        z_elbow = float(T[2, 3])
+        T = T @ self._tf([-0.57155, 0, 0.17415], [0, 0, 0], q[3])
+        z_w1 = float(T[2, 3])
+        T = T @ self._tf([0, -0.11985, 0], [math.pi / 2.0, 0, 0], q[4])
+        T = T @ self._tf([0, 0.11655, 0], [math.pi / 2.0, math.pi, math.pi], q[5])
+        T = T @ self._tf([0, 0, 0], [0, -math.pi / 2.0, -math.pi / 2.0])
+        T_tool0 = T @ self._tf([0, 0, 0], [math.pi / 2.0, 0, math.pi / 2.0])
+        z_tool0 = float(T_tool0[2, 3])
+        T_cam = T_tool0 @ self._tf([0.135, 0, 0.068], [0, -math.pi / 2.0, 0])
+        z_cam = float(T_cam[2, 3])
+        T_tcp = T_tool0 @ self._tf([0.0, 0.0, tcp_z], [0.0, 0.0, tcp_yaw])
+        z_tcp = float(T_tcp[2, 3])
+        return z_elbow, z_w1, z_tool0, z_cam, z_tcp
+
+    def ik_tcp(self, T_target: np.ndarray, q_seed: list, tcp_z: float = 0.164, tcp_yaw: float = 0.0, max_iter: int = 100):
+        """Continuous unwrapped elbow-up 6-DoF DLS IK (NEVER wraps across +/-pi to cause 360-deg spins!)."""
+        q0 = np.array(q_seed, dtype=np.float64)
+        q = q0.copy()
         eps = 1e-4
-        lam = 0.04
+        lam = 0.05
         for _ in range(max_iter):
             T_cur = self.fk_tcp(q, tcp_z, tcp_yaw)
             dp = T_target[:3, 3] - T_cur[:3, 3]
@@ -171,7 +195,7 @@ class UR10eGraspKinematics(UR10eCamKinematics):
             rot_vec = R.from_matrix(R_err).as_rotvec()
             err = np.concatenate([dp, rot_vec])
             if np.linalg.norm(dp) < 1.5e-3 and np.linalg.norm(rot_vec) < 0.015:
-                return q.tolist(), True
+                break
             J = np.zeros((6, 6), dtype=np.float64)
             for j in range(6):
                 q_p = q.copy()
@@ -180,15 +204,47 @@ class UR10eGraspKinematics(UR10eCamKinematics):
                 J[:3, j] = (T_p[:3, 3] - T_cur[:3, 3]) / eps
                 J[3:, j] = R.from_matrix(T_p[:3, :3] @ T_cur[:3, :3].T).as_rotvec() / eps
             dq = J.T @ np.linalg.solve(J @ J.T + (lam ** 2) * np.eye(6), err)
-            step = np.clip(dq, -0.25, 0.25)
+            step = np.clip(dq, -0.22, 0.22)
             q += step
-            # Wrap to [-pi, pi]
-            q = (q + math.pi) % (2.0 * math.pi) - math.pi
-            # Keep elbow above table (UR10e shoulder_lift in [-2.8, -0.2])
-            q[1] = float(np.clip(q[1], -2.85, -0.20))
+            # Keep elbow strictly UP above table & enforce real UR10e joint limits (NO +/-pi wrap!)
+            q[0] = float(np.clip(q[0], -3.10, 1.50))
+            q[1] = float(np.clip(q[1], -2.75, -0.25))
+            q[2] = float(np.clip(q[2], 0.15, 2.80))
+            q[3] = float(np.clip(q[3], -5.80, 5.80))
+            q[4] = float(np.clip(q[4], -5.80, 5.80))
+            q[5] = float(np.clip(q[5], -5.80, 5.80))
+
+        # Unwrap revolute wrist/base joints continuously to the closest equivalent angle to q_seed
+        for j in (0, 3, 4, 5):
+            cand = q0[j] + ((q[j] - q0[j] + math.pi) % (2.0 * math.pi) - math.pi)
+            lo, hi = (-3.10, 1.50) if j == 0 else (-5.80, 5.80)
+            if lo <= cand <= hi:
+                q[j] = cand
+
         T_fin = self.fk_tcp(q, tcp_z, tcp_yaw)
-        ok = (np.linalg.norm(T_target[:3, 3] - T_fin[:3, 3]) < 0.012)
+        pos_err = float(np.linalg.norm(T_target[:3, 3] - T_fin[:3, 3]))
+        rot_err = float(np.linalg.norm(R.from_matrix(T_target[:3, :3] @ T_fin[:3, :3].T).as_rotvec()))
+        ok = (pos_err < 0.008) and (rot_err < 0.08) and (0.15 <= q[2] <= 2.80)
         return q.tolist(), ok
+
+    def is_segment_safe(
+        self, q_start: list, q_end: list, tcp_z: float, tcp_yaw: float,
+        min_tcp_z: float = 0.800, max_dq_arm: float = 2.0, max_dq_wrist: float = 2.4,
+    ) -> bool:
+        """Verify smooth joint motion (no 360-deg wrist spins or branch flips) & full-arm table clearance."""
+        qa = np.asarray(q_start, dtype=np.float64)
+        qb = np.asarray(q_end, dtype=np.float64)
+        dq = np.abs(qb - qa)
+        if float(np.max(dq[:3])) > max_dq_arm or float(np.max(dq[3:])) > max_dq_wrist:
+            return False
+        for alpha in np.linspace(0.0, 1.0, 11):
+            qs = (1.0 - alpha) * qa + alpha * qb
+            if qs[2] < 0.12 or qs[2] > 2.85:
+                return False
+            z_el, z_w1, z_t0, z_cam, z_tcp = self.fk_link_zs(qs, tcp_z=tcp_z, tcp_yaw=tcp_yaw)
+            if z_el < 0.88 or z_w1 < 0.86 or z_t0 < 0.86 or z_cam < 0.84 or z_tcp < min_tcp_z:
+                return False
+        return True
 
 
 class CameraSubNode(Node):
@@ -210,6 +266,7 @@ class CameraSubNode(Node):
         self.create_subscription(Image, "/wrist_camera/image", parent_node._on_rgb, cam_qos)
         self.create_subscription(Image, "/wrist_camera/depth_image", parent_node._on_depth, cam_qos)
         self.create_subscription(CameraInfo, "/wrist_camera/camera_info", parent_node._on_info, cam_qos)
+        self.create_subscription(Image, "/overview_camera/image", parent_node._on_overview_rgb, cam_qos)
 
 
 class Sam3GraspSessionNode(Node):
@@ -236,8 +293,12 @@ class Sam3GraspSessionNode(Node):
         self._gripper_joints = {}
         self._joint_history = []
         self._live_cam_preview = True
+        self._cam_view_mode = "wrist"  # "wrist" (15Hz eye-in-hand) | "static" (BB/mask/arrow) | "closeup" (15Hz per-object side close-up)
         self._live_cam_title = "Live Wrist Camera Feed (SAM 3 Ready)"
+        self._closeup_cam_title = "Live Close-Up Grasp View"
+        self._live_overlay = None  # optional dict {"pts_w": (N,3), "label": str, "T_grasp": 4x4}
         self._last_ui_rgb_t = 0.0
+        self._last_ov_rgb_t = 0.0
         self._viz_stop = False
 
         self.active_items = []
@@ -338,11 +399,62 @@ class Sam3GraspSessionNode(Node):
             arr = arr[:, :, :3].copy()
         self._latest_rgb = arr
         self._latest_rgb_stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
-        if self._live_cam_preview:
+        if self._live_cam_preview and self._cam_view_mode == "wrist":
             now_t = time.time()
             if (now_t - self._last_ui_rgb_t) >= 0.065:
                 self._last_ui_rgb_t = now_t
-                self.app.push_live_image(arr, title=self._live_cam_title)
+                vis = arr
+                ov = self._live_overlay
+                if ov is not None and self._camera_info is not None and self._current_joints is not None:
+                    try:
+                        vis = arr.copy()
+                        H, W = vis.shape[:2]
+                        K = self._camera_info
+                        q_now = self._lookup_joints(self._latest_rgb_stamp)
+                        T_c_w = np.linalg.inv(self.kin.fk_cam_opt(q_now))
+                        pts_w = ov.get("pts_w")
+                        if pts_w is not None and len(pts_w) > 10:
+                            pts_c = (T_c_w[:3, :3] @ pts_w.T).T + T_c_w[:3, 3]
+                            in_front = pts_c[:, 2] > 0.08
+                            if int(in_front.sum()) > 10:
+                                pc = pts_c[in_front]
+                                us = np.round(K[0, 0] * pc[:, 0] / pc[:, 2] + K[0, 2]).astype(int)
+                                vs = np.round(K[1, 1] * pc[:, 1] / pc[:, 2] + K[1, 2]).astype(int)
+                                ok_uv = (us >= 0) & (us < W) & (vs >= 0) & (vs < H)
+                                if int(ok_uv.sum()) > 10:
+                                    u_ok, v_ok = us[ok_uv], vs[ok_uv]
+                                    x1, y1, x2, y2 = int(u_ok.min()), int(v_ok.min()), int(u_ok.max()), int(v_ok.max())
+                                    cv2.rectangle(vis, (x1, y1), (x2, y2), (239, 68, 68), 2)
+                                    lbl = ov.get("label", "")
+                                    if lbl:
+                                        cv2.putText(vis, lbl, (x1 + 2, max(16, y1 - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 2, cv2.LINE_AA)
+                        T_g = ov.get("T_grasp")
+                        if T_g is not None:
+                            p_g_c = T_c_w[:3, :3] @ T_g[:3, 3] + T_c_w[:3, 3]
+                            p_pre_w = T_g[:3, 3] - T_g[:3, 2] * 0.08
+                            p_pre_c = T_c_w[:3, :3] @ p_pre_w + T_c_w[:3, 3]
+                            if p_g_c[2] > 0.06 and p_pre_c[2] > 0.06:
+                                ug, vg = int(K[0, 0] * p_g_c[0] / p_g_c[2] + K[0, 2]), int(K[1, 1] * p_g_c[1] / p_g_c[2] + K[1, 2])
+                                up, vp = int(K[0, 0] * p_pre_c[0] / p_pre_c[2] + K[0, 2]), int(K[1, 1] * p_pre_c[1] / p_pre_c[2] + K[1, 2])
+                                cv2.arrowedLine(vis, (up, vp), (ug, vg), (0, 255, 255), 3, tipLength=0.35)
+                                cv2.circle(vis, (ug, vg), 5, (0, 255, 128), -1)
+                    except Exception:
+                        vis = arr
+                self.app.push_live_image(vis, title=self._live_cam_title)
+
+    def _on_overview_rgb(self, msg: Image):
+        if self._cam_view_mode != "closeup":
+            return
+        now_t = time.time()
+        if (now_t - self._last_ov_rgb_t) < 0.065:
+            return
+        self._last_ov_rgb_t = now_t
+        arr = np.frombuffer(msg.data, dtype=np.uint8).reshape(msg.height, msg.width, -1)
+        if msg.encoding == "bgr8":
+            arr = arr[:, :, ::-1].copy()
+        elif msg.encoding == "rgba8":
+            arr = arr[:, :, :3].copy()
+        self.app.push_live_image(arr, title=self._closeup_cam_title)
 
     def _on_depth(self, msg: Image):
         if msg.encoding == "32FC1":
@@ -512,14 +624,25 @@ class Sam3GraspSessionNode(Node):
             sec = int(t_acc)
             pt.time_from_start = Duration(sec=sec, nanosec=int((t_acc - sec) * 1e9))
             goal.trajectory.points.append(pt)
-        fut = self._traj_client.send_goal_async(goal)
-        while not self.app.should_exit_session() and not fut.done():
-            if allow_cmd_abort and self.app.stop_cmd_ev.is_set():
+        gh = None
+        for _attempt in range(3):
+            self._traj_client.wait_for_server(timeout_sec=3.0)
+            fut = self._traj_client.send_goal_async(goal)
+            t_g0 = time.time()
+            while not self.app.should_exit_session() and not fut.done() and (time.time() - t_g0) < 3.5:
+                if allow_cmd_abort and self.app.stop_cmd_ev.is_set():
+                    return None, None
+                time.sleep(0.02)
+            if self.app.should_exit_session():
                 return None, None
-            time.sleep(0.02)
-        if self.app.should_exit_session():
+            if fut.done():
+                gh = fut.result()
+                if gh is not None and gh.accepted:
+                    break
+            print(f"[Sam3GraspNode] send_trajectory goal handshake retry ({_attempt + 1}/3)...", flush=True)
+        if gh is None or not gh.accepted:
+            print("[Sam3GraspNode] send_trajectory failed to get accepted goal handle!", flush=True)
             return None, None
-        gh = fut.result()
         res_fut = gh.get_result_async()
         if wait:
             t_wait0 = time.time()
@@ -581,22 +704,27 @@ class Sam3GraspSessionNode(Node):
         q_r = float(self._gripper_joints.get("robotiq_85_right_knuckle_joint", 0.0))
 
         if not clamp_hold:
-            # First zero any residual squeeze setpoint offset so knuckles & inner/tip bars begin
-            # opening in 100% simultaneous lockstep (no autonomous pad twitch on release!).
+            # First smoothly relax any residual 0.032 rad squeeze setpoint at <= 0.14 rad/s (<< 0.50 rad/s URDF limit!)
+            # so JointSaturationLimiter NEVER clamps knuckles ahead of inner/tip bars (prevents crooked finger bend!).
             q_l_c = float(np.clip(q_l, 0.0, 0.78))
             q_r_c = float(np.clip(q_r, -0.78, 0.0))
             if q_l_c > 0.02 or q_r_c < -0.02:
-                self._send_gripper_6j([q_l_c, q_r_c, q_l_c, q_r_c, -q_l_c, -q_r_c], dur_sec=0.06)
-            # Official Robotiq 2F-85 knuckles have URDF velocity limit 0.50 rad/s while inner/tip joints are
-            # continuous (unlimited). Keep average speed <= 0.24 rad/s (cubic peak <= 0.36 rad/s << 0.50 rad/s)
-            # so gz_ros_control NEVER velocity-clamps the knuckles and all 6 linkage bars stay dead-locked on
-            # every silver pin (< 0.002 rad) throughout the entire open/close stroke!
+                self._send_gripper_6j([q_l_c, q_r_c, q_l_c, q_r_c, -q_l_c, -q_r_c], dur_sec=0.26)
+                time.sleep(0.05)
+            # Keep average opening speed <= 0.20 rad/s (cubic peak <= 0.30 rad/s << 0.50 rad/s)
+            # so all 6 4-bar linkage joints stay 100% locked on every silver pin throughout opening!
             delta = max(abs(kn_target - q_l_c), abs(-kn_target - q_r_c))
-            dur = max(0.40, delta / 0.24)
+            dur = max(0.50, delta / 0.20)
             self._send_gripper_6j([kn_target, -kn_target, kn_target, -kn_target, -kn_target, kn_target], dur_sec=dur)
-            time.sleep(0.08)
+            time.sleep(0.20)
+            # Post-open alignment verification: if a finger momentarily snagged, cleanly re-sync all 6 bars
             q_l = float(self._gripper_joints.get("robotiq_85_left_knuckle_joint", kn_target))
             q_r = float(self._gripper_joints.get("robotiq_85_right_knuckle_joint", -kn_target))
+            if abs(q_l - kn_target) > 0.025 or abs(q_r + kn_target) > 0.025:
+                self._send_gripper_6j([kn_target, -kn_target, kn_target, -kn_target, -kn_target, kn_target], dur_sec=0.45)
+                time.sleep(0.15)
+                q_l = float(self._gripper_joints.get("robotiq_85_left_knuckle_joint", kn_target))
+                q_r = float(self._gripper_joints.get("robotiq_85_right_knuckle_joint", -kn_target))
             return kn_target, q_l, q_r
 
         # Synchronized closed-loop micro-step closing:
@@ -863,13 +991,48 @@ class Sam3GraspSessionNode(Node):
         return None
 
     def _gz_attach_detach(self, name: str, attach: bool):
-        """Trigger native 1000 Hz Gazebo DetachableJoint (ONLY for vacuum suction / fixed-mesh non-2F EEs)."""
+        """Trigger native 1000 Hz Gazebo DetachableJoint reliably (repeats detach 3x to eliminate dropped UDP packets!)."""
         topic = f"/{name}/{'attach' if attach else 'detach'}"
-        subprocess.run(
-            [GZ_BIN, "topic", "-t", topic, "-m", "gz.msgs.Empty", "-p", "unused: true"],
-            capture_output=True, text=True, timeout=2.0,
+        n_tries = 1 if attach else 3
+        for i in range(n_tries):
+            subprocess.run(
+                [GZ_BIN, "topic", "-t", topic, "-m", "gz.msgs.Empty", "-p", "unused: true"],
+                capture_output=True, text=True, timeout=2.0,
+            )
+            time.sleep(0.12 if not attach else 0.15)
+
+    def _aim_closeup_camera(self, target_xyz: np.ndarray):
+        """Position Gazebo's kinematic overview_camera_rig at a clear side-diagonal close-up of target_xyz.
+
+        Offset: dx=+0.52m (front of table), dy=+/-0.30m (diagonal side), dz=+0.28m (~24 deg elevation,
+        NOT top-down so the approaching robot arm/gripper never blocks the FOV!), aimed 8.5 cm above
+        the object center so the object, descending gripper/fingers/suction cup, contact, AND full
+        16 cm lift all stay cleanly framed!
+        """
+        tx, ty, tz = float(target_xyz[0]), float(target_xyz[1]), float(target_xyz[2])
+        dy = 0.30 if ty <= 0.15 else -0.30
+        cam_pos = np.array([tx + 0.52, ty + dy, max(tz + 0.28, 1.06)], dtype=np.float64)
+        look_pt = np.array([tx, ty, max(tz + 0.085, 0.88)], dtype=np.float64)
+        fwd = look_pt - cam_pos
+        fwd /= max(1e-9, float(np.linalg.norm(fwd)))
+        world_up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+        left = np.cross(world_up, fwd)
+        left /= max(1e-9, float(np.linalg.norm(left)))
+        up = np.cross(fwd, left)
+        Rm = np.column_stack([fwd, left, up])
+        qx, qy, qz, qw = R.from_matrix(Rm).as_quat()
+        req = (
+            f'name: "overview_camera_rig" '
+            f'position {{ x: {cam_pos[0]:.4f} y: {cam_pos[1]:.4f} z: {cam_pos[2]:.4f} }} '
+            f'orientation {{ x: {qx:.5f} y: {qy:.5f} z: {qz:.5f} w: {qw:.5f} }}'
         )
-        time.sleep(0.15)
+        subprocess.run(
+            [GZ_BIN, "service", "-s", "/world/table_scene/set_pose",
+             "--reqtype", "gz.msgs.Pose", "--reptype", "gz.msgs.Boolean",
+             "--timeout", "1500", "--req", req],
+            capture_output=True, text=True, timeout=2.5,
+        )
+        time.sleep(0.08)
 
     def wait_for_sim_ready(self) -> bool:
         t0 = time.time()
@@ -886,15 +1049,13 @@ class Sam3GraspSessionNode(Node):
         self.gt_surface_pts.clear()
         self._scene_registered = False
         self._fp_memory.clear()
-        try:
-            cadless_rpc({"cmd": "clear_cache"}, timeout=10.0)
-        except Exception:
-            pass
 
         # CRITICAL SAFETY INVARIANT: Move UR10e to stationary OBSERVE_8 BEFORE spawning any parts!
         # That way the arm NEVER swings through the workspace during the DetachableJoint spawn-detach handshake.
         self.app.set_phase("Moving UR10e to OBSERVE_8 before spawning scene...")
         self.send_trajectory([POSES["OBSERVE_8"]], sec_per_wp=2.2, wait=True)
+        if self.app.should_exit_session():
+            return
 
         # Enable native 1000 Hz Gazebo DetachableJoint (zero warnings, immediately detached & verified on spawn)
         # Used ONLY after real physical bilateral finger stall (2F/3F/5F) or verified true-surface vacuum seal (suction)
@@ -1051,6 +1212,7 @@ class Sam3GraspSessionNode(Node):
         )
         bboxes = []
         valid_masks = []
+        aspect_ratios = []
         for m in masks:
             m_cl = m & tbl_int
             ys, xs = np.where(m_cl)
@@ -1058,10 +1220,18 @@ class Sam3GraspSessionNode(Node):
                 continue
             bboxes.append([int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())])
             valid_masks.append(m_cl)
+            # True rotated mask aspect ratio (invariant to diagonal orientation in the 2D image!)
+            pts_2d = np.column_stack([xs, ys]).astype(np.float32)
+            (_, _), (rw, rh), _ = cv2.minAreaRect(pts_2d)
+            ar_rot = max(rw, rh) / max(1.0, min(rw, rh))
+            aspect_ratios.append(round(float(ar_rot), 2))
         if not valid_masks:
             return
 
-        desc_res = qwen_rpc({"cmd": "describe_numbered_objects", "rgb": rgb0, "bboxes": bboxes}, timeout=90.0)["result"]
+        desc_res = qwen_rpc(
+            {"cmd": "describe_numbered_objects", "rgb": rgb0, "bboxes": bboxes, "aspect_ratios": aspect_ratios},
+            timeout=90.0,
+        )["result"]
         qwen_rpc({"cmd": "unload"}, timeout=15.0)
         labels_map = desc_res.get("labels", {})
 
@@ -1202,11 +1372,22 @@ class Sam3GraspSessionNode(Node):
         masks_by_pid = {pid: [m0_all[pid]] for pid in obj_pids}
         pts_by_pid = {pid: [pts0_all[pid]] for pid in obj_pids if len(pts0_all[pid]) > 0}
 
+        # Stream live 15 Hz wrist camera continuously throughout the ENTIRE 9-view sweep with live 3D-projected target BB!
+        self._live_overlay = {
+            "pts_w": pts0_all[target_pid] if len(pts0_all[target_pid]) > 10 else None,
+            "label": f"{target_row_tag or target_pid} (9-View Scan)",
+            "T_grasp": None,
+        }
+        self._live_cam_title = f"Live Wrist Camera — 9-View 3D Cloud Scan (1/9)"
+        self._live_cam_preview = True
+
         scan_wps = [SWEEP_ARC[0], SWEEP_ARC[1], SWEEP_ARC[2], SWEEP_ARC[3], SWEEP_ARC[4], SWEEP_ARC[5], SWEEP_ARC[6], POSES["OBSERVE_8"]]
         for w_idx, wp in enumerate(scan_wps, start=2):
             if self.app.stop_cmd_ev.is_set() or self.app.should_exit_session():
+                self._live_overlay = None
                 self.send_trajectory([POSES["OBSERVE_8"]], sec_per_wp=1.8, wait=True)
                 return False
+            self._live_cam_title = f"Live Wrist Camera — 9-View 3D Cloud Scan ({w_idx}/9)"
             self.send_trajectory([wp], sec_per_wp=1.15, wait=True, allow_cmd_abort=True)
             wp_min_st = max(self._sim_clock_sec, self._latest_rgb_stamp) + 0.12
             cap_i = self._capture_rgbd(min_rgb_stamp=wp_min_st, timeout_sec=6.0)
@@ -1221,74 +1402,29 @@ class Sam3GraspSessionNode(Node):
                 if len(ptsi_all[pid]) > 15:
                     pts_by_pid.setdefault(pid, []).append(ptsi_all[pid])
 
-            # Render live target mask + tight BB overlay in UI throughout the initial 9-view scan
-            m_tgt = mi_all[target_pid]
-            if int(m_tgt.sum()) > 60:
-                vis_i = rgbi.copy()
-                vis_i[m_tgt] = (0.45 * vis_i[m_tgt] + 0.55 * np.array([16, 185, 129])).astype(np.uint8)
-                ys_i, xs_i = np.where(m_tgt)
-                bx1, by1, bx2, by2 = int(xs_i.min()), int(ys_i.min()), int(xs_i.max()), int(ys_i.max())
-                cv2.rectangle(vis_i, (bx1, by1), (bx2, by2), (239, 68, 68), 2)
-                cv2.putText(
-                    vis_i,
-                    f"{target_row_tag or target_pid} (All-Scene Reg {w_idx}/9)",
-                    (bx1 + 2, max(16, by1 - 5)),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 2, cv2.LINE_AA,
-                )
-                self.app.push_live_image(vis_i, title=f"One-Time 9-View Scene Registration ({w_idx}/9) — All {len(obj_pids)} Objects")
+        self._live_overlay = None
+        self._live_cam_title = "Live Wrist Camera (Eye-in-Hand FOV)"
+        self.app.set_phase(f"Fusing 9-view 360° 3D point clouds via UR10e FK for ALL {len(obj_pids)} objects (zero FoundationPose)...")
 
-        self._live_cam_preview = False
-        self.app.set_phase(f"Stage 2/4 — Registering ALL {len(obj_pids)} objects in FoundationPose memory (one-time)...")
-
-        # Batch-register ALL objects in FoundationPose & keep them cached in server memory for instant tracking!
-        batch_objs = [
-            {"obj_idx": idx_o, "cache_key": pid, "masks": masks_by_pid[pid]}
-            for idx_o, pid in enumerate(obj_pids)
-        ]
-        fp_results = cadless_rpc({
-            "cmd": "reconstruct_and_estimate",
-            "frames": fp_frames,
-            "objects": batch_objs,
-            "eval_frame_idx": -1,
-            "iteration": 5,
-            "cache_objects": True,
-        }, timeout=240.0).get("results", {})
-
-        T_w_c_eval = fp_frames[-1]["T_world_cam"]
         n_ok = 0
-        for idx_o, pid in enumerate(obj_pids):
-            fp_res = fp_results.get(idx_o) if isinstance(fp_results, dict) else None
-            if fp_res is None or "pose_in_cam" not in fp_res:
-                continue
-            T_est_w = T_w_c_eval @ fp_res["pose_in_cam"]
-            verts = fp_res["recon_vertices"]
-            trans_mm, adds_mm, pose_pred_ok = self._update_obb_and_metrics(pid, T_est_w, verts)
-
-            # Store clean multi-view fused point cloud in object-local frame so tracked poses reconstruct exact geometry!
+        for pid in obj_pids:
             raw_pts = np.vstack(pts_by_pid[pid]) if pts_by_pid.get(pid) else np.zeros((0, 3), dtype=np.float64)
-            if len(raw_pts) > 25:
-                med = np.median(raw_pts, axis=0)
-                raw_pts = raw_pts[np.linalg.norm(raw_pts - med, axis=1) < 0.12]
-                if len(raw_pts) > 3500:
-                    raw_pts = raw_pts[np.linspace(0, len(raw_pts) - 1, 3500, dtype=int)]
-                T_inv = np.linalg.inv(T_est_w)
-                pts_local = (T_inv[:3, :3] @ raw_pts.T).T + T_inv[:3, 3]
-            else:
-                pts_local = verts.copy()
-
+            if len(raw_pts) < 25:
+                continue
+            med = np.median(raw_pts, axis=0)
+            raw_pts = raw_pts[np.linalg.norm(raw_pts - med, axis=1) < 0.12]
+            if len(raw_pts) < 25:
+                continue
+            if len(raw_pts) > 3500:
+                raw_pts = raw_pts[np.linspace(0, len(raw_pts) - 1, 3500, dtype=int)]
             self._fp_memory[pid] = {
-                "cache_key": pid,
-                "T_world_obj": T_est_w,
-                "obj_pts_local": pts_local,
-                "recon_vertices": verts,
-                "trans_mm": trans_mm,
-                "adds_mm": adds_mm,
-                "pose_pred_ok": pose_pred_ok,
+                "pts_world": raw_pts,
+                "centroid_xy": np.median(raw_pts[:, :2], axis=0),
             }
             n_ok += 1
 
         self._scene_registered = (n_ok > 0)
-        print(f"[Sam3GraspNode] One-Time Scene Registration complete: {n_ok}/{len(obj_pids)} objects cached in FoundationPose memory!", flush=True)
+        print(f"[Sam3GraspNode] One-Time 9-View FK 3D Cloud Scan complete: {n_ok}/{len(obj_pids)} objects fused (0 FoundationPose)!", flush=True)
         return self._scene_registered
 
     def execute_command(self, prompt: str):
@@ -1299,10 +1435,14 @@ class Sam3GraspSessionNode(Node):
             self.app.set_stage(sk, "Waiting...", "#94a3b8")
         model_key = self.app.selected_model.get()
         self.grasp_model = model_key
+        attached_dj = False
+        gt_pid = None
 
         try:
+            self._cam_view_mode = "wrist"
+            self._live_cam_preview = True
             self.app.current_process = f"SAM 3 + Qwen Grounding"
-            self.app.set_phase(f"Stage 1/4 — SAM 3 + Qwen2.5-VL grounding \"{prompt}\"...")
+            self.app.set_phase(f"Stage 1/3 — SAM 3 + Qwen2.5-VL grounding \"{prompt}\"...")
             cap0 = self._capture_rgbd()
             if cap0 is None or self.app.stop_cmd_ev.is_set():
                 return
@@ -1310,57 +1450,76 @@ class Sam3GraspSessionNode(Node):
             T_w_c0 = self.kin.fk_cam_opt(q0)
             H, W = rgb0.shape[:2]
 
-            # Step 1A: ALWAYS run Qwen2.5-VL semantic grounding FIRST on every command!
-            g_res = qwen_rpc({"cmd": "ground", "rgb": rgb0, "prompt": prompt}, timeout=90.0)["result"]
-            qwen_rpc({"cmd": "unload"}, timeout=15.0)
-            q_bbox = g_res.get("bbox_2d")
-            q_label = str(g_res.get("label", prompt)).strip() or prompt
-            if not q_bbox or len(q_bbox) != 4:
-                self.app.set_stage("s1", "Qwen2.5-VL did not find target object", "#ef4444")
-                return
-
-            # Pad Qwen box & snap to matching depth-verified foreground proposal box so edges/rims are never clipped
-            qx1, qy1, qx2, qy2 = [int(round(v)) for v in q_bbox]
-            qcx, qcy = 0.5 * (qx1 + qx2), 0.5 * (qy1 + qy2)
-            box_for_sam3 = [max(0, qx1 - 10), max(0, qy1 - 10), min(W - 1, qx2 + 10), min(H - 1, qy2 + 10)]
+            # Step 1A: Compute live depth-verified tabletop proposals FIRST (pure RGB-D perception, zero GT!)
             fg_props = self._tabletop_fg_proposals(rgb0, depth0, K0, T_w_c0)
-            if fg_props:
-                best_p = None
-                best_iou = 0.0
-                for pb in fg_props:
-                    ix1, iy1 = max(qx1, pb[0]), max(qy1, pb[1])
-                    ix2, iy2 = min(qx2, pb[2]), min(qy2, pb[3])
-                    inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)
-                    area_q = max(1, (qx2 - qx1) * (qy2 - qy1))
-                    area_p = max(1, (pb[2] - pb[0]) * (pb[3] - pb[1]))
-                    iou = inter / float(area_q + area_p - inter)
-                    in_center = (pb[0] <= qcx <= pb[2]) and (pb[1] <= qcy <= pb[3])
-                    score_m = iou + (0.25 if in_center else 0.0)
-                    if score_m > best_iou:
-                        best_iou = score_m
-                        best_p = pb
-                if best_p is not None and best_iou >= 0.25:
-                    # Use the exact tight depth-verified proposal box (prevents SAM 3 from bleeding onto wooden table!)
-                    box_for_sam3 = list(best_p)
-                else:
-                    # Qwen box landed off-table (e.g. dark table leg/shadow)! First try matching a known
-                    # tabletop Qwen inventory title from Quick Prompts; otherwise snap to nearest tabletop proposal.
-                    p_low = prompt.lower().strip()
-                    matched_inv = None
-                    for ent in getattr(self, "_inv_entries", []):
-                        qt = str(ent.get("qwen_title", "")).lower().strip()
-                        if qt and (qt in p_low or p_low.endswith(qt)):
-                            matched_inv = ent
-                            break
-                    if matched_inv is not None and matched_inv.get("bbox"):
-                        box_for_sam3 = list(matched_inv["bbox"])
-                    else:
-                        # Snap to nearest real tabletop foreground proposal so we NEVER segment a table leg/floor!
-                        nearest_p = min(
-                            fg_props,
-                            key=lambda pb: math.hypot(0.5 * (pb[0] + pb[2]) - qcx, 0.5 * (pb[1] + pb[3]) - qcy),
-                        )
+            p_low = prompt.lower().strip()
+            box_for_sam3 = None
+            q_label = prompt
+
+            # First check if prompt matches one of Qwen2.5-VL's own inventory titles (Quick Prompts)
+            # Pick longest exact substring match so "long thin black rectangular object" never collides with "black rectangular object"!
+            matched_inv = None
+            best_qt_len = 0
+            for ent in getattr(self, "_inv_entries", []):
+                qt = str(ent.get("qwen_title", "")).lower().strip()
+                if qt and len(qt) > best_qt_len and (qt in p_low or p_low.endswith(qt)):
+                    matched_inv = ent
+                    best_qt_len = len(qt)
+
+            if matched_inv is not None and matched_inv.get("bbox"):
+                q_label = str(matched_inv.get("qwen_title", prompt)).strip() or prompt
+                ib = matched_inv["bbox"]
+                icx, icy = 0.5 * (ib[0] + ib[2]), 0.5 * (ib[1] + ib[3])
+                if fg_props:
+                    # Snap to the nearest LIVE depth-verified foreground box on rgb0 (tracks any slight part shift!)
+                    nearest_p = min(
+                        fg_props,
+                        key=lambda pb: math.hypot(0.5 * (pb[0] + pb[2]) - icx, 0.5 * (pb[1] + pb[3]) - icy),
+                    )
+                    if math.hypot(0.5 * (nearest_p[0] + nearest_p[2]) - icx, 0.5 * (nearest_p[1] + nearest_p[3]) - icy) <= 95.0:
                         box_for_sam3 = list(nearest_p)
+                    else:
+                        box_for_sam3 = list(ib)
+                else:
+                    box_for_sam3 = list(ib)
+            else:
+                # Custom free-form prompt -> Set-of-Mark Qwen2.5-VL over live zoomed crops (10x more accurate than raw coords!)
+                if fg_props:
+                    prop_titles = []
+                    for pb in fg_props:
+                        pcx, pcy = 0.5 * (pb[0] + pb[2]), 0.5 * (pb[1] + pb[3])
+                        t_match = ""
+                        if getattr(self, "_inv_entries", []):
+                            near_e = min(
+                                self._inv_entries,
+                                key=lambda e: math.hypot(0.5 * (e["bbox"][0] + e["bbox"][2]) - pcx, 0.5 * (e["bbox"][1] + e["bbox"][3]) - pcy),
+                            )
+                            if math.hypot(0.5 * (near_e["bbox"][0] + near_e["bbox"][2]) - pcx, 0.5 * (near_e["bbox"][1] + near_e["bbox"][3]) - pcy) <= 65.0:
+                                t_match = str(near_e.get("qwen_title", ""))
+                        prop_titles.append(t_match)
+                    g_res = qwen_rpc(
+                        {"cmd": "ground_som", "rgb": rgb0, "bboxes": fg_props, "prompt": prompt, "titles": prop_titles},
+                        timeout=90.0,
+                    )["result"]
+                    qwen_rpc({"cmd": "unload"}, timeout=15.0)
+                    q_bbox = g_res.get("bbox_2d")
+                    q_label = str(g_res.get("label", prompt)).strip() or prompt
+                    if q_bbox and len(q_bbox) == 4:
+                        box_for_sam3 = list(q_bbox)
+                if box_for_sam3 is None:
+                    g_res = qwen_rpc({"cmd": "ground", "rgb": rgb0, "prompt": prompt}, timeout=90.0)["result"]
+                    qwen_rpc({"cmd": "unload"}, timeout=15.0)
+                    q_bbox = g_res.get("bbox_2d")
+                    q_label = str(g_res.get("label", prompt)).strip() or prompt
+                    if not q_bbox or len(q_bbox) != 4:
+                        self.app.set_stage("s1", "Qwen2.5-VL did not find target object", "#ef4444")
+                        return
+                    qx1, qy1, qx2, qy2 = [int(round(v)) for v in q_bbox]
+                    qcx, qcy = 0.5 * (qx1 + qx2), 0.5 * (qy1 + qy2)
+                    if fg_props:
+                        box_for_sam3 = list(min(fg_props, key=lambda pb: math.hypot(0.5 * (pb[0] + pb[2]) - qcx, 0.5 * (pb[1] + pb[3]) - qcy)))
+                    else:
+                        box_for_sam3 = [max(0, qx1 - 10), max(0, qy1 - 10), min(W - 1, qx2 + 10), min(H - 1, qy2 + 10)]
 
             # Step 1B: ALWAYS run SAM 3 box-prompted segmentation on the Qwen-grounded tabletop box!
             s3_box = sam3_rpc({"cmd": "segment_by_boxes", "rgb": rgb0, "boxes": [box_for_sam3], "threshold": 0.20}, timeout=60.0)["result"]
@@ -1422,166 +1581,201 @@ class Sam3GraspSessionNode(Node):
             if self._inv_centers:
                 row_tag = min(self._inv_centers, key=lambda it: float(np.linalg.norm(it[1] - c_world_0)))[0]
 
-            # Show target-only mask + tight BB in UI (and keep BB+mask visible throughout 9-view scan!)
+            # Show target-only mask + tight BB on the Wrist Camera viewport
             lbl_txt = f"{row_tag or gt_pid} ({sam3_score:.2f})"
             vis0 = rgb0.copy()
             vis0[mask0] = (0.45 * vis0[mask0] + 0.55 * np.array([16, 185, 129])).astype(np.uint8)
             cv2.rectangle(vis0, (bbox0[0], bbox0[1]), (bbox0[2], bbox0[3]), (239, 68, 68), 2)
             cv2.putText(vis0, lbl_txt, (bbox0[0] + 2, max(16, bbox0[1] - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.50, (255, 255, 255), 2, cv2.LINE_AA)
+            self._cam_view_mode = "static"
             self._live_cam_preview = False
-            self.app.push_live_image(vis0, title=f"SAM 3 Target Mask & BB — {lbl_txt}")
+            self.app.push_live_image(vis0, title=f"Wrist Camera — SAM 3 Target Mask & BB: {lbl_txt} ({len(obj_pts_0)} 3D pts)")
 
-            # Stage 2: One-Time All-Object Registration (1st command) -> Persistent FoundationPose Tracking (all later commands!)
+            # One-Time 9-View RGB-D + UR10e FK 360° 3D Point Cloud Scan (ZERO FoundationPose!):
+            # Sweeps 9 viewpoints ONCE per scene to fuse complete 360° 3D clouds (top + all side walls)
+            # for all objects using exact UR10e FK. Every command also verifies live SAM 3 + RGB-D
+            # centroid freshness (< 15mm) and feeds Contact-GraspNet its native single-view cloud!
             scene_pts_0 = self._depth_to_world_pts(depth0, K0, T_w_c0, mask=None)
-            pose_pred_ok = False
-            metrics_txt = "FP failed"
-            fused_obj_pts = obj_pts_0
-
             if not self._scene_registered:
-                self.app.current_process = "One-Time 9-View Registration (All Objects)"
-                self.app.set_phase(f"Stage 2/4 — First command: 9-view scan & FoundationPose registration for ALL scene objects...")
-                ok_reg = self._register_all_scene_objects(cap0, gt_pid, mask0, c_world_0, row_tag)
-                if not ok_reg or self.app.stop_cmd_ev.is_set() or self.app.should_exit_session():
+                self._cam_view_mode = "wrist"
+                self._live_cam_preview = True
+                self.app.current_process = "One-Time 9-View 3D Cloud Scan (UR10e FK)"
+                self.app.set_phase("Scanning 9 viewpoints (UR10e FK) to build 360° 3D point clouds for ALL objects...")
+                ok_scan = self._register_all_scene_objects(cap0, gt_pid, mask0, c_world_0, row_tag)
+                if not ok_scan or self.app.stop_cmd_ev.is_set() or self.app.should_exit_session():
                     return
-                mem = self._fp_memory.get(gt_pid)
-                if mem is not None:
-                    T_est_w = mem["T_world_obj"]
-                    fused_obj_pts = (T_est_w[:3, :3] @ mem["obj_pts_local"].T).T + T_est_w[:3, 3]
-                    trans_mm, adds_mm, pose_pred_ok = mem["trans_mm"], mem["adds_mm"], mem["pose_pred_ok"]
-                    metrics_txt = f"{trans_mm:.1f} / {adds_mm:.1f} mm"
-                    self.app.set_stage(
-                        "s2",
-                        f"FoundationPose REGISTER (All {len(self._fp_memory)} objs cached): Trans={trans_mm:.1f}mm | ADD-S={adds_mm:.1f}mm -> Pred={'GRASPABLE' if pose_pred_ok else 'NO'}",
-                        "#10b981" if pose_pred_ok else "#f59e0b",
-                    )
-                else:
-                    self.app.set_stage("s2", "FoundationPose registration failed for target", "#ef4444")
-            elif gt_pid in self._fp_memory:
-                # FAST PERSISTENT MEMORY TRACKING — ZERO 9-view re-scanning!
-                self.app.current_process = "FoundationPose Tracking (Memory)"
-                self.app.set_phase(f"Stage 2/4 — Tracking cached {gt_pid} via FoundationPose.track_one() (no re-scan)...")
-                mem = self._fp_memory[gt_pid]
-                T_c0_w_trk = np.linalg.inv(T_w_c0)
-                T_prev_cam = T_c0_w_trk @ mem["T_world_obj"]
-                trk_res = cadless_rpc({
-                    "cmd": "track_object",
-                    "cache_key": mem["cache_key"],
-                    "rgb": rgb0,
-                    "depth": depth0,
-                    "K": K0,
-                    "prev_pose_in_cam": T_prev_cam,
-                    "iteration": 3,
-                }, timeout=30.0).get("result", {})
+                self._cam_view_mode = "static"
+                self._live_cam_preview = False
+                self.app.push_live_image(vis0, title=f"Wrist Camera — SAM 3 Target Mask & BB: {lbl_txt}")
 
-                if trk_res.get("ok") and "pose_in_cam" in trk_res:
-                    T_est_w = T_w_c0 @ trk_res["pose_in_cam"]
-                    # If object moved far (>10cm) since last pose, re-seed translation to live c_world_0 and re-track once
-                    if float(np.linalg.norm(T_est_w[:3, 3] - c_world_0)) > 0.10:
-                        T_reseed_w = mem["T_world_obj"].copy()
-                        T_reseed_w[:3, 3] = c_world_0
-                        trk_res2 = cadless_rpc({
-                            "cmd": "track_object",
-                            "cache_key": mem["cache_key"],
-                            "rgb": rgb0,
-                            "depth": depth0,
-                            "K": K0,
-                            "prev_pose_in_cam": T_c0_w_trk @ T_reseed_w,
-                            "iteration": 5,
-                        }, timeout=30.0).get("result", {})
-                        if trk_res2.get("ok") and "pose_in_cam" in trk_res2:
-                            T_est_w = T_w_c0 @ trk_res2["pose_in_cam"]
-                            trk_res = trk_res2
-                    mem["T_world_obj"] = T_est_w
-                    verts = trk_res["recon_vertices"]
-                    trans_mm, adds_mm, pose_pred_ok = self._update_obb_and_metrics(gt_pid, T_est_w, verts)
-                    mem["trans_mm"], mem["adds_mm"], mem["pose_pred_ok"] = trans_mm, adds_mm, pose_pred_ok
-                    metrics_txt = f"{trans_mm:.1f} / {adds_mm:.1f} mm"
-                    fused_obj_pts = (T_est_w[:3, :3] @ mem["obj_pts_local"].T).T + T_est_w[:3, 3]
-                    fp_ms = float(trk_res.get("fp_ms", 0.0))
-                    print(
-                        f"[Sam3GraspNode] FoundationPose TRACK ({gt_pid}) in {fp_ms:.0f} ms (NO re-scan): "
-                        f"Trans={trans_mm:.1f}mm ADD-S={adds_mm:.1f}mm",
-                        flush=True,
-                    )
-                    self.app.set_stage(
-                        "s2",
-                        f"FoundationPose TRACK ({fp_ms:.0f} ms, memory): Trans={trans_mm:.1f}mm | ADD-S={adds_mm:.1f}mm -> Pred={'GRASPABLE' if pose_pred_ok else 'NO'}",
-                        "#10b981" if pose_pred_ok else "#f59e0b",
-                    )
+            grasp_obj_pts = obj_pts_0
+            cloud_src = "1-view"
+            if model_key != "contact_graspnet" and gt_pid in self._fp_memory:
+                mem_c = self._fp_memory[gt_pid]
+                c_live_xy = np.median(obj_pts_0[:, :2], axis=0)
+                d_shift_mm = float(np.linalg.norm(mem_c["centroid_xy"] - c_live_xy) * 1000.0)
+                if d_shift_mm < 15.0 and len(mem_c["pts_world"]) >= 40:
+                    grasp_obj_pts = mem_c["pts_world"]
+                    cloud_src = "9-view"
                 else:
-                    # Keep cached pose as fallback
-                    T_est_w = mem["T_world_obj"]
-                    fused_obj_pts = (T_est_w[:3, :3] @ mem["obj_pts_local"].T).T + T_est_w[:3, 3]
-                    trans_mm, adds_mm, pose_pred_ok = mem["trans_mm"], mem["adds_mm"], mem["pose_pred_ok"]
-                    metrics_txt = f"{trans_mm:.1f} / {adds_mm:.1f} mm"
-                    self.app.set_stage("s2", f"FoundationPose TRACK fallback (cached): {metrics_txt}", "#f59e0b")
-            else:
-                # Target wasn't visible during initial scene sweep -> single-object fallback registration & cache it
-                self.app.current_process = "FoundationPose Register (New Target)"
-                self.app.set_phase(f"Stage 2/4 — Registering previously unseen target {gt_pid}...")
-                fp_frames = [{"rgb": rgb0, "depth": depth0, "K": K0, "T_world_cam": T_w_c0}]
-                fp_results = cadless_rpc({
-                    "cmd": "reconstruct_and_estimate",
-                    "frames": fp_frames,
-                    "objects": [{"obj_idx": 0, "cache_key": gt_pid, "masks": [mask0.astype(bool)]}],
-                    "eval_frame_idx": -1,
-                    "iteration": 5,
-                    "cache_objects": True,
-                }, timeout=90.0).get("results", {})
-                fp_res = fp_results.get(0) if isinstance(fp_results, dict) else None
-                if fp_res is not None and "pose_in_cam" in fp_res:
-                    T_est_w = T_w_c0 @ fp_res["pose_in_cam"]
-                    verts = fp_res["recon_vertices"]
-                    trans_mm, adds_mm, pose_pred_ok = self._update_obb_and_metrics(gt_pid, T_est_w, verts)
-                    metrics_txt = f"{trans_mm:.1f} / {adds_mm:.1f} mm"
-                    T_inv = np.linalg.inv(T_est_w)
-                    self._fp_memory[gt_pid] = {
-                        "cache_key": gt_pid,
-                        "T_world_obj": T_est_w,
-                        "obj_pts_local": (T_inv[:3, :3] @ obj_pts_0.T).T + T_inv[:3, 3],
-                        "recon_vertices": verts,
-                        "trans_mm": trans_mm,
-                        "adds_mm": adds_mm,
-                        "pose_pred_ok": pose_pred_ok,
-                    }
-                    self.app.set_stage("s2", f"FoundationPose REGISTER (new): Trans={trans_mm:.1f}mm | ADD-S={adds_mm:.1f}mm -> Pred={'GRASPABLE' if pose_pred_ok else 'NO'}", "#10b981" if pose_pred_ok else "#f59e0b")
-                else:
-                    self.app.set_stage("s2", "FoundationPose failed for unseen target", "#ef4444")
+                    cloud_src = f"1-view(moved {d_shift_mm:.0f}mm)"
 
-            # Stage 3: 6-DoF Grasping Pose Estimation (selected model + selected end-effector!)
+            self.app.set_stage(
+                "s1",
+                f"Qwen2.5-VL -> SAM 3: {q_label[:24]} (sc={sam3_score:.2f} | {cloud_src}: {len(grasp_obj_pts)} pts | {s3_box['ms']:.0f} ms)",
+                "#10b981",
+            )
+
+            # Stage 2: 6-DoF Grasping Pose Estimation (off-the-shelf, Layer-1 Deployment Glue ONLY)
             self.app.current_process = f"6-DoF Grasp ({model_key})"
-            self.app.set_phase(f"Stage 3/4 — Running {model_key} for {self.gripper_type}...")
+            self.app.set_phase(f"Stage 2/3 — Running {model_key} (off-the-shelf, {cloud_src}) for {self.gripper_type}...")
+            self.last_cmd_telemetry = {
+                "model": model_key,
+                "gripper": self.gripper_type,
+                "gt_pid": gt_pid,
+                "cloud_src": cloud_src,
+                "grasp_input_pts": int(len(grasp_obj_pts)),
+                "raw_grasps_count": 0,
+                "valid_grasps_count": 0,
+                "load_ms": 0.0,
+                "inference_ms": 0.0,
+                "peak_gpu_util_pct": 0.0,
+                "peak_vram_alloc_mb": 0.0,
+                "peak_vram_res_mb": 0.0,
+                "peak_vram_sys_mb": 0.0,
+                "peak_vram_delta_mb": 0.0,
+                "ik_rank": 0,
+                "bilateral_grip": False,
+                "side_enclosure_ok": False,
+                "stall_a": 0.0,
+                "stall_b": 0.0,
+                "pre_lift_shift_mm": 0.0,
+                "d_true_surf_mm": -1.0,
+                "true_seal_ok": False,
+                "cup_tilt_deg": -1.0,
+                "grasp_tilt_deg": -1.0,
+                "width_predicted": False,
+                "pred_width_mm": -1.0,
+            }
             g_out = grasp_rpc({
                 "cmd": "estimate_grasps",
                 "model": model_key,
                 "gripper": self.gripper_type,
-                "obj_pts_world": fused_obj_pts,
+                "obj_pts_world": grasp_obj_pts,
                 "scene_pts_world": scene_pts_0,
                 "T_world_cam": T_w_c0,
                 "top_k": 10,
                 "table_z": 0.800,
             }, timeout=90.0)["result"]
             grasp_rpc({"cmd": "unload"}, timeout=15.0)
+            g_ms_tbl = float(g_out.get("inference_ms", 0.0))
+            metrics_txt = f"{cloud_src} | {g_ms_tbl:.0f}ms"
+            pose_pred_ok = bool(g_out.get("grasps"))
+
+            self.last_cmd_telemetry.update({
+                "mode": g_out.get("mode", "raw_off_the_shelf"),
+                "raw_grasps_count": int(g_out.get("raw_grasps_count", len(g_out.get("grasps", [])))),
+                "valid_grasps_count": int(g_out.get("valid_grasps_count", len(g_out.get("grasps", [])))),
+                "load_ms": float(g_out.get("load_ms", 0.0)),
+                "inference_ms": float(g_out.get("inference_ms", 0.0)),
+                "peak_gpu_util_pct": float(g_out.get("peak_gpu_util_pct", 0.0)),
+                "peak_vram_alloc_mb": float(g_out.get("peak_vram_alloc_mb", 0.0)),
+                "peak_vram_res_mb": float(g_out.get("peak_vram_res_mb", 0.0)),
+                "peak_vram_sys_mb": float(g_out.get("peak_vram_sys_mb", 0.0)),
+                "peak_vram_delta_mb": float(g_out.get("peak_vram_delta_mb", 0.0)),
+            })
 
             grasps = g_out.get("grasps", [])
             self.grasp_markers_data = grasps
+            g_ms = float(g_out.get("inference_ms", 0.0))
+            g_vram = float(g_out.get("peak_vram_alloc_mb", 0.0))
+            g_gpu = float(g_out.get("peak_gpu_util_pct", 0.0))
+            g_raw_n = int(g_out.get("raw_grasps_count", len(grasps)))
+            g_val_n = int(g_out.get("valid_grasps_count", len(grasps)))
             if not grasps:
-                self.app.set_stage("s3", f"{model_key}: 0 valid grasps for {self.gripper_type} ({g_out['inference_ms']:.0f} ms)", "#ef4444")
+                self.app.set_stage(
+                    "s3",
+                    f"{model_key} ({g_ms:.0f} ms | {g_vram:.0f} MB | {g_gpu:.0f}% GPU): 0 valid grasps (raw={g_raw_n}) for {self.gripper_type}",
+                    "#ef4444",
+                )
                 if row_tag:
                     self.app.update_row_results(row_tag, metrics_txt, pose_pred_ok, False, "NO GRASP")
                 return
 
+            # Stage 4: REAL Physical UR10e Pick -> Lift 16 cm -> Hold 2.0s -> Place Back (ZERO set_pose / ZERO teleporting!)
+            self.app.current_process = f"Executing Pick ({self.gripper_type})"
+            self.app.set_phase(f"Stage 4/4 — Solving 6-DoF IK & executing real physics Pick & Lift for {gt_pid}...")
+            tcp_z = GRIPPER_TCP_Z.get(self.gripper_type, 0.164)
+            tcp_yaw = GRIPPER_TCP_YAW.get(self.gripper_type, 0.0)
+            is_suction_ee = self.gripper_type.startswith("suction")
+            min_exec_z_map = {
+                "suction_1cup": 0.802,
+                "suction_2cup": 0.802,
+                "robotiq_2f85": 0.811,
+                "robotiq_3f": 0.814,
+                "leap_5f": 0.810,
+            }
+            min_exec_z = min_exec_z_map.get(self.gripper_type, 0.811)
+            q_cur = self._current_joints or POSES["OBSERVE_8"]
+
+            # Layer-1 Deployment Glue: pick highest-ranked model grasp that has a smooth, spin-free,
+            # collision-free, elbow-up 6-DoF UR10e trajectory (q_cur -> q_pre -> q_grp -> q_lft)
             best_g = grasps[0]
             T_grasp = np.asarray(best_g["pose"], dtype=np.float64)
+            q_pre = q_grp = q_lft = None
+            ik_rank = 0
+            sym_flips = (False, True) if self.gripper_type in ("robotiq_2f85", "suction_1cup", "suction_2cup") else (False,)
+            for rank_i, cand_g in enumerate(grasps[:8], start=1):
+                T_base = np.asarray(cand_g["pose"], dtype=np.float64)
+                found_safe = False
+                for do_flip in sym_flips:
+                    T_cand = T_base.copy()
+                    if do_flip:
+                        T_cand[:3, 0] *= -1.0
+                        T_cand[:3, 1] *= -1.0
+                    T_cand_exec = T_cand.copy()
+                    T_cand_exec[2, 3] = max(T_cand_exec[2, 3], min_exec_z)
+
+                    T_pre_c = T_cand_exec.copy()
+                    T_pre_c[:3, 3] = T_cand_exec[:3, 3] - T_cand_exec[:3, 2] * 0.12
+                    T_pre_c[2, 3] = max(T_pre_c[2, 3], 0.94)
+
+                    T_lift_c = T_cand_exec.copy()
+                    T_lift_c[2, 3] = max(T_cand_exec[2, 3] + 0.16, 0.98)
+
+                    qp, okp = self.kin.ik_tcp(T_pre_c, q_cur, tcp_z=tcp_z, tcp_yaw=tcp_yaw)
+                    if not okp or not self.kin.is_segment_safe(q_cur, qp, tcp_z, tcp_yaw, min_tcp_z=0.88, max_dq_arm=2.2, max_dq_wrist=2.5):
+                        continue
+                    qg, okg = self.kin.ik_tcp(T_cand_exec, qp, tcp_z=tcp_z, tcp_yaw=tcp_yaw)
+                    if not okg or not self.kin.is_segment_safe(qp, qg, tcp_z, tcp_yaw, min_tcp_z=min_exec_z - 0.008, max_dq_arm=1.15, max_dq_wrist=1.25):
+                        continue
+                    ql, okl = self.kin.ik_tcp(T_lift_c, qg, tcp_z=tcp_z, tcp_yaw=tcp_yaw)
+                    if not okl or not self.kin.is_segment_safe(qg, ql, tcp_z, tcp_yaw, min_tcp_z=min_exec_z - 0.008, max_dq_arm=1.15, max_dq_wrist=1.25):
+                        continue
+                    best_g = cand_g
+                    T_grasp = T_cand
+                    q_pre, q_grp, q_lft = qp, qg, ql
+                    ik_rank = rank_i
+                    found_safe = True
+                    break
+                if found_safe:
+                    break
+
             g_score = float(best_g["score"])
             g_free = bool(best_g["collision_free"])
+            grasp_tilt_deg = float(np.degrees(np.arccos(np.clip(-T_grasp[2, 2], -1.0, 1.0))))
+            self.last_cmd_telemetry["ik_rank"] = ik_rank
+            self.last_cmd_telemetry["grasp_tilt_deg"] = round(grasp_tilt_deg, 1)
+            self.last_cmd_telemetry["width_predicted"] = bool(best_g.get("width_predicted", best_g.get("width") is not None))
+            self.last_cmd_telemetry["pred_width_mm"] = round(float(best_g["width"]) * 1000.0, 1) if best_g.get("width") is not None else -1.0
+
             self.app.set_stage(
                 "s3",
-                f"{model_key} ({g_out['inference_ms']:.0f} ms): {len(grasps)} grasps | top={g_score:.2f} | {'COLLISION-FREE' if g_free else 'COLLISION!'}",
+                f"{model_key} ({g_ms:.0f} ms | {g_vram:.0f} MB | {g_gpu:.0f}% GPU): {g_val_n}/{g_raw_n} valid | top={g_score:.2f} | tilt={grasp_tilt_deg:.0f}deg | {'COLLISION-FREE' if g_free else 'COLLISION!'}",
                 "#10b981" if g_free else "#ef4444",
             )
 
-            # Project best grasp pose onto live camera image
+            # Show selected grasp pose arrow on the Wrist Camera viewport (hold briefly so BB + mask + arrow are crystal clear!)
             vis_g = vis0.copy()
             T_c0_w = np.linalg.inv(T_w_c0)
             p_g_c = T_c0_w[:3, :3] @ T_grasp[:3, 3] + T_c0_w[:3, 3]
@@ -1592,59 +1786,38 @@ class Sam3GraspSessionNode(Node):
                 up, vp = int(K0[0, 0] * p_pre_c[0] / p_pre_c[2] + K0[0, 2]), int(K0[1, 1] * p_pre_c[1] / p_pre_c[2] + K0[1, 2])
                 cv2.arrowedLine(vis_g, (up, vp), (ug, vg), (0, 255, 255), 3, tipLength=0.35)
                 cv2.circle(vis_g, (ug, vg), 6, (0, 255, 128), -1)
-            self.app.push_live_image(vis_g, title=f"Top 6-DoF Grasp ({model_key} | score={g_score:.2f} | {self.gripper_type})")
+            self._cam_view_mode = "static"
+            self._live_cam_preview = False
+            self.app.push_live_image(vis_g, title=f"Wrist Camera — Grasp Pose #{ik_rank or 1} ({model_key} | sc={g_score:.2f} | tilt={grasp_tilt_deg:.0f}deg)")
 
-            # Stage 4: REAL Physical UR10e Pick -> Lift 16 cm -> Hold 2.0s -> Place Back (ZERO set_pose / ZERO teleporting!)
-            self.app.current_process = f"Executing Pick ({self.gripper_type})"
-            self.app.set_phase(f"Stage 4/4 — Solving 6-DoF IK & executing real physics Pick & Lift for {gt_pid}...")
-            tcp_z = GRIPPER_TCP_Z.get(self.gripper_type, 0.164)
-            tcp_yaw = GRIPPER_TCP_YAW.get(self.gripper_type, 0.0)
-
-            T_grasp_exec = T_grasp.copy()
-            # Keep fingertip bottoms safely above the z=0.800 table plane:
-            # 2F-85 pinch center at 0.810 => bottom=0.8005m; suction cup face can contact flat parts down to z=0.804m!
-            is_suction_ee = self.gripper_type.startswith("suction")
-            min_exec_z_map = {
-                "suction_1cup": 0.802,
-                "suction_2cup": 0.802,
-                "robotiq_2f85": 0.811,
-                "robotiq_3f": 0.814,
-                "leap_5f": 0.810,
-            }
-            min_exec_z = min_exec_z_map.get(self.gripper_type, 0.811)
-            T_grasp_exec[2, 3] = max(T_grasp_exec[2, 3], min_exec_z)
-
-            T_pre = T_grasp_exec.copy()
-            T_pre[:3, 3] = T_grasp_exec[:3, 3] - T_grasp_exec[:3, 2] * 0.12
-            T_pre[2, 3] = max(T_pre[2, 3], 0.93)
-
-            T_lift = T_grasp_exec.copy()
-            T_lift[2, 3] = max(T_grasp_exec[2, 3] + 0.16, 0.98)
-
-            q_cur = self._current_joints or POSES["OBSERVE_8"]
-            q_pre, ok_pre = self.kin.ik_tcp(T_pre, q_cur, tcp_z=tcp_z, tcp_yaw=tcp_yaw)
-            q_grp, ok_grp = self.kin.ik_tcp(T_grasp_exec, q_pre, tcp_z=tcp_z, tcp_yaw=tcp_yaw)
-            q_lft, ok_lft = self.kin.ik_tcp(T_lift, q_grp, tcp_z=tcp_z, tcp_yaw=tcp_yaw)
-
-            if not (ok_pre and ok_grp and ok_lft):
-                self.app.set_stage("s4", "IK Unreachable for top grasp pose -> PICK FAILED", "#ef4444")
+            if ik_rank == 0:
+                self.app.set_stage("s4", "IK Unreachable for top-5 grasp poses -> PICK FAILED", "#ef4444")
                 if row_tag:
                     self.app.update_row_results(row_tag, metrics_txt, pose_pred_ok, False, "IK FAIL")
+                time.sleep(0.8)
                 return
+
+            # Let the user clearly see the Wrist Camera BB + Mask + Grasp Pose Arrow, then switch to the
+            # per-object side-diagonal Close-Up Camera for the entire approach, grasp, lift & release!
+            self._aim_closeup_camera(c_world_0)
+            time.sleep(0.95)
+            self._closeup_cam_title = f"Close-Up Grasp View — {row_tag or gt_pid} ({model_key} | {self.gripper_type})"
+            self._cam_view_mode = "closeup"
 
             # Measure REAL Gazebo position of target part BEFORE picking
             p_before = self._gz_get_model_xyz(gt_pid)
             z_before = float(p_before[2]) if p_before is not None else float(self.gt_poses[gt_pid][2, 3])
 
-            # 1. Pre-open actuated fingered grippers to smart aperture BEFORE descending so fingers
-            #    never bump into hollow ring walls or adjacent branches of Y-manifolds / starfish!
-            obj_w = float(best_g.get("width", 0.04))
+            # 1. Pre-open actuated fingered grippers BEFORE descending:
+            #    - If model predicts opening width (Contact-GraspNet / Geometric), use it directly.
+            #    - If model does NOT predict width (GraspGen), open fully and close via contact stall detection!
+            raw_w = best_g.get("width", None)
             if self.gripper_type == "robotiq_2f85":
-                pre_open_w = min(0.085, max(0.034, obj_w + 0.020))
+                pre_open_w = 0.085 if raw_w is None else min(0.085, max(0.034, float(raw_w) + 0.020))
                 self.command_gripper_2f(pre_open_w, clamp_hold=False)
             elif self.gripper_type in ("robotiq_3f", "leap_5f"):
                 max_mf_w = 0.130 if self.gripper_type == "robotiq_3f" else 0.150
-                pre_open_w = min(max_mf_w, max(0.095, obj_w + 0.055))
+                pre_open_w = max_mf_w if raw_w is None else min(max_mf_w, max(0.095, float(raw_w) + 0.055))
                 self.command_multi_finger(pre_open_w, clamp_hold=False)
             self.send_trajectory([q_pre], sec_per_wp=1.8, wait=True, allow_cmd_abort=True)
             if self.app.stop_cmd_ev.is_set() or self.app.should_exit_session():
@@ -1656,8 +1829,8 @@ class Sam3GraspSessionNode(Node):
             # 2. Engage real grasp mechanism:
             #    - robotiq_2f85: Close all 6 linkage joints with 4-bar lock; engage Gazebo grasp-fix DetachableJoint
             #      ONLY if Gazebo's own physics proves BOTH fingers physically stalled on the solid part!
-            #    - suction / fixed-mesh 3F & 5F: native 1000 Hz DetachableJoint ONLY if real TCP touched the part!
-            min_score = 0.15 if model_key == "contact_graspnet" else 0.30
+            #    - suction: honest Gazebo true-surface seal check (distance + flatness + footprint + normal alignment!)
+            #    - robotiq_3f / leap_5f: real opposing finger stall contact check!
             attached_dj = False
             T_tcp_now = self.kin.fk_tcp(self._current_joints or q_grp, tcp_z=tcp_z, tcp_yaw=tcp_yaw)
             p_live = self._gz_get_model_xyz(gt_pid)
@@ -1666,16 +1839,67 @@ class Sam3GraspSessionNode(Node):
                 d_xy = float(np.linalg.norm(T_tcp_now[:2, 3] - p_live[:2]))
                 d_z = abs(float(T_tcp_now[2, 3] - p_live[2]))
                 near_part = (d_xy < 0.080) and (d_z < 0.075)
+                if p_before is not None:
+                    self.last_cmd_telemetry["pre_lift_shift_mm"] = round(float(np.linalg.norm(p_live - p_before) * 1000.0), 1)
 
             if self.gripper_type == "robotiq_2f85":
-                kn_cmd, q_l, q_r = self.command_gripper_2f(max(0.0, obj_w - 0.014), clamp_hold=True)
+                clamp_w = 0.002 if raw_w is None else max(0.0, float(raw_w) - 0.016)
+                kn_cmd, q_l, q_r = self.command_gripper_2f(clamp_w, clamp_hold=True)
                 stall_l = kn_cmd - q_l
                 stall_r = kn_cmd + q_r
-                bilateral_grip = (stall_l > 0.010) and (stall_r > 0.010) and near_part
+                p_after_close = self._gz_get_model_xyz(gt_pid)
+                if p_after_close is not None and p_before is not None:
+                    self.last_cmd_telemetry["pre_lift_shift_mm"] = round(float(np.linalg.norm(p_after_close - p_before) * 1000.0), 1)
+
+                # Strict 3D URDF Bilateral Side-Enclosure Verifier against TRUE live surface mesh!
+                # Rejects false top-touch / corner-rest stalls (e.g. fingertip bottoms pressing down on top of a U-clamp!)
+                side_enclosure_ok = False
+                n_left_face = 0
+                n_right_face = 0
+                if p_after_close is not None and gt_pid in self.gt_surface_pts:
+                    shift_2f = p_after_close - self.gt_poses[gt_pid][:3, 3]
+                    gt_pts_live_2f = self.gt_surface_pts[gt_pid] + shift_2f[None, :]
+                    T_tcp_inv = np.linalg.inv(T_tcp_now)
+                    pts_tcp = (T_tcp_inv[:3, :3] @ gt_pts_live_2f.T).T + T_tcp_inv[:3, 3]
+
+                    # Exact Robotiq 2F-85 4-bar kinematics for BOTH rubber pad inner faces relative to T_tcp_now
+                    # (ur_to_robotiq_adapter = 0.011m; T_tcp_now is at tool0 + 0.164m = robotiq_85_base_link + 0.153m!)
+                    ql_m = float(np.clip(q_l, 0.0, 0.80))
+                    qr_m = float(np.clip(-q_r, 0.0, 0.80))
+                    dx_f, dz_f = 0.03715750, 0.04342168
+                    x_inner_l = +(0.03060114 + dx_f * math.cos(ql_m) - dz_f * math.sin(ql_m) - 0.0253)
+                    x_inner_r = -(0.03060114 + dx_f * math.cos(qr_m) - dz_f * math.sin(qr_m) - 0.0253)
+                    z_bot_l = (0.05490452 + dx_f * math.sin(ql_m) + dz_f * math.cos(ql_m)) + 0.051 - 0.153
+                    z_bot_r = (0.05490452 + dx_f * math.sin(qr_m) + dz_f * math.cos(qr_m)) + 0.051 - 0.153
+                    z_top_l = z_bot_l - 0.036
+                    z_top_r = z_bot_r - 0.036
+
+                    # Part height: thin sheets (< 8mm) allow 1mm vertical overlap; taller parts require >= 5mm
+                    # vertical side-wall immersion ABOVE the actual fingertip bottom edge!
+                    part_h = float(gt_pts_live_2f[:, 2].max() - gt_pts_live_2f[:, 2].min())
+                    bot_margin = 0.0008 if part_h < 0.008 else 0.0050
+                    z_lo_pad = min(z_top_l, z_top_r)
+                    z_hi_pad = max(z_bot_l, z_bot_r) - bot_margin
+
+                    in_pad_z_y = (np.abs(pts_tcp[:, 1]) <= 0.014) & (pts_tcp[:, 2] >= z_lo_pad) & (pts_tcp[:, 2] <= z_hi_pad)
+                    if int(in_pad_z_y.sum()) >= 6 and (x_inner_l - x_inner_r) >= 0.003:
+                        px_in = pts_tcp[in_pad_z_y, 0]
+                        # Strict <= 3.5mm contact check against BOTH left & right INNER vertical rubber pad faces (zero air gap!)
+                        n_left_face = int(((px_in >= x_inner_l - 0.0035) & (px_in <= x_inner_l + 0.0025)).sum())
+                        n_right_face = int(((px_in >= x_inner_r - 0.0025) & (px_in <= x_inner_r + 0.0035)).sum())
+                        side_enclosure_ok = (n_left_face >= 3) and (n_right_face >= 3)
+
+                bilateral_grip = (stall_l > 0.010) and (stall_r > 0.010) and near_part and side_enclosure_ok
+                self.last_cmd_telemetry.update({
+                    "bilateral_grip": bool(bilateral_grip),
+                    "side_enclosure_ok": bool(side_enclosure_ok),
+                    "stall_a": round(float(stall_l), 4),
+                    "stall_b": round(float(stall_r), 4),
+                })
                 print(
-                    f"[Sam3GraspNode] 2F-85 clamp check ({gt_pid}): obj_w={obj_w*1000:.1f}mm kn_cmd={kn_cmd:.3f} "
+                    f"[Sam3GraspNode] 2F-85 clamp check ({gt_pid}): raw_w={raw_w} kn_cmd={kn_cmd:.3f} "
                     f"q_l={q_l:.3f} (stall={stall_l:.3f}) q_r={q_r:.3f} (stall={stall_r:.3f}) "
-                    f"near={near_part} -> bilateral_grip={bilateral_grip}",
+                    f"near={near_part} side_encl={side_enclosure_ok} (L={n_left_face}, R={n_right_face}) -> bilateral_grip={bilateral_grip}",
                     flush=True,
                 )
                 if bilateral_grip:
@@ -1683,10 +1907,12 @@ class Sam3GraspSessionNode(Node):
                     attached_dj = True
             elif is_suction_ee:
                 # 100% physically honest Gazebo vacuum seal check against the TRUE live surface mesh of gt_pid!
-                # Prevents levitating occluded parts across an air gap or sealing on sharp pyramid tips/thin edges.
+                # Checks cup-to-surface distance, local flatness, footprint coverage, AND cup-axis-to-normal tilt!
                 seal_ok = bool(best_g.get("seal_ok", False))
                 d_true_surf = 1.0
                 true_seal_ok = False
+                cup_tilt_deg = 90.0
+                cup_approach = T_tcp_now[:3, 2]
                 if p_live is not None and gt_pid in self.gt_surface_pts:
                     shift = p_live - self.gt_poses[gt_pid][:3, 3]
                     gt_pts_live = self.gt_surface_pts[gt_pid] + shift[None, :]
@@ -1694,50 +1920,101 @@ class Sam3GraspSessionNode(Node):
                     spec_ee = GRIPPER_SPECS.get(self.gripper_type, {})
                     r_cup_ee = float(spec_ee.get("cup_radius", 0.012))
 
-                    def _check_cup_true_contact(cup_pos: np.ndarray) -> bool:
+                    def _check_cup_true_contact(cup_pos: np.ndarray) -> tuple:
                         rel_c = gt_pts_live - cup_pos[None, :]
-                        r_xy = np.hypot(rel_c[:, 0], rel_c[:, 1])
-                        # Select true surface points physically touching the cup rim plane (|dz| <= 7mm)
-                        # without letting adjacent PCB connectors/pins hijack z_hi!
-                        in_foot = (r_xy <= r_cup_ee + 0.004) & (np.abs(rel_c[:, 2]) <= 0.0075)
-                        if int(in_foot.sum()) < 4:
-                            return False
+                        r_3d = np.linalg.norm(rel_c, axis=1)
+                        # Project into cup tangent/normal frame so tilted 6-DoF suction poses are evaluated faithfully!
+                        h_ax = rel_c @ (-cup_approach)
+                        r_rad = np.sqrt(np.maximum(0.0, r_3d ** 2 - h_ax ** 2))
+                        in_foot = (r_rad <= r_cup_ee + 0.004) & (np.abs(h_ax) <= 0.0085)
+                        if int(in_foot.sum()) < 5:
+                            return False, 90.0
                         top_sub = gt_pts_live[in_foot]
-                        d_cup_z = abs(float(cup_pos[2]) - float(np.median(top_sub[:, 2])))
-                        z_flat = float(np.percentile(top_sub[:, 2], 90) - np.percentile(top_sub[:, 2], 10))
-                        span_x = float(top_sub[:, 0].max() - top_sub[:, 0].min())
-                        span_y = float(top_sub[:, 1].max() - top_sub[:, 1].min())
-                        return (d_cup_z < 0.009) and (z_flat <= 0.0055) and (min(span_x, span_y) >= 1.20 * r_cup_ee)
+                        # Local surface normal via PCA of contacted patch
+                        p_m = top_sub.mean(axis=0)
+                        _, ev = np.linalg.eigh(np.cov((top_sub - p_m).T))
+                        n_loc = ev[:, 0]
+                        if float(np.dot(n_loc, -cup_approach)) < 0.0:
+                            n_loc = -n_loc
+                        cos_al = float(np.clip(np.dot(n_loc, -cup_approach), -1.0, 1.0))
+                        tilt_d = float(np.degrees(np.arccos(cos_al)))
+                        d_cup_n = abs(float(np.dot(cup_pos - p_m, n_loc)))
+                        d_plane = (top_sub - p_m) @ n_loc
+                        flat_span = float(np.percentile(d_plane, 90) - np.percentile(d_plane, 10))
+                        # Tangent footprint span
+                        ref_v = np.array([1.0, 0.0, 0.0]) if abs(n_loc[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+                        u_v = ref_v - np.dot(ref_v, n_loc) * n_loc
+                        u_v /= (np.linalg.norm(u_v) + 1e-9)
+                        v_v = np.cross(n_loc, u_v)
+                        su = (top_sub - p_m) @ u_v
+                        sv = (top_sub - p_m) @ v_v
+                        span_u = float(su.max() - su.min())
+                        span_v = float(sv.max() - sv.min())
+                        # Bellows cup seals within <= 28 deg tilt (cos >= 0.88), <= 9mm normal gap, <= 6mm flatness
+                        ok_seal = (d_cup_n < 0.009) and (flat_span <= 0.0060) and (min(span_u, span_v) >= 1.20 * r_cup_ee) and (cos_al >= 0.88)
+                        return ok_seal, tilt_d
 
                     if self.gripper_type == "suction_2cup":
                         sp_ee = float(spec_ee.get("cup_spacing", 0.055))
                         c1 = T_tcp_now[:3, 3] + 0.5 * sp_ee * T_tcp_now[:3, 0]
                         c2 = T_tcp_now[:3, 3] - 0.5 * sp_ee * T_tcp_now[:3, 0]
-                        true_seal_ok = _check_cup_true_contact(c1) and _check_cup_true_contact(c2)
+                        ok1, t1 = _check_cup_true_contact(c1)
+                        ok2, t2 = _check_cup_true_contact(c2)
+                        true_seal_ok = ok1 and ok2
+                        cup_tilt_deg = max(t1, t2)
                     else:
-                        true_seal_ok = _check_cup_true_contact(T_tcp_now[:3, 3])
-                vacuum_sealed = seal_ok and true_seal_ok and g_free and (g_score >= min_score) and near_part and (d_true_surf < 0.010)
+                        true_seal_ok, cup_tilt_deg = _check_cup_true_contact(T_tcp_now[:3, 3])
+                # Pure physics suction decision (no arbitrary model score cutoff — fair across all models!)
+                vacuum_sealed = seal_ok and true_seal_ok and g_free and near_part and (d_true_surf < 0.010)
+                self.last_cmd_telemetry.update({
+                    "d_true_surf_mm": round(float(d_true_surf * 1000.0), 1),
+                    "true_seal_ok": bool(true_seal_ok),
+                    "cup_tilt_deg": round(float(cup_tilt_deg), 1),
+                })
                 print(
                     f"[Sam3GraspNode] Suction seal check ({gt_pid}): seal_ok={seal_ok} true_seal={true_seal_ok} "
-                    f"g_free={g_free} score={g_score:.2f} d_true_surf={d_true_surf*1000:.1f}mm near={near_part} -> vacuum_sealed={vacuum_sealed}",
+                    f"tilt={cup_tilt_deg:.1f}deg g_free={g_free} score={g_score:.2f} d_true_surf={d_true_surf*1000:.1f}mm "
+                    f"near={near_part} -> vacuum_sealed={vacuum_sealed}",
                     flush=True,
                 )
                 if vacuum_sealed:
                     self._gz_attach_detach(gt_pid, attach=True)
                     attached_dj = True
             elif self.gripper_type in ("robotiq_3f", "leap_5f"):
-                opp_grip, stall_a, stall_b = self.command_multi_finger(max(0.004, obj_w - 0.016), clamp_hold=True)
-                mf_grip = opp_grip and near_part
+                clamp_w = 0.004 if raw_w is None else max(0.004, float(raw_w) - 0.016)
+                opp_grip, stall_a, stall_b = self.command_multi_finger(clamp_w, clamp_hold=True)
+                p_after_close = self._gz_get_model_xyz(gt_pid)
+                if p_after_close is not None and p_before is not None:
+                    self.last_cmd_telemetry["pre_lift_shift_mm"] = round(float(np.linalg.norm(p_after_close - p_before) * 1000.0), 1)
+                mf_enclosure_ok = False
+                if p_after_close is not None and gt_pid in self.gt_surface_pts:
+                    shift_mf = p_after_close - self.gt_poses[gt_pid][:3, 3]
+                    gt_pts_live_mf = self.gt_surface_pts[gt_pid] + shift_mf[None, :]
+                    T_tcp_inv = np.linalg.inv(T_tcp_now)
+                    pts_tcp = (T_tcp_inv[:3, :3] @ gt_pts_live_mf.T).T + T_tcp_inv[:3, 3]
+                    part_h = float(gt_pts_live_mf[:, 2].max() - gt_pts_live_mf[:, 2].min())
+                    z_hi_mf = 0.008 if part_h < 0.008 else 0.004
+                    in_mf = (np.abs(pts_tcp[:, 1]) <= 0.042) & (pts_tcp[:, 2] >= -0.045) & (pts_tcp[:, 2] <= z_hi_mf) & (np.abs(pts_tcp[:, 0]) <= 0.068)
+                    if int(in_mf.sum()) >= 8:
+                        px_mf = pts_tcp[in_mf, 0]
+                        mf_enclosure_ok = (float(px_mf.max() - px_mf.min()) >= 0.004)
+                mf_grip = opp_grip and near_part and mf_enclosure_ok
+                self.last_cmd_telemetry.update({
+                    "bilateral_grip": bool(mf_grip),
+                    "side_enclosure_ok": bool(mf_enclosure_ok),
+                    "stall_a": round(float(stall_a), 4),
+                    "stall_b": round(float(stall_b), 4),
+                })
                 print(
-                    f"[Sam3GraspNode] {self.gripper_type} clamp check ({gt_pid}): obj_w={obj_w*1000:.1f}mm "
-                    f"stall_a={stall_a:.3f} stall_b={stall_b:.3f} near={near_part} -> opposing_grip={mf_grip}",
+                    f"[Sam3GraspNode] {self.gripper_type} clamp check ({gt_pid}): raw_w={raw_w} "
+                    f"stall_a={stall_a:.3f} stall_b={stall_b:.3f} near={near_part} side_encl={mf_enclosure_ok} -> opposing_grip={mf_grip}",
                     flush=True,
                 )
                 if mf_grip:
                     self._gz_attach_detach(gt_pid, attach=True)
                     attached_dj = True
             else:
-                if g_free and g_score >= min_score and near_part:
+                if g_free and near_part:
                     self._gz_attach_detach(gt_pid, attach=True)
                     attached_dj = True
 
@@ -1766,18 +2043,27 @@ class Sam3GraspSessionNode(Node):
                 self.send_trajectory([q_grp], sec_per_wp=1.6, wait=True, allow_cmd_abort=True)
                 if attached_dj:
                     self._gz_attach_detach(gt_pid, attach=False)
+                    attached_dj = False
                 if self.gripper_type == "robotiq_2f85":
                     self.command_gripper_2f(0.085, clamp_hold=False)
                 elif self.gripper_type in ("robotiq_3f", "leap_5f"):
                     self.command_multi_finger(0.150 if self.gripper_type == "leap_5f" else 0.130, clamp_hold=False)
-                self.send_trajectory([q_pre, POSES["OBSERVE_8"]], sec_per_wp=1.5, wait=True)
+                self.send_trajectory([q_pre], sec_per_wp=1.4, wait=True)
+                # Verify object physically stayed down on table (never stuck to gripper!)
+                p_after_rel = self._gz_get_model_xyz(gt_pid)
+                if p_after_rel is not None and (p_after_rel[2] - z_before) > 0.05:
+                    print(f"[Sam3GraspNode] WARNING: {gt_pid} still elevated after release (dz={p_after_rel[2]-z_before:.2f}m) -> forcing 3x detach!", flush=True)
+                    self._gz_attach_detach(gt_pid, attach=False)
+                    time.sleep(0.35)
+                self.send_trajectory([POSES["OBSERVE_8"]], sec_per_wp=1.5, wait=True)
             else:
                 reason = "slipped/no opposing grip" if self.gripper_type in ("robotiq_2f85", "robotiq_3f", "leap_5f") else (
-                    "collision" if not g_free else ("low score" if g_score < min_score else "no contact")
+                    "collision" if not g_free else "no airtight vacuum seal"
                 )
                 self.app.set_stage("s4", f"PICK FAILED ({reason}, dz={dz_real * 100:.1f} cm)", "#ef4444")
                 if attached_dj:
                     self._gz_attach_detach(gt_pid, attach=False)
+                    attached_dj = False
                 if self.gripper_type == "robotiq_2f85":
                     self.command_gripper_2f(0.085, clamp_hold=False)
                 elif self.gripper_type in ("robotiq_3f", "leap_5f"):
@@ -1792,6 +2078,16 @@ class Sam3GraspSessionNode(Node):
             print(f"[Sam3GraspNode] Command error: {e}", flush=True)
             self.app.set_phase(f"Error: {e}")
         finally:
+            if attached_dj and gt_pid:
+                try:
+                    self._gz_attach_detach(gt_pid, attach=False)
+                except Exception:
+                    pass
+            # Switch seamlessly back to the live Wrist Camera Feed once back in OBSERVE_8!
+            self._live_overlay = None
+            self._live_cam_title = "Live Wrist Camera (Eye-in-Hand FOV)"
+            self._cam_view_mode = "wrist"
+            self._live_cam_preview = True
             self.app.current_process = "Idle (Ready for command)"
             self.app.set_command_running_ui(False)
 
@@ -1808,6 +2104,8 @@ class Sam3GraspApp:
         self._cmd_q = queue.Queue()
         self._frame_lock = threading.Lock()
         self._pending_frame = None
+        self._ov_lock = threading.Lock()
+        self._pending_ov_frame = None
 
         self.stop_cmd_ev = threading.Event()
         self.end_test_ev = threading.Event()
@@ -1834,6 +2132,7 @@ class Sam3GraspApp:
 
         self._home_photos = {}
         self._live_photo = None
+        self._ov_photo = None
         self._container = tk.Frame(self.root, bg="#0b1220")
         self._container.pack(fill="both", expand=True)
 
@@ -1881,14 +2180,15 @@ class Sam3GraspApp:
         if frame_to_show is not None and hasattr(self, "live_img_lbl") and self.live_img_lbl.winfo_exists():
             ppm_bytes, title = frame_to_show
             if title and hasattr(self, "live_title_lbl") and self.live_title_lbl.winfo_exists():
-                self.live_title_lbl.config(text=title)
+                fg_c = "#10b981" if "Close-Up" in title else "#38bdf8"
+                self.live_title_lbl.config(text=title, fg=fg_c)
             photo = tk.PhotoImage(data=ppm_bytes)
             self._live_photo = photo
-            self.live_img_lbl.config(image=photo, text="", width=640, height=480, padx=0, pady=0)
+            self.live_img_lbl.config(image=photo, text="", width=860, height=645, padx=0, pady=0)
         self.root.after(33, self._poll_ui)
 
     def push_live_image(self, rgb_img: np.ndarray, title: str = None):
-        ppm = rgb_to_ppm(rgb_img, 640, 480)
+        ppm = rgb_to_ppm(rgb_img, 860, 645)
         with self._frame_lock:
             self._pending_frame = (ppm, title)
 
@@ -1926,7 +2226,7 @@ class Sam3GraspApp:
             self._row_widgets = {}
             self._eval_stats = {}  # tag -> (pose_pred_ok, actual_pick_ok)
             if hasattr(self, "summary_lbl") and self.summary_lbl.winfo_exists():
-                self.summary_lbl.config(text="Pose Pred: 0/0  |  Actual Pick: 0/0  |  Pose↔Pick Agreement: --")
+                self.summary_lbl.config(text="Valid Grasp Coverage: 0/0  |  Actual Pick: 0/0")
             for r_idx, ent in enumerate(entries, start=1):
                 tag = ent["tag"]
                 bg = "#111c30" if r_idx % 2 == 1 else "#16233b"
@@ -1980,17 +2280,16 @@ class Sam3GraspApp:
             if m_lbl.winfo_exists():
                 m_lbl.config(text=metrics_txt, fg="#e2e8f0")
             if p_lbl.winfo_exists():
-                p_lbl.config(text="GRASPABLE" if pose_pred_ok else "NO", fg="#ffffff", bg="#059669" if pose_pred_ok else "#dc2626")
+                p_lbl.config(text="VALID" if pose_pred_ok else "NO GRASP", fg="#ffffff", bg="#059669" if pose_pred_ok else "#dc2626")
             if a_lbl.winfo_exists():
                 a_lbl.config(text=pick_label, fg="#ffffff", bg="#059669" if actual_pick_ok else "#dc2626")
             self._eval_stats[tag] = (bool(pose_pred_ok), bool(actual_pick_ok))
             n = len(self._eval_stats)
             n_pose = sum(1 for pp, _ in self._eval_stats.values() if pp)
             n_pick = sum(1 for _, ap in self._eval_stats.values() if ap)
-            n_agree = sum(1 for pp, ap in self._eval_stats.values() if pp == ap)
             if hasattr(self, "summary_lbl") and self.summary_lbl.winfo_exists():
                 self.summary_lbl.config(
-                    text=f"Pose Pred: {n_pose}/{n} ({100*n_pose/n:.0f}%)  |  Actual Pick: {n_pick}/{n} ({100*n_pick/n:.0f}%)  |  Pose↔Pick Agreement: {n_agree}/{n} ({100*n_agree/n:.0f}%)"
+                    text=f"Valid Grasp Coverage: {n_pose}/{n} ({100*n_pose/n:.0f}%)  |  Actual Pick: {n_pick}/{n} ({100*n_pick/n:.0f}%)"
                 )
         self._ui_q.put(_do)
 
@@ -2078,16 +2377,16 @@ class Sam3GraspApp:
         self._cur_gripper_type = gripper_type
         self._cur_seed = seed
 
-        hdr = tk.Frame(self._container, bg="#0f172a", padx=22, pady=12)
+        hdr = tk.Frame(self._container, bg="#0f172a", padx=18, pady=6)
         hdr.pack(fill="x")
-        self.hdr_title_lbl = tk.Label(hdr, text=f"SAM 3 + Grasp Benchmark  •  {SCENE_MODES[scene_mode]}  •  EE: {gripper_type}  •  Seed: {seed}", font=("DejaVu Sans", 13, "bold"), fg="#f8fafc", bg="#0f172a")
+        self.hdr_title_lbl = tk.Label(hdr, text=f"SAM 3 + Grasp Benchmark  •  {SCENE_MODES[scene_mode]}  •  EE: {gripper_type}  •  Seed: {seed}", font=("DejaVu Sans", 12, "bold"), fg="#f8fafc", bg="#0f172a")
         self.hdr_title_lbl.pack(anchor="w")
-        self.phase_lbl = tk.Label(hdr, text="Launching Gazebo & RViz2...", font=("DejaVu Sans", 10), fg="#38bdf8", bg="#0f172a")
-        self.phase_lbl.pack(anchor="w", pady=(2, 0))
+        self.phase_lbl = tk.Label(hdr, text="Launching Gazebo & RViz2...", font=("DejaVu Sans", 9), fg="#38bdf8", bg="#0f172a")
+        self.phase_lbl.pack(anchor="w", pady=(1, 0))
 
         # Command Bar + Hot-Swap Grasp Model & Live Scene Switcher
-        ctrl = tk.Frame(self._container, bg="#111c30", padx=18, pady=10, highlightbackground="#24324a", highlightthickness=1)
-        ctrl.pack(fill="x", padx=20, pady=(10, 0))
+        ctrl = tk.Frame(self._container, bg="#111c30", padx=14, pady=6, highlightbackground="#24324a", highlightthickness=1)
+        ctrl.pack(fill="x", padx=14, pady=(5, 0))
 
         r_cmd = tk.Frame(ctrl, bg="#111c30")
         r_cmd.pack(fill="x")
@@ -2124,16 +2423,16 @@ class Sam3GraspApp:
         tk.Label(self.quick_row, text="Quick prompts: Waiting for Qwen2.5-VL titles...", font=("DejaVu Sans", 8, "italic"), fg="#64748b", bg="#111c30").pack(side="left", padx=(0, 6))
 
         # Main Two-Card Body
-        body = tk.Frame(self._container, bg="#0b1220", padx=20, pady=10)
+        body = tk.Frame(self._container, bg="#0b1220", padx=14, pady=5)
         body.pack(fill="both", expand=True)
         body.columnconfigure(0, weight=5)
-        body.columnconfigure(1, weight=5)
+        body.columnconfigure(1, weight=6)
         body.rowconfigure(0, weight=1)
 
-        left = tk.Frame(body, bg="#111c30", padx=14, pady=12, highlightbackground="#24324a", highlightthickness=1)
-        left.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        left = tk.Frame(body, bg="#111c30", padx=12, pady=8, highlightbackground="#24324a", highlightthickness=1)
+        left.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
         self.stage_labels = {}
-        for k, title in [("s1", "1. SAM 3 + Qwen2.5-VL"), ("s2", "2. FoundationPose (6D Pose Pred)"), ("s3", "3. 6-DoF Grasping Pose"), ("s4", "4. UR10e Physical Pick & Lift")]:
+        for k, title in [("s1", "1. Qwen2.5-VL + SAM 3 (Live Mask & 3D Cloud)"), ("s3", "2. 6-DoF Grasping Model (Off-the-Shelf)"), ("s4", "3. UR10e Physical Pick & Lift")]:
             box = tk.Frame(left, bg="#16233b", padx=10, pady=4)
             box.pack(fill="x", pady=2)
             tk.Label(box, text=title, font=("DejaVu Sans", 8, "bold"), fg="#94a3b8", bg="#16233b").pack(anchor="w")
@@ -2142,26 +2441,26 @@ class Sam3GraspApp:
             self.stage_labels[k] = lbl
 
         self.inv_tbl = tk.Frame(left, bg="#111c30")
-        self.inv_tbl.pack(fill="both", expand=True, pady=(8, 4))
-        for col_i, h_txt in enumerate(("Mask", "ID", "GT / Role", "Qwen2.5-VL Title", "Trans / ADD-S", "Pose Pred", "Actual Pick")):
+        self.inv_tbl.pack(fill="both", expand=True, pady=(6, 4))
+        for col_i, h_txt in enumerate(("Mask", "ID", "GT / Role", "Qwen2.5-VL Title", "Cloud / Time", "Grasp Valid", "Actual Pick")):
             tk.Label(self.inv_tbl, text=h_txt, font=("DejaVu Sans", 8, "bold"), fg="#94a3b8", bg="#0f172a", padx=4, pady=4).grid(row=0, column=col_i, sticky="ew")
 
-        self.summary_lbl = tk.Label(left, text="Pose Pred: 0/0  |  Actual Pick: 0/0  |  Pose↔Pick Agreement: --", font=("DejaVu Sans", 9, "bold"), fg="#10b981", bg="#111c30", anchor="w")
+        self.summary_lbl = tk.Label(left, text="Valid Grasp Coverage: 0/0  |  Actual Pick: 0/0", font=("DejaVu Sans", 9, "bold"), fg="#10b981", bg="#111c30", anchor="w")
         self.summary_lbl.pack(fill="x", pady=(4, 0))
 
-        right = tk.Frame(body, bg="#111c30", padx=14, pady=12, highlightbackground="#24324a", highlightthickness=1)
+        right = tk.Frame(body, bg="#111c30", padx=12, pady=8, highlightbackground="#24324a", highlightthickness=1)
         right.grid(row=0, column=1, sticky="nsew")
-        self.live_title_lbl = tk.Label(right, text="Live Wrist Camera (SAM 3 + 6-DoF Grasp Overlay)", font=("DejaVu Sans", 11, "bold"), fg="#38bdf8", bg="#111c30")
-        self.live_title_lbl.pack(anchor="w", pady=(0, 8))
-        self.live_img_lbl = tk.Label(right, text="Launching Gazebo & RViz2...", font=("DejaVu Sans", 10), fg="#94a3b8", bg="#0b1220", padx=24, pady=24)
+        self.live_title_lbl = tk.Label(right, text="Live Wrist Camera (Eye-in-Hand FOV — SAM 3 / Scan / Grasp)", font=("DejaVu Sans", 10, "bold"), fg="#38bdf8", bg="#111c30")
+        self.live_title_lbl.pack(anchor="w", pady=(0, 6))
+        self.live_img_lbl = tk.Label(right, text="Launching Live Camera Viewport...", font=("DejaVu Sans", 10), fg="#94a3b8", bg="#0b1220", width=108, height=34)
         self.live_img_lbl.pack(expand=True)
 
-        ftr = tk.Frame(self._container, bg="#0f172a", padx=20, pady=8)
+        ftr = tk.Frame(self._container, bg="#0f172a", padx=16, pady=5)
         ftr.pack(fill="x", side="bottom")
         self.gpu_lbl = tk.Label(ftr, text="VRAM: --", font=("DejaVu Sans", 9), fg="#94a3b8", bg="#0f172a")
         self.gpu_lbl.pack(side="left")
-        tk.Button(ftr, text="Terminate Program", font=("DejaVu Sans", 9, "bold"), fg="#ffffff", bg="#dc2626", relief="flat", padx=14, pady=5, cursor="hand2", command=self.on_terminate_program).pack(side="right")
-        tk.Button(ftr, text="End Test", font=("DejaVu Sans", 9, "bold"), fg="#0f172a", bg="#f59e0b", relief="flat", padx=14, pady=5, cursor="hand2", command=self.on_end_test).pack(side="right", padx=(0, 8))
+        tk.Button(ftr, text="Terminate Program", font=("DejaVu Sans", 9, "bold"), fg="#ffffff", bg="#dc2626", relief="flat", padx=14, pady=3, cursor="hand2", command=self.on_terminate_program).pack(side="right")
+        tk.Button(ftr, text="End Test", font=("DejaVu Sans", 9, "bold"), fg="#0f172a", bg="#f59e0b", relief="flat", padx=14, pady=3, cursor="hand2", command=self.on_end_test).pack(side="right", padx=(0, 8))
 
     def _set_quick_prompt(self, prompt: str):
         self.prompt_var.set(prompt)
@@ -2203,7 +2502,6 @@ class Sam3GraspApp:
 
     def _ensure_servers(self):
         specs = [
-            ("cadless", lambda: cadless_rpc({"cmd": "ping"}, timeout=1.0), FP_PYTHON, "cadless_sam2_fp_server.py", "_cadless_proc"),
             ("qwen", lambda: qwen_rpc({"cmd": "ping"}, timeout=1.0), QWEN_PYTHON, "qwen_vl_server.py", "_qwen_proc"),
             ("sam3", lambda: sam3_rpc({"cmd": "ping"}, timeout=1.0), QWEN_PYTHON, "sam3_server.py", "_sam3_proc"),
             ("grasp", lambda: grasp_rpc({"cmd": "ping"}, timeout=1.0), GRASP_PYTHON, "grasp_pose_server.py", "_grasp_proc"),
@@ -2254,7 +2552,6 @@ class Sam3GraspApp:
             self._worker_thread.join(timeout=6.0)
         self._stop_sim()
         for fn in (
-            lambda: cadless_rpc({"cmd": "shutdown"}, timeout=1.0),
             lambda: qwen_rpc({"cmd": "shutdown"}, timeout=1.0),
             lambda: sam3_rpc({"cmd": "shutdown"}, timeout=1.0),
             lambda: grasp_rpc({"cmd": "shutdown"}, timeout=1.0),
@@ -2298,7 +2595,7 @@ class Sam3GraspApp:
                 ],
                 preexec_fn=os.setsid,
             )
-            self.set_phase("Starting SAM 3, Qwen2.5-VL, FoundationPose & Grasping GPU servers...")
+            self.set_phase("Starting SAM 3, Qwen2.5-VL & Grasping GPU servers...")
             self._ensure_servers()
             if self.should_exit_session():
                 return

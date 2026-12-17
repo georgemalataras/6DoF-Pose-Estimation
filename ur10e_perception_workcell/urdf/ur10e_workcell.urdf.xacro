@@ -428,21 +428,21 @@
       <implicitSpringDamper>true</implicitSpringDamper>
     </gazebo>
 
-    <!-- High friction on fingertip pads so grasped objects do not slip -->
+    <!-- Realistic silicone rubber friction on fingertip pads (grips firmly under pinch, releases cleanly without superglue snagging) -->
     <gazebo reference="robotiq_85_left_finger_tip_link">
-      <mu1>100.0</mu1>
-      <mu2>100.0</mu2>
+      <mu1>3.0</mu1>
+      <mu2>3.0</mu2>
       <kp>1000000.0</kp>
       <kd>1.0</kd>
-      <minDepth>0.002</minDepth>
+      <minDepth>0.0005</minDepth>
       <maxVel>0.0</maxVel>
     </gazebo>
     <gazebo reference="robotiq_85_right_finger_tip_link">
-      <mu1>100.0</mu1>
-      <mu2>100.0</mu2>
+      <mu1>3.0</mu1>
+      <mu2>3.0</mu2>
       <kp>1000000.0</kp>
       <kd>1.0</kd>
-      <minDepth>0.002</minDepth>
+      <minDepth>0.0005</minDepth>
       <maxVel>0.0</maxVel>
     </gazebo>
     </xacro:if>
