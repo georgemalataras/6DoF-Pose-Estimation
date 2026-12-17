@@ -124,46 +124,46 @@
     <xacro:ur10e_suction_2cup prefix="$(arg tf_prefix)" parent="$(arg tf_prefix)tool0"/>
   </xacro:if>
 
-  <!-- Eye-in-Hand Camera Bracket attached flush to tool0 (authentic gkouvas CAD bracket + compact FOV riser):
-       keeps the RGB-D camera at xyz=(0.135, 0, 0.068) — 84-130mm BEHIND every end-effector tip AND
-       100% OUTSIDE the camera FOV for all 5 end-effectors (2F-85, 3F, SVH 5F, EPick 1-Cup, VGC10 2-Cup)! -->
+  <!-- Custom One-Piece Machined Aluminum Eye-in-Hand Camera Mount on tool0:
+       places wrist_camera_link at xyz=(0.135, 0, 0.068) — 84-130mm BEHIND every end-effector tip
+       AND 100% OUTSIDE the camera FOV for all 5 end-effectors (2F-85, 3F, SVH 5F, EPick, VGC10)! -->
   <link name="$(arg tf_prefix)camera_bracket_link">
+    <!-- ISO-50 wrist flange collar -->
     <visual>
-      <origin xyz="0 0 0" rpy="0 -1.570796 1.570796"/>
-      <geometry>
-        <mesh filename="package://ur10e_perception_workcell/meshes/camera_bracket.stl" scale="0.001 0.001 0.001"/>
-      </geometry>
-      <material name="bracket_metal">
-        <color rgba="0.16 0.32 0.72 1.0"/>
-      </material>
+      <origin xyz="0 0 0.005" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.036" length="0.010"/></geometry>
+      <material name="bracket_anodized"><color rgba="0.20 0.22 0.25 1.0"/></material>
     </visual>
-    <!-- Compact lateral + forward riser bolted cleanly to the outer tip of camera_bracket.stl -->
+    <!-- Lateral flange arm extending seamlessly from collar to x=0.142m -->
     <visual>
-      <origin xyz="0.112 0 0.025" rpy="0 0 0"/>
-      <geometry>
-        <box size="0.048 0.036 0.016"/>
-      </geometry>
-      <material name="bracket_riser_dark">
-        <color rgba="0.22 0.24 0.28 1.0"/>
-      </material>
+      <origin xyz="0.071 0 0.005" rpy="0 0 0"/>
+      <geometry><box size="0.142 0.036 0.010"/></geometry>
+      <material name="bracket_anodized"/>
     </visual>
+    <!-- 45-deg CNC corner gusset rib -->
     <visual>
-      <origin xyz="0.130 0 0.046" rpy="0 0 0"/>
-      <geometry>
-        <box size="0.014 0.036 0.042"/>
-      </geometry>
-      <material name="bracket_riser_dark"/>
+      <origin xyz="0.120 0 0.020" rpy="0 -0.785398 0"/>
+      <geometry><box size="0.028 0.024 0.008"/></geometry>
+      <material name="bracket_anodized"/>
+    </visual>
+    <!-- Vertical camera riser post terminating cleanly into wrist_camera_link at z=0.068m -->
+    <visual>
+      <origin xyz="0.135 0 0.036" rpy="0 0 0"/>
+      <geometry><box size="0.014 0.036 0.062"/></geometry>
+      <material name="bracket_anodized"/>
     </visual>
     <collision>
-      <origin xyz="0.062 0 0.032" rpy="0 0 0"/>
-      <geometry>
-        <box size="0.155 0.062 0.056"/>
-      </geometry>
+      <origin xyz="0.071 0 0.005" rpy="0 0 0"/>
+      <geometry><box size="0.142 0.036 0.010"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.135 0 0.036" rpy="0 0 0"/>
+      <geometry><box size="0.014 0.036 0.062"/></geometry>
     </collision>
     <inertial>
-      <origin xyz="0.055 0 0.028" rpy="0 0 0"/>
-      <mass value="0.095"/>
-      <inertia ixx="0.00010" ixy="0" ixz="0" iyy="0.00012" iyz="0" izz="0.00012"/>
+      <origin xyz="0.075 0 0.020" rpy="0 0 0"/>
+      <mass value="0.085"/>
+      <inertia ixx="0.00008" ixy="0" ixz="0" iyy="0.00010" iyz="0" izz="0.00010"/>
     </inertial>
   </link>
 
