@@ -161,7 +161,7 @@ class CalibratedKinematics:
     def fk_cam_link(self, q):
         """Compute forward kinematics for wrist_camera_link in world frame."""
         T = self.fk_tool0(q)
-        T = T @ self._tf_mat([0.092, 0, 0.032], [0, -math.pi / 2.0, 0])
+        T = T @ self._tf_mat([0.135, 0, 0.068], [0, -math.pi / 2.0, 0])
         return T
 
     def fk_cam_optical(self, q):
