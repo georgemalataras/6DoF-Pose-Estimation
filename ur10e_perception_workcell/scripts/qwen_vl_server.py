@@ -284,7 +284,7 @@ class QwenVLGrounder:
         }
 
     @torch.inference_mode()
-    def describe_numbered_objects(self, raw_rgb: np.ndarray, bboxes: list) -> dict:
+    def describe_numbered_objects(self, raw_rgb: np.ndarray, bboxes: list, aspect_ratios: list = None) -> dict:
         """
         Build a crisp, zoomed-in 4x2 contact sheet (672x336, exact multiples of 28) of the 100% UNTOUCHED
         raw RGB crops of each object (with a clean '#1'..'#N' header ABOVE each crop) so Qwen2.5-VL sees
@@ -375,9 +375,120 @@ class QwenVLGrounder:
         for idx in range(1, n + 1):
             labels.setdefault(f"obj_{idx}", f"tabletop object {idx}")
 
+        # If Qwen gave two different objects the exact same title (e.g. Hinge & SIRIUS both "black rectangular object"),
+        # disambiguate FIRST by visual aspect ratio ("long thin ..." vs "compact ...", which Qwen grounds reliably!),
+        # and fall back to spatial position ("on the left" / "on the right") only if shapes are similar!
+        by_title = {}
+        for idx in range(1, n + 1):
+            k = f"obj_{idx}"
+            by_title.setdefault(labels[k].lower(), []).append(idx)
+        for _tl, idxs in by_title.items():
+            if len(idxs) < 2:
+                continue
+            if len(idxs) == 2:
+                i0, i1 = idxs
+                b0, b1 = bboxes[i0 - 1], bboxes[i1 - 1]
+                if aspect_ratios and len(aspect_ratios) >= max(i0, i1):
+                    ar0, ar1 = float(aspect_ratios[i0 - 1]), float(aspect_ratios[i1 - 1])
+                else:
+                    ar0 = max(b0[2] - b0[0], b0[3] - b0[1]) / max(1.0, min(b0[2] - b0[0], b0[3] - b0[1]))
+                    ar1 = max(b1[2] - b1[0], b1[3] - b1[1]) / max(1.0, min(b1[2] - b1[0], b1[3] - b1[1]))
+                if max(ar0, ar1) >= 1.75 and abs(ar0 - ar1) >= 0.50:
+                    long_i, comp_i = (i0, i1) if ar0 > ar1 else (i1, i0)
+                    labels[f"obj_{long_i}"] = f"long thin {labels[f'obj_{long_i}']}"
+                    labels[f"obj_{comp_i}"] = f"compact {labels[f'obj_{comp_i}']}"
+                    continue
+            centers = {i: (0.5 * (bboxes[i - 1][0] + bboxes[i - 1][2]), 0.5 * (bboxes[i - 1][1] + bboxes[i - 1][3])) for i in idxs}
+            xs = [centers[i][0] for i in idxs]
+            ys = [centers[i][1] for i in idxs]
+            use_x = (max(xs) - min(xs)) >= (max(ys) - min(ys))
+            ordered = sorted(idxs, key=lambda i: centers[i][0] if use_x else centers[i][1])
+            if len(ordered) == 2:
+                quals = ["on the left", "on the right"] if use_x else ["at the top", "at the bottom"]
+            else:
+                quals = (["far left", "middle", "far right"] if use_x else ["top", "middle", "bottom"])[:len(ordered)]
+                while len(quals) < len(ordered):
+                    quals.append(f"#{len(quals) + 1}")
+            for i_o, q_str in zip(ordered, quals):
+                labels[f"obj_{i_o}"] = f"{labels[f'obj_{i_o}']} {q_str}"
+
         vlm_ms = (time.perf_counter() - t0) * 1000.0
         torch.cuda.empty_cache()
         return {"labels": labels, "raw_text": raw_text, "vlm_ms": vlm_ms}
+
+    @torch.inference_mode()
+    def ground_som(self, raw_rgb: np.ndarray, bboxes: list, prompt: str, titles: list = None) -> dict:
+        """Set-of-Mark (SoM) grounding: renders numbered zoomed crops (#1..#N) and selects the exact object ID."""
+        self._ensure_loaded()
+        t0 = time.perf_counter()
+        from PIL import ImageDraw
+
+        rgb_u8 = np.ascontiguousarray(raw_rgb, dtype=np.uint8)
+        H, W = rgb_u8.shape[:2]
+        n = len(bboxes)
+        cols = min(4, max(1, n))
+        rows = (n + cols - 1) // cols
+        cell_w, cell_h = 168, 168
+        hdr_h = 24
+        grid_img = Image.new("RGB", (cols * cell_w, rows * cell_h), (15, 23, 42))
+        draw = ImageDraw.Draw(grid_img)
+
+        desc_lines = []
+        for idx, b in enumerate(bboxes):
+            r, c = divmod(idx, cols)
+            gx0, gy0 = c * cell_w, r * cell_h
+            x0, y0, x1, y1 = [int(v) for v in b]
+            bw, bh = max(8, x1 - x0), max(8, y1 - y0)
+            pad = max(10, int(0.25 * max(bw, bh)))
+            cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+            half = max(bw, bh) // 2 + pad
+            sx0, sy0 = max(0, cx - half), max(0, cy - half)
+            sx1, sy1 = min(W, cx + half), min(H, cy + half)
+            crop = Image.fromarray(rgb_u8[sy0:sy1, sx0:sx1]).resize((cell_w - 6, cell_h - hdr_h - 4), Image.BICUBIC)
+            grid_img.paste(crop, (gx0 + 3, gy0 + hdr_h + 1))
+            draw.rectangle([gx0 + 1, gy0 + 1, gx0 + cell_w - 2, gy0 + cell_h - 2], outline=(71, 85, 105), width=1)
+            t_str = f" ({titles[idx]})" if (titles and idx < len(titles) and titles[idx]) else ""
+            draw.text((gx0 + 6, gy0 + 5), f"#{idx + 1}", fill=(56, 189, 248))
+            desc_lines.append(f"#{idx + 1}{t_str}")
+
+        sys_text = (
+            "You are a precise robotic vision system. You see a grid of zoomed-in tabletop objects labeled #1 through #"
+            f"{n}. Choose the SINGLE object number that best matches the user's pick request. "
+            "Respond ONLY with JSON: {\"id\": <integer 1..N>, \"label\": \"short description\"}."
+        )
+        user_text = f"Objects: {', '.join(desc_lines)}\nUser request: \"{prompt}\"\nWhich single object # matches best?"
+        messages = [
+            {"role": "system", "content": [{"type": "text", "text": sys_text}]},
+            {"role": "user", "content": [{"type": "image", "image": grid_img}, {"type": "text", "text": user_text}]},
+        ]
+        text_in = self.processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+        inputs = self.processor(text=[text_in], images=[grid_img], padding=True, return_tensors="pt").to("cuda:0")
+        gen_ids = self.model.generate(**inputs, max_new_tokens=64, do_sample=False)
+        trimmed = gen_ids[:, inputs.input_ids.shape[1]:]
+        raw_text = self.processor.batch_decode(trimmed, skip_special_tokens=True)[0].strip()
+
+        chosen_idx = None
+        chosen_lbl = prompt
+        try:
+            jm = re.search(r"\{.*\}", raw_text, re.DOTALL)
+            if jm:
+                obj = json.loads(jm.group(0))
+                cid = int(obj.get("id", 0))
+                if 1 <= cid <= n:
+                    chosen_idx = cid - 1
+                if obj.get("label"):
+                    chosen_lbl = str(obj["label"]).strip()
+        except Exception:
+            m = re.search(r"\b(\d+)\b", raw_text)
+            if m:
+                cid = int(m.group(1))
+                if 1 <= cid <= n:
+                    chosen_idx = cid - 1
+
+        vlm_ms = (time.perf_counter() - t0) * 1000.0
+        torch.cuda.empty_cache()
+        bbox_out = list(bboxes[chosen_idx]) if chosen_idx is not None else None
+        return {"index": chosen_idx, "bbox_2d": bbox_out, "label": chosen_lbl, "raw_text": raw_text, "vlm_ms": vlm_ms}
 
 
 def main():
@@ -403,8 +514,15 @@ def main():
             elif cmd == "ground":
                 res = grounder.ground(rgb=req["rgb"], prompt=req["prompt"])
                 send_msg(conn, {"status": "ok", "result": res})
+            elif cmd == "ground_som":
+                res = grounder.ground_som(
+                    raw_rgb=req["rgb"], bboxes=req["bboxes"], prompt=req["prompt"], titles=req.get("titles")
+                )
+                send_msg(conn, {"status": "ok", "result": res})
             elif cmd == "describe_numbered_objects":
-                res = grounder.describe_numbered_objects(raw_rgb=req["rgb"], bboxes=req["bboxes"])
+                res = grounder.describe_numbered_objects(
+                    raw_rgb=req["rgb"], bboxes=req["bboxes"], aspect_ratios=req.get("aspect_ratios")
+                )
                 send_msg(conn, {"status": "ok", "result": res})
             elif cmd == "unload":
                 grounder.unload()

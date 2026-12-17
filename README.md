@@ -18,6 +18,7 @@ The repository progresses from classical CAD-based 3D ICP through multi-object C
 | `feature/8-vlm-qwen25-cadless-pose` | **CAD-less Stage 2 (Qwen2.5-VL)** | Integrates **`Qwen2.5-VL-3B-Instruct` (4-bit NF4, offline)** on top of Stage 1 for free-form natural-language object selection, semantic scene labeling, dynamic self-healing of split masks, scene pose memory, and an initial human-in-the-loop disambiguation banner for ambiguous prompts. |
 | `feature/9-sam3-grasp-pose` | **Stage 3 — SAM 3 + 6-DoF Grasping** | Upgrades segmentation to **Meta SAM 3 (FP16)** paired with **Qwen2.5-VL** on every command, adds **one-time all-object FoundationPose registration + instant `track_one()` memory**, benchmarks **3 CAD-less 6-DoF grasping models** (`NVIDIA GraspGen`, `Contact-GraspNet`, `Geometric Multi-Embodiment`) across **5 swappable open-source end-effectors** (`robotiq_2f85`, `robotiq_3f`, `leap_5f`, `suction_1cup`, `suction_2cup`) on a deterministic seeded 9-part scene (`6 isolated + 2 stacked + 1 occluded`), and executes real Gazebo DART physics Pick → Lift 16 cm → Hold 2.0 s → Place Back. |
 | `feature/10-authentic-open-source-end-effectors` | **Authentic Open-Source Industrial CAD Hardware** | Replaces all prototype primitive end-effectors with **authentic official upstream CAD meshes & articulated URDFs** (`Robotiq 2F-85`, `Robotiq 3-Finger`, `SCHUNK SVH 5-Finger`, `Robotiq EPick 1-Cup`, `OnRobot VGC10 2-Cup`), adopts the **real-lab flange-mounted eye-in-hand camera bracket** (`camera_bracket.stl` at `z=+32 mm`, giving 120–166 mm clearance behind every end-effector tip), enforces **strict sub-limit 4-bar pin-lock synchronization** on Robotiq 2F-85, and hardens Gazebo scene spawning (`verify_and_heal_spawned_parts`). |
+| `feature/14-off-the-shelf-grasp-benchmark` | **Off-the-Shelf 4-Model Grasping Benchmark (Zero FoundationPose)** | Strips all custom grasp overrides down to **Layer-1 Deployment Glue ONLY**, integrates **D(R, O) Grasp** (`DRO-Grasp`, 4th model), removes FoundationPose in favor of **One-Time 9-View UR10e FK 360° Cloud Fusion + Set-of-Mark Qwen2.5-VL + SAM 3** (`54/54` grounding), adds live GPU/VRAM telemetry, exact concave `*_col.stl` meshes, unwrapped elbow-up 6-DoF IK safety, and an auto-switching **Wrist → Per-Object Close-Up** UI viewport. Full 54-trial report in [`docs/OFF_THE_SHELF_GRASP_BENCHMARK.md`](docs/OFF_THE_SHELF_GRASP_BENCHMARK.md). |
 
 ---
 
@@ -63,6 +64,19 @@ The repository progresses from classical CAD-based 3D ICP through multi-object C
 | `suction_1cup` | `contact_graspnet` | 1/9 (11%) | 1/6 | 0/2 | 0/1 | 6/9 (67%) | 971 ms | **0.0 mm** |
 
 > **Pose-Predicted Graspability (`TransErr < 10 mm & ADD-S < 6 mm`) vs. Actual Pick:** Across top models (`GraspGen` + `Geometric`, $N=36$), the criterion achieves **93.8% precision** when predicting `GRASPABLE` (`15/16`), while overall agreement is **66.7%** due to local point-cloud grasp robustness on stacked/occluded parts where global 6D pose error exceeds `10 mm`.
+
+### Stage 4 — Pure Off-the-Shelf 4-Model Grasping Benchmark (`feature/14-off-the-shelf-grasp-benchmark`)
+- **Pure Layer-1 Deployment Glue ONLY** (zero top-down leveling, zero XYZ/Z overrides, zero suction snapping, zero CoM re-ranking), **Zero FoundationPose** (One-Time 9-View UR10e FK 360° Cloud Fusion + Set-of-Mark `Qwen2.5-VL` + `SAM 3` achieving **54/54 grounding**), **4 Models** (`NVIDIA GraspGen`, `Contact-GraspNet`, `D(R, O) Grasp`, `Geometric Multi-Embodiment`), and live `nvidia-smi` + PyTorch VRAM telemetry.
+- **Full 54-Trial Clean Isolated Benchmark (`seed=42`, 3×T1 + 3×T2 + 3×T3, `results/benchmark_off_the_shelf_seed42.json` — full report in [`docs/OFF_THE_SHELF_GRASP_BENCHMARK.md`](docs/OFF_THE_SHELF_GRASP_BENCHMARK.md)):**
+
+| End-Effector | Off-the-Shelf Model | Pick % (T1 / T2 / T3) | Valid & IK Cov | Warm Infer | Peak VRAM (Alloc / Res) | Peak GPU |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| `robotiq_2f85` | **`geometric_multi`** | **7/9 (77.8%)** (`3/3 · 3/3 · 1/3`) | 9/9 | **30 ms** | **0 / 0 MB** | **0%** |
+| `robotiq_2f85` | **`graspgen`** | **3/9 (33.3%)** (`2/3 · 1/3 · 0/3`) | 9/9 | **115 ms** | **198 / 228 MB** | 66% |
+| `robotiq_2f85` | **`contact_graspnet`** | **3/9 (33.3%)** (`0/3 · 2/3 · 1/3`) | 8/9 | 886 ms | 2694 / 3518 MB | 60% |
+| `robotiq_2f85` | **`dro_grasp`** | **0/9 (0.0%)** (`0/3 · 0/3 · 0/3`) | 8/9 | 2081 ms | 926 / 1462 MB | 100% |
+| `suction_1cup` | **`graspgen`** | **6/9 (66.7%)** (`3/3 · 1/3 · 2/3`) | 9/9 | **195 ms** | **496 / 510 MB** | 64% |
+| `suction_1cup` | **`geometric_multi`** | **5/9 (55.6%)** (`3/3 · 1/3 · 1/3`) | 8/9 | **134 ms** | **0 / 0 MB** | **0%** |
 
 ---
 
