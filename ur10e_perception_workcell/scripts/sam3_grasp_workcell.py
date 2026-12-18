@@ -96,7 +96,7 @@ GRIPPER_TCP_Z = {
     "robotiq_3f": 0.210,    # Official Robotiq 3-Finger Adaptive Gripper (ros-industrial/robotiq) fingertip pinch center
     "leap_5f": 0.194,       # Official SCHUNK SVH 5-Finger Hand (+46 deg ergonomic wide-open level side-pinch center)
     "suction_1cup": 0.166,  # Official Robotiq EPick (PickNikRobotics/ros2_epick_gripper) 24mm bellows cup face
-    "suction_2cup": 0.166,  # Official OnRobot VGC10 (takuya-ki/onrobot) dual 22mm suction cups (55mm spacing along +X)
+    "suction_2cup": 0.118,  # Official OnRobot VGC10 (takuya-ki/onrobot) 4-cup dual-channel array (4x16mm @ +/-17.8mm)
 }
 
 # Fingered grippers (2F-85, 3F, SCHUNK SVH) mount rotated +pi/2 around tool0 Z so fingers
@@ -1999,13 +1999,32 @@ class Sam3GraspSessionNode(Node):
                         return ok_seal, tilt_d
 
                     if self.gripper_type == "suction_2cup":
-                        sp_ee = float(spec_ee.get("cup_spacing", 0.055))
-                        c1 = T_tcp_now[:3, 3] + 0.5 * sp_ee * T_tcp_now[:3, 0]
-                        c2 = T_tcp_now[:3, 3] - 0.5 * sp_ee * T_tcp_now[:3, 0]
-                        ok1, t1 = _check_cup_true_contact(c1)
-                        ok2, t2 = _check_cup_true_contact(c2)
-                        true_seal_ok = ok1 and ok2
-                        cup_tilt_deg = max(t1, t2)
+                        hs_ee = 0.5 * float(spec_ee.get("cup_spacing", 0.0356))
+                        cups_4 = [
+                            T_tcp_now[:3, 3] - hs_ee * T_tcp_now[:3, 0] - hs_ee * T_tcp_now[:3, 1],
+                            T_tcp_now[:3, 3] - hs_ee * T_tcp_now[:3, 0] + hs_ee * T_tcp_now[:3, 1],
+                            T_tcp_now[:3, 3] + hs_ee * T_tcp_now[:3, 0] - hs_ee * T_tcp_now[:3, 1],
+                            T_tcp_now[:3, 3] + hs_ee * T_tcp_now[:3, 0] + hs_ee * T_tcp_now[:3, 1],
+                        ]
+                        res_4 = [_check_cup_true_contact(cp) for cp in cups_4]
+                        d_4 = [float(np.min(np.linalg.norm(gt_pts_live - cp[None, :], axis=1))) for cp in cups_4]
+                        ch_a = res_4[0][0] and res_4[1][0]
+                        ch_b = res_4[2][0] and res_4[3][0]
+                        if ch_a and ch_b:
+                            true_seal_ok = True
+                            cup_tilt_deg = max(r[1] for r in res_4)
+                            d_true_surf = max(d_4)
+                        elif ch_a:
+                            true_seal_ok = True
+                            cup_tilt_deg = max(res_4[0][1], res_4[1][1])
+                            d_true_surf = max(d_4[0], d_4[1])
+                        elif ch_b:
+                            true_seal_ok = True
+                            cup_tilt_deg = max(res_4[2][1], res_4[3][1])
+                            d_true_surf = max(d_4[2], d_4[3])
+                        else:
+                            true_seal_ok = False
+                            cup_tilt_deg = min(r[1] for r in res_4)
                     else:
                         true_seal_ok, cup_tilt_deg = _check_cup_true_contact(T_tcp_now[:3, 3])
                 # Pure physics suction decision (no arbitrary model score cutoff — fair across all models!)

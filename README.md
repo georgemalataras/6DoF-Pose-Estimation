@@ -80,7 +80,7 @@ The repository progresses from classical CAD-based 3D ICP through multi-object C
 | `suction_1cup` | **`graspgen`** | **4/9 (44.4%)** (`2/3 · 1/3 · 1/3`) | 9/9 | **203 ms** | **496 / 510 MB** | 66% |
 | `robotiq_3f` | **`geometric_multi`** | **6/9 (66.7%)** (`3/3 · 2/3 · 1/3`) | 9/9 | **29 ms** | **0 / 0 MB** | **0%** |
 | `robotiq_3f` | **`dro_grasp`** | **1/9 (11.1%)** (`0/3 · 0/3 · 1/3`) | 8/9 | 2375 ms | 926 / 1462 MB | 100% |
-| `suction_2cup` | **`geometric_multi`** | **1/9 (11.1%)** (`1/3 · 0/3 · 0/3`) | 2/9 | **27 ms** | **0 / 0 MB** | **0%** |
+| `suction_2cup` (VGC10 4-Cup) | **`geometric_multi`** | **5/9 (55.6%)** (`3/3 · 2/3 · 0/3`) | 6/9 | **632 ms** | **0 / 0 MB** | **0%** |
 | `leap_5f` | **`geometric_multi`** | **4/9 (44.4%)** (`1/3 · 2/3 · 1/3`) | 9/9 | **26 ms** | **0 / 0 MB** | **0%** |
 | `leap_5f` | **`dro_grasp`** | **0/9 (0.0%)** (`0/3 · 0/3 · 0/3`) | 9/9 | 3006 ms | 926 / 1462 MB | 100% |
 
