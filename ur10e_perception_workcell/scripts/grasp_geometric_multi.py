@@ -61,11 +61,11 @@ GRIPPER_SPECS = {
         "cup_clearance": 0.030,
     },
     "suction_2cup": {
-        "display": "2-Suction Cups (OnRobot VGC10)",
+        "display": "4-Cup Dual-Channel (OnRobot VGC10)",
         "type": "suction_2",
-        "cup_radius": 0.011,
-        "cup_spacing": 0.055,
-        "cup_clearance": 0.035,
+        "cup_radius": 0.008,
+        "cup_spacing": 0.0356,
+        "cup_clearance": 0.030,
     },
 }
 
@@ -131,7 +131,7 @@ def _camera_bracket_clearance(
         "robotiq_3f": 0.210,
         "leap_5f": 0.194,
         "suction_1cup": 0.166,
-        "suction_2cup": 0.166,
+        "suction_2cup": 0.118,
     }
     tz = tcp_z_map.get(gripper, 0.164)
     c = T[:3, 3]
@@ -392,6 +392,7 @@ def synthesize_geometric_grasps(
 
     # Canonical ordering before subsampling guarantees 100% deterministic top grasp pose!
     pts = pts[np.lexsort((pts[:, 2], pts[:, 1], pts[:, 0]))]
+    pts_dense = pts if len(pts) <= 3500 else pts[np.linspace(0, len(pts) - 1, 3500, dtype=int)]
     if len(pts) > 800:
         idx = np.linspace(0, len(pts) - 1, 800, dtype=int)
         pts = pts[idx]
@@ -528,50 +529,91 @@ def synthesize_geometric_grasps(
             })
 
     elif spec["type"] == "suction_2":
-        tree = cKDTree(pts)
+        # Authentic OnRobot VGC10 4-Cup Dual-Channel Array (2x2 cups @ +/-17.8 mm, 16 mm diameter):
+        #   - Prefers all 4 cups sealed on coplanar flat patches (4/4)
+        #   - Also supports real VGC10 Dual-Channel mode (Channel A = 2 cups at x=-17.8mm, y=+/-17.8mm)
+        #     ONLY when the 2 inactive Channel B cups have strictly zero collision above the object/table!
+        tree = cKDTree(pts_dense)
         r_cup = spec["cup_radius"]
-        spacing = spec["cup_spacing"]
+        hs = 0.5 * spec["cup_spacing"]  # 0.0178 m
         base_yaw = float(np.arctan2(major_xy[1], major_xy[0]))
-        for d_deg in (0, 15, -15, 30, -30, 45, -45, 90):
+        top_pts = pts_dense[pts_dense[:, 2] >= (z_max - 0.012)]
+        cx_t = float(np.median(top_pts[:, 0])) if len(top_pts) > 20 else float(centroid[0])
+        cy_t = float(np.median(top_pts[:, 1])) if len(top_pts) > 20 else float(centroid[1])
+        cup_offs = [(-hs, -hs), (-hs, +hs), (+hs, -hs), (+hs, +hs)]
+
+        for d_deg in (0, 15, -15, 30, -30, 45, -45, 60, -60, 75, -75, 90):
             yaw = base_yaw + np.deg2rad(d_deg)
-            bar_ax = np.array([np.cos(yaw), np.sin(yaw), 0.0])
-            for shift in (-0.015, 0.0, 0.015):
-                mid = np.array([centroid[0] + shift * bar_ax[0], centroid[1] + shift * bar_ax[1], z_max])
-                p1_q = mid + 0.5 * spacing * bar_ax
-                p2_q = mid - 0.5 * spacing * bar_ax
-                d1, i1 = tree.query(p1_q, k=1)
-                d2, i2 = tree.query(p2_q, k=1)
-                if d1 > 0.025 or d2 > 0.025:
-                    continue
-                s1 = validate_suction_patch(pts[i1], pts, r_cup=r_cup, table_z=table_z)
-                s2 = validate_suction_patch(pts[i2], pts, r_cup=r_cup, table_z=table_z)
-                if s1 is None or s2 is None:
-                    continue
-                p1, n1, f1 = s1
-                p2, n2, f2 = s2
-                # Both cups must hit coplanar, parallel upward-facing flat patches
-                if abs(p1[2] - p2[2]) > 0.005 or float(np.dot(n1, n2)) < 0.94:
-                    continue
-                if abs(float(np.linalg.norm(p1[:2] - p2[:2])) - spacing) > 0.012:
-                    continue
-                avg_n = (n1 + n2) / (np.linalg.norm(n1 + n2) + 1e-9)
-                center = 0.5 * (p1 + p2)
-                T = _make_grasp_frame(center, -avg_n, p1 - p2)
-                T, collides = choose_camera_safe_grasp(
-                    T, spacing, scene_tree, gripper=gripper, table_z=table_z, is_suction=True
-                )
-                flat_score = 0.5 * (f1 + f2)
-                level_score = float(np.clip(1.0 - abs(p1[2] - p2[2]) / 0.005, 0.0, 1.0))
-                score = float(np.clip(0.60 * flat_score + 0.40 * level_score, 0.05, 0.99))
-                if collides:
-                    score *= 0.15
-                candidates.append({
-                    "pose": T,
-                    "score": score,
-                    "width": float(spacing),
-                    "collision_free": not collides,
-                    "seal_ok": True,
-                })
+            ax_x = np.array([np.cos(yaw), np.sin(yaw), 0.0])
+            ax_y = np.array([-np.sin(yaw), np.cos(yaw), 0.0])
+            for sx in (-0.032, -0.016, 0.0, 0.016, 0.032):
+                for sy in (-0.018, 0.0, 0.018):
+                    center_q = np.array([cx_t, cy_t, z_max]) + sx * ax_x + sy * ax_y
+                    seals = []
+                    cup_q_pos = []
+                    for ox, oy in cup_offs:
+                        pq = center_q + ox * ax_x + oy * ax_y
+                        cup_q_pos.append(pq)
+                        d_q, i_q = tree.query(pq, k=1)
+                        if d_q <= 0.018:
+                            seals.append(validate_suction_patch(pts_dense[i_q], pts_dense, r_cup=r_cup, table_z=table_z))
+                        else:
+                            seals.append(None)
+
+                    # Evaluate 4-cup full seal first, else Channel A (0,1) or Channel B (2,3) 2-cup seal
+                    active_idxs = None
+                    if all(s is not None for s in seals):
+                        zs_4 = [s[0][2] for s in seals]
+                        ns_4 = [s[1] for s in seals]
+                        if (max(zs_4) - min(zs_4)) <= 0.0045 and min(float(np.dot(ns_4[0], n)) for n in ns_4[1:]) >= 0.94:
+                            active_idxs = (0, 1, 2, 3)
+                    if active_idxs is None:
+                        for pair_idx, idle_idx in (((0, 1), (2, 3)), ((2, 3), (0, 1))):
+                            s_a, s_b = seals[pair_idx[0]], seals[pair_idx[1]]
+                            if s_a is None or s_b is None:
+                                continue
+                            if abs(s_a[0][2] - s_b[0][2]) > 0.0045 or float(np.dot(s_a[1], s_b[1])) < 0.94:
+                                continue
+                            z_seal = 0.5 * (s_a[0][2] + s_b[0][2])
+                            # Inactive cups must NOT crash into higher part geometry or below tabletop
+                            if z_seal < table_z + 0.005:
+                                continue
+                            idle_hit = False
+                            for ii in idle_idx:
+                                c_idle = cup_q_pos[ii]
+                                xy_d = np.linalg.norm(pts[:, :2] - c_idle[:2][None, :], axis=1)
+                                if int(((xy_d <= r_cup + 0.004) & (pts[:, 2] > z_seal + 0.002)).sum()) > 3:
+                                    idle_hit = True
+                                    break
+                            if not idle_hit:
+                                active_idxs = pair_idx
+                                break
+                    if active_idxs is None:
+                        continue
+
+                    act_seals = [seals[i] for i in active_idxs]
+                    avg_n = np.mean([s[1] for s in act_seals], axis=0)
+                    avg_n /= max(1e-9, float(np.linalg.norm(avg_n)))
+                    z_plane = float(np.mean([s[0][2] for s in act_seals]))
+                    # Exact TCP center = square center at z_plane so every active cup lands dead-on its patch!
+                    center = np.array([center_q[0], center_q[1], z_plane], dtype=np.float64)
+                    T = _make_grasp_frame(center, -avg_n, ax_x)
+                    T, collides = choose_camera_safe_grasp(
+                        T, spec["cup_spacing"], scene_tree, gripper=gripper, table_z=table_z, is_suction=True
+                    )
+                    flat_score = float(np.mean([s[2] for s in act_seals]))
+                    ch_bonus = 0.25 if len(active_idxs) == 4 else 0.0
+                    center_bonus = float(np.clip(1.0 - np.linalg.norm(center[:2] - centroid[:2]) / 0.075, 0.0, 1.0))
+                    score = float(np.clip(0.45 * flat_score + 0.30 * center_bonus + ch_bonus, 0.05, 0.99))
+                    if collides:
+                        score *= 0.15
+                    candidates.append({
+                        "pose": T,
+                        "score": score,
+                        "width": float(spec["cup_spacing"]),
+                        "collision_free": not collides,
+                        "seal_ok": True,
+                    })
 
     # Sort collision-free first, then by descending score
     candidates.sort(key=lambda c: (c["collision_free"], c["score"]), reverse=True)

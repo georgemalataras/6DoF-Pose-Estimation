@@ -1,6 +1,6 @@
 # Off-the-Shelf CAD-less 6-DoF Grasping Pose Estimation Benchmark (All 5 End-Effectors)
 
-> **99 real-physics UR10e manipulation trials** (Gazebo Harmonic DART + ROS 2 + RViz2) comparing **4 CAD-less 6-DoF grasping models** evaluated **strictly off-the-shelf (Layer-1 Deployment Glue ONLY, zero proxy workarounds)** across **all 5 authentic open-source industrial end-effectors** (`Robotiq 2F-85`, `Robotiq EPick 1-Cup`, `Robotiq 3-Finger`, `OnRobot VGC10 2-Cup`, `SCHUNK SVH 5-Finger`) and **9 isolated tabletop parts** (`seed=42`: 3× Tier 1 Industrial, 3× Tier 2 Mechanical, 3× Tier 3 Abstract).
+> **99 real-physics UR10e manipulation trials** (Gazebo Harmonic DART + ROS 2 + RViz2) comparing **4 CAD-less 6-DoF grasping models** evaluated **strictly off-the-shelf (Layer-1 Deployment Glue ONLY, zero proxy workarounds)** across **all 5 authentic open-source industrial end-effectors** (`Robotiq 2F-85`, `Robotiq EPick 1-Cup`, `Robotiq 3-Finger`, `OnRobot VGC10 4-Cup Dual-Channel`, `SCHUNK SVH 5-Finger`) and **9 isolated tabletop parts** (`seed=42`: 3× Tier 1 Industrial, 3× Tier 2 Mechanical, 3× Tier 3 Abstract).
 
 - **Raw Telemetry Dataset:** [`results/benchmark_off_the_shelf_seed42.json`](../results/benchmark_off_the_shelf_seed42.json)
 - **Hardware Platform:** NVIDIA GeForce RTX 2070 SUPER (8 GB VRAM), UR10e + Eye-in-Hand RGB-D (`640×480`), Gazebo Harmonic v10.5 (1 kHz DART physics).
@@ -56,7 +56,7 @@ To guarantee an apples-to-apples comparison of what each model natively produces
 | **`suction_1cup`** | **`graspgen`** | **4/9 (44.4%)** | 2/3 · 1/3 · 1/3 | 9/9 (100%) | 200.0 → 59.1 | **203 ms** (2143 ms) | **496 / 510 MB** | 66% | `10.5°` | TrueSeal `4/9`, `d_surf=3.9 mm`, `cup_tilt=5.8°` |
 | **`robotiq_3f`** | **`geometric_multi`** | **6/9 (66.7%)** | **3/3 · 2/3 · 1/3** | 9/9 (100%) | 7.4 → 7.4 | **29 ms** (30 ms) | **0 / 0 MB** | **0%** | `0.0°` | SideEncl `9/9`, Shift `19.2 mm` |
 | **`robotiq_3f`** | **`dro_grasp`** | **1/9 (11.1%)** | 0/3 · 0/3 · **1/3** | 8/9 (88.9%) | 16.0 → 3.8 | 2375 ms (3762 ms) | 926 / 1462 MB | 100% | `30.4°` | SideEncl `2/9`, Shift `21.1 mm` |
-| **`suction_2cup`** | **`geometric_multi`** | **1/9 (11.1%)** | 1/3 · 0/3 · 0/3 | 2/9 (22.2%) | 0.6 → 0.6 | **27 ms** (28 ms) | **0 / 0 MB** | **0%** | `0.0°` | TrueSeal `1/9`, `d_surf=2.5 mm`, `cup_tilt=3.3°` |
+| **`suction_2cup` (VGC10 4-Cup)** | **`geometric_multi`** | **5/9 (55.6%)** | **3/3 · 2/3 · 0/3** | 6/9 (66.7%) | 4.7 → 4.7 | **632 ms** (791 ms) | **0 / 0 MB** | **0%** | `0.0°` | TrueSeal `5/9`, `d_surf=1.5 mm`, `cup_tilt=3.0°` |
 | **`leap_5f`** | **`geometric_multi`** | **4/9 (44.4%)** | 1/3 · 2/3 · 1/3 | 9/9 (100%) | 6.6 → 6.6 | **26 ms** (24 ms) | **0 / 0 MB** | **0%** | `0.0°` | SideEncl `2/9`, Shift `32.5 mm` |
 | **`leap_5f`** | **`dro_grasp`** | **0/9 (0.0%)** | 0/3 · 0/3 · 0/3 | 9/9 (100%) | 16.0 → 7.0 | 3006 ms (4264 ms) | 926 / 1462 MB | 100% | `27.4°` | SideEncl `1/9`, Shift `28.8 mm` |
 
@@ -66,18 +66,18 @@ To guarantee an apples-to-apples comparison of what each model natively produces
 
 ## 3. Per-Part Success Matrix (`seed=42`, 99/99 Grounded)
 
-| Part ID | Tier | `2F: GraspGen` | `2F: CGN` | `2F: DRO` | `2F: Geom` | `1Cup: GraspGen` | `1Cup: Geom` | `3F: DRO` | `3F: Geom` | `2Cup: Geom` | `5F: DRO` | `5F: Geom` |
+| Part ID | Tier | `2F: GraspGen` | `2F: CGN` | `2F: DRO` | `2F: Geom` | `1Cup: GraspGen` | `1Cup: Geom` | `3F: DRO` | `3F: Geom` | `4Cup: Geom` | `5F: DRO` | `5F: Geom` |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `part_sirius` | T1 | **PICK** | FAIL | FAIL | **PICK** | **PICK** | **PICK** | FAIL | **PICK** | NO_G | FAIL | **PICK** |
-| `part_hinge` | T1 | FAIL | FAIL | NO_G | **PICK** | FAIL | **PICK** | NO_G | **PICK** | FAIL | FAIL | FAIL |
+| `part_sirius` | T1 | **PICK** | FAIL | FAIL | **PICK** | **PICK** | **PICK** | FAIL | **PICK** | **PICK** | FAIL | **PICK** |
+| `part_hinge` | T1 | FAIL | FAIL | NO_G | **PICK** | FAIL | **PICK** | NO_G | **PICK** | **PICK** | FAIL | FAIL |
 | `part_ik60n` | T1 | FAIL | NO_G | FAIL | **PICK** | **PICK** | **PICK** | FAIL | **PICK** | **PICK** | FAIL | FAIL |
 | `t2_u_clamp` | T2 | FAIL | **PICK** | FAIL | **PICK** | FAIL | **PICK** | FAIL | **PICK** | NO_G | FAIL | FAIL |
-| `t2_y_manifold` | T2 | **PICK** | FAIL | FAIL | **PICK** | **PICK** | **PICK** | FAIL | **PICK** | NO_G | FAIL | **PICK** |
-| `t2_z_crank` | T2 | **PICK** | FAIL | FAIL | **PICK** | FAIL | **PICK** | FAIL | FAIL | NO_G | FAIL | **PICK** |
-| `t3_tri_starfish` | T3 | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | NO_G | FAIL | FAIL |
+| `t2_y_manifold` | T2 | **PICK** | FAIL | FAIL | **PICK** | **PICK** | **PICK** | FAIL | **PICK** | **PICK** | FAIL | **PICK** |
+| `t2_z_crank` | T2 | **PICK** | FAIL | FAIL | **PICK** | FAIL | **PICK** | FAIL | FAIL | **PICK** | FAIL | **PICK** |
+| `t3_tri_starfish` | T3 | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL |
 | `t3_twisted_ring` | T3 | FAIL | NO_G | FAIL | **PICK** | FAIL | **PICK** | FAIL | **PICK** | NO_G | FAIL | **PICK** |
 | `t3_spiked_spire` | T3 | FAIL | FAIL | FAIL | FAIL | **PICK** | NO_G | **PICK** | FAIL | NO_G | FAIL | FAIL |
-| **Total Picked** | — | **3/9 (33.3%)** | **1/9 (11.1%)** | **0/9 (0.0%)** | **7/9 (77.8%)** | **4/9 (44.4%)** | **7/9 (77.8%)** | **1/9 (11.1%)** | **6/9 (66.7%)** | **1/9 (11.1%)** | **0/9 (0.0%)** | **4/9 (44.4%)** |
+| **Total Picked** | — | **3/9 (33.3%)** | **1/9 (11.1%)** | **0/9 (0.0%)** | **7/9 (77.8%)** | **4/9 (44.4%)** | **7/9 (77.8%)** | **1/9 (11.1%)** | **6/9 (66.7%)** | **5/9 (55.6%)** | **0/9 (0.0%)** | **4/9 (44.4%)** |
 
 ---
 
@@ -104,7 +104,7 @@ To guarantee an apples-to-apples comparison of what each model natively produces
    - Tightening `suction_1cup` to **8/8 continuous rim sectors + 17-probe hole-free interior (`<= 3.5 mm`) + `<= 15°` tilt** correctly rejected `GraspGen`'s screw-slot grasp on `part_hinge` (dropping `GraspGen` from an inflated `6/9` to an honest `4/9`) while `geometric_multi`'s hole-free validator placed the cup on the solid flat leaf (`7/9`).
    - Upgrading `robotiq_3f` & `leap_5f` to the **live `/tf` 3D URDF collision-box opposing-finger verifier** caught 100% of top-touch presses (e.g., `svh_c + svh_q` resting on top of `t2_z_crank` with `opp=+0.94, top=(0.91, 0.88), imm=False`) while verifying genuine bilateral grasps.
 4. **Physical Embodiment Bottlenecks Explained by Geometry**:
-   - **`suction_2cup` (`1/9 = 11.1%`)**: Physically exact — with two 22 mm cups spaced `55 mm` apart (`77 mm` total span), ONLY `part_ik60n` offers two coplanar, hole-free solid patches at that spacing (`part_hinge` has its screw slot on one side; all other 7 parts are too narrow, curved, or stepped).
+   - **`suction_2cup` — OnRobot VGC10 4-Cup Dual-Channel (`5/9 = 55.6%`)**: Replacing the legacy 55 mm dual-cup bar with the authentic **4×16 mm @ 35.6 mm `2×2` OnRobot VGC10** (`base_link_4cups.stl` + 4× `suction_cup_4cups.stl`, `tcp_z=0.118 m`) with real dual-channel sealing (`4/4` or collision-free Channel A/B `2/2`) boosted pick rate from `1/9` to **`5/9` (`3/3 T1`, `2/3 T2`)**!
    - **`leap_5f` (`4/9` Geometric, `0/9` DRO)**: High mechanical footprint (`20-DOF` anthropomorphic hand) causes higher pre-lift object shift (`32.5 mm`) and tighter tabletop clearance on thin/small parts (`part_hinge`, `t3_tri_starfish`), whereas `D(R, O) Grasp` achieves `9/9` valid inside-BB coverage but requires full per-joint 20-DOF replay + tabletop collision conditioning to convert poses into stable picks.
 5. **100% Reliable Zero-CAD Perception & Control Stack**:
    - **99 / 99 (100.0%)** grounding accuracy across all 5 end-effectors with zero FoundationPose, zero `out_of_limits_errors` (`enforce_command_limits: false`), realistic silicone friction (`mu=3.0, minDepth=0.5 mm`), unwrapped elbow-up 6-DoF IK, and clean process-group shutdown between sessions.
