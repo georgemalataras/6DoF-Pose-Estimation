@@ -470,12 +470,12 @@
     <gazebo reference="$(arg tf_prefix)r3f_finger_middle_joint_1"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
     <gazebo reference="$(arg tf_prefix)r3f_finger_middle_joint_2"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
     <gazebo reference="$(arg tf_prefix)r3f_finger_middle_joint_3"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
-    <gazebo reference="$(arg tf_prefix)r3f_finger_1_link_3"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
-    <gazebo reference="$(arg tf_prefix)r3f_finger_2_link_3"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
-    <gazebo reference="$(arg tf_prefix)r3f_finger_middle_link_3"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
-    <gazebo reference="$(arg tf_prefix)r3f_finger_1_link_2"><mu1>80.0</mu1><mu2>80.0</mu2><minDepth>0.002</minDepth></gazebo>
-    <gazebo reference="$(arg tf_prefix)r3f_finger_2_link_2"><mu1>80.0</mu1><mu2>80.0</mu2><minDepth>0.002</minDepth></gazebo>
-    <gazebo reference="$(arg tf_prefix)r3f_finger_middle_link_2"><mu1>80.0</mu1><mu2>80.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_1_link_3"><mu1>3.0</mu1><mu2>3.0</mu2><minDepth>0.0005</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_2_link_3"><mu1>3.0</mu1><mu2>3.0</mu2><minDepth>0.0005</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_middle_link_3"><mu1>3.0</mu1><mu2>3.0</mu2><minDepth>0.0005</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_1_link_2"><mu1>2.5</mu1><mu2>2.5</mu2><minDepth>0.0005</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_2_link_2"><mu1>2.5</mu1><mu2>2.5</mu2><minDepth>0.0005</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)r3f_finger_middle_link_2"><mu1>2.5</mu1><mu2>2.5</mu2><minDepth>0.0005</minDepth></gazebo>
     </xacro:if>
 
     <!-- Register all 20 actuated joints when Official SCHUNK SVH 5-Finger Hand is mounted -->
@@ -523,14 +523,14 @@
     <gazebo reference="$(arg tf_prefix)svh_Finger_Spread"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
     <gazebo reference="$(arg tf_prefix)svh_index_spread"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
     <gazebo reference="$(arg tf_prefix)svh_ring_spread"><implicitSpringDamper>true</implicitSpringDamper></gazebo>
-    <gazebo reference="$(arg tf_prefix)svh_c"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
-    <gazebo reference="$(arg tf_prefix)svh_t"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
-    <gazebo reference="$(arg tf_prefix)svh_s"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
-    <gazebo reference="$(arg tf_prefix)svh_r"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
-    <gazebo reference="$(arg tf_prefix)svh_q"><mu1>100.0</mu1><mu2>100.0</mu2><minDepth>0.002</minDepth></gazebo>
-    <gazebo reference="$(arg tf_prefix)svh_b"><mu1>80.0</mu1><mu2>80.0</mu2><minDepth>0.002</minDepth></gazebo>
-    <gazebo reference="$(arg tf_prefix)svh_p"><mu1>80.0</mu1><mu2>80.0</mu2><minDepth>0.002</minDepth></gazebo>
-    <gazebo reference="$(arg tf_prefix)svh_o"><mu1>80.0</mu1><mu2>80.0</mu2><minDepth>0.002</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_c"><mu1>3.0</mu1><mu2>3.0</mu2><minDepth>0.0005</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_t"><mu1>3.0</mu1><mu2>3.0</mu2><minDepth>0.0005</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_s"><mu1>3.0</mu1><mu2>3.0</mu2><minDepth>0.0005</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_r"><mu1>3.0</mu1><mu2>3.0</mu2><minDepth>0.0005</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_q"><mu1>3.0</mu1><mu2>3.0</mu2><minDepth>0.0005</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_b"><mu1>2.5</mu1><mu2>2.5</mu2><minDepth>0.0005</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_p"><mu1>2.5</mu1><mu2>2.5</mu2><minDepth>0.0005</minDepth></gazebo>
+    <gazebo reference="$(arg tf_prefix)svh_o"><mu1>2.5</mu1><mu2>2.5</mu2><minDepth>0.0005</minDepth></gazebo>
     </xacro:if>
 
 

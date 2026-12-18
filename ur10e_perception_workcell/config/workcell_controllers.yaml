@@ -1,6 +1,7 @@
 controller_manager:
   ros__parameters:
     update_rate: 500  # Hz
+    enforce_command_limits: false  # Prevents JointSaturationLimiter from asymmetrically clamping 2F-85 knuckles vs inner/tip bars on contact!
 
     joint_state_broadcaster:
       type: joint_state_broadcaster/JointStateBroadcaster

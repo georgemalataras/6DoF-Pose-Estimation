@@ -19,6 +19,7 @@ Convention for returned grasp pose `T_world_grasp` (4x4):
   - `+Y` axis `T[:3, 1]`: `Z x X` (right-handed frame).
 """
 
+import math
 import time
 from typing import Dict, List, Optional
 
@@ -173,17 +174,37 @@ def _check_finger_collision(
     table_z: float = 0.800,
     gripper: str = "robotiq_2f85",
 ) -> bool:
-    """Return True if finger tips, palm, OR eye-in-hand camera bracket collide with table or scene obstacles."""
+    """Return True if pre-opened finger tips, pad corners, palm, OR camera bracket collide with table or obstacles."""
     c = T[:3, 3]
     x_ax = T[:3, 0]
+    y_ax = T[:3, 1]
     z_ax = T[:3, 2]
-    # Check both OPEN-approach finger exterior (0.044m) and closed finger width
-    half_w = max(width * 0.5 + finger_thick * 0.6, 0.024)
+    # Use actual pre-opened jaw half-width + pad thickness & tip extension so tilted grasps NEVER slam one jaw into the table!
+    if gripper == "robotiq_2f85":
+        half_w = max(min(0.043, width * 0.5 + 0.010) + finger_thick * 0.5, 0.028)
+        half_y = 0.012
+        tip_ext = 0.008
+    elif gripper in ("robotiq_3f", "leap_5f"):
+        half_w = max(min(0.068, width * 0.5 + 0.014) + finger_thick * 0.5, 0.036)
+        half_y = 0.026
+        tip_ext = 0.010
+    else:
+        half_w = max(width * 0.5 + finger_thick * 0.6, 0.024)
+        half_y = 0.012
+        tip_ext = 0.005
 
-    # Check both finger tips and wrist standoff against table plane
-    p_left = c + x_ax * half_w
-    p_right = c - x_ax * half_w
-    if min(p_left[2], p_right[2], c[2]) < table_z + 0.002:
+    # Check ALL 8 lower corners of BOTH pre-opened fingertip pads against tabletop plane at execution Z!
+    p_exec = c.copy()
+    p_exec[2] = max(p_exec[2], table_z + (0.011 if gripper == "robotiq_2f85" else 0.014))
+    p_left = p_exec + x_ax * half_w
+    p_right = p_exec - x_ax * half_w
+    jaw_zs = [float(p_exec[2])]
+    for sx in (-1.0, 1.0):
+        for sy in (-1.0, 1.0):
+            for sz in (0.0, tip_ext):
+                corner = p_exec + sx * half_w * x_ax + sy * half_y * y_ax + sz * z_ax
+                jaw_zs.append(float(corner[2]))
+    if min(jaw_zs) < table_z - 0.006:
         return True
 
     # Check eye-in-hand camera housing & standoff bracket against table & scene obstacles!
@@ -265,23 +286,32 @@ def validate_suction_patch(
     v_s = rel_s @ v_ax
     rad_s = np.hypot(u_s, v_s)
 
-    on_plane = (np.abs(h_s) <= 0.0045) & (rad_s <= (r_cup + 0.002))
-    if int(on_plane.sum()) < 8:
+    on_plane = (np.abs(h_s) <= 0.0030) & (rad_s <= (r_cup + 0.002))
+    if int(on_plane.sum()) < 10:
         return None
     up, vp = u_s[on_plane], v_s[on_plane]
+    rp = rad_s[on_plane]
 
-    # Reject edge-perching grasps: require surface points in ALL 4 quadrants AND >= 80% cup radius each way
-    # (for r_cup=12mm -> >= 19.2mm flat span in BOTH axes, cleanly rejecting 18mm thin U-clamp walls!)
-    q_counts = [
-        int(((up >= 0) & (vp >= 0)).sum()),
-        int(((up < 0) & (vp >= 0)).sum()),
-        int(((up < 0) & (vp < 0)).sum()),
-        int(((up >= 0) & (vp < 0)).sum()),
-    ]
-    min_reach = 0.80 * r_cup
-    if min(q_counts) < 2:
+    # 1. Continuous 360-deg annular rim seal check (8 angular sectors of 45 deg each):
+    #    Rejects edge-perching, notches, and stepped slots where vacuum air leaks under the lip!
+    rim_mask = (rp >= 0.55 * r_cup) & (rp <= 1.15 * r_cup)
+    if int(rim_mask.sum()) < 8:
         return None
-    if float(up.max()) < min_reach or float(up.min()) > -min_reach or float(vp.max()) < min_reach or float(vp.min()) > -min_reach:
+    ang_rim = np.arctan2(vp[rim_mask], up[rim_mask])  # [-pi, pi]
+    sec_idx = np.floor((ang_rim + math.pi) / (2.0 * math.pi / 8.0)).astype(int) % 8
+    if len(np.unique(sec_idx)) < 8:
+        return None
+
+    # 2. Hole-free interior disk check: verify NO open screw hole / slot >= 6mm sits inside the cup!
+    uv_plane = np.column_stack([up, vp])
+    uv_tree = cKDTree(uv_plane)
+    probes_uv = [[0.0, 0.0]]
+    for r_f, n_a in ((0.38 * r_cup, 8), (0.72 * r_cup, 8)):
+        for k_a in range(n_a):
+            th = 2.0 * math.pi * k_a / n_a
+            probes_uv.append([r_f * math.cos(th), r_f * math.sin(th)])
+    d_holes, _ = uv_tree.query(np.asarray(probes_uv, dtype=np.float64), k=1)
+    if float(np.max(d_holes)) > 0.0038:
         return None
 
     # Self-object plunger/stem clearance above the suction patch (matches real 9mm plunger + 12mm bellows cup)
