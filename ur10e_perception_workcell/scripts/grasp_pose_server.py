@@ -179,27 +179,86 @@ def _build_scene_obstacle_tree(obj_pts_world: np.ndarray, scene_pts_world: Optio
 
 def _deployment_glue_filter(
     T: np.ndarray,
+    obj_pts: np.ndarray,
     obj_tree: cKDTree,
     table_z: float = 0.800,
+    gripper: str = "robotiq_2f85",
+    open_width: float = 0.085,
+    is_suction: bool = False,
 ) -> bool:
     """
-    Layer-1 Deployment Glue ONLY (pure off-the-shelf evaluation):
-      1. Overhead tabletop approach (`T[2, 2] < -0.50`, within 60 deg of vertical -Z;
-         rejects underside/through-table grasps without altering the model's 6-DoF orientation!).
-      2. Above tabletop plane (`T[2, 3] >= table_z - 0.005`).
-      3. Physically on/near the target object (`<= 4.5 cm` from segmented target cloud).
+    Layer-1 Deployment Glue ONLY (pure off-the-shelf physical feasibility filter):
+      1. Overhead tabletop approach (`T[2, 2] < -0.50`, within 60 deg of vertical -Z).
+      2. Strictly INSIDE the target object's 3D bounding box (<= 6 mm margin in XY, above table_z + 2 mm)
+         so NO model can ever output a grasp point out on empty wooden tabletop outside the BB!
+      3. Physically on the target object (`<= 14 mm` suction; `<= 22 mm` fingered, or `<= 32 mm` ONLY if
+         object surface points enclose BOTH +X and -X sides of the pinch center for hollow rings/clamps).
+      4. Pre-opened finger-pad tabletop collision check: ALL 8 lower corners of BOTH pre-opened jaws must
+         stay strictly above `table_z + 2 mm` (eliminates tilted grasps that smash one jaw into the table!).
 
     NEVER modifies `T[:3, :3]` (NO forced top-down leveling), NEVER shifts `T[:3, 3]`
-    (NO wall-segment recentering / Z-midpoint override / suction snapping), and
-    NEVER alters model confidence ranking (NO CoM re-ranking).
+    (NO wall recentering / Z-midpoint override / suction snapping), and NEVER alters model ranking!
     """
     if T[2, 2] > -0.50:
         return False
-    if T[2, 3] < table_z - 0.005:
+    p = T[:3, 3]
+    if p[2] < table_z - 0.005:
         return False
-    d_obj, _ = obj_tree.query(T[:3, 3], k=1)
-    if float(d_obj) > 0.045:
+
+    # 1. Strict 3D bounding-box containment (prevents out-of-BB empty-table grasps!)
+    bb_min = obj_pts.min(axis=0)
+    bb_max = obj_pts.max(axis=0)
+    if (
+        p[0] < bb_min[0] - 0.006 or p[0] > bb_max[0] + 0.006
+        or p[1] < bb_min[1] - 0.006 or p[1] > bb_max[1] + 0.006
+        or p[2] > bb_max[2] + 0.015
+    ):
         return False
+
+    # 2. Strict on-object proximity
+    d_obj, _ = obj_tree.query(p, k=1)
+    if is_suction:
+        if float(d_obj) > 0.014:
+            return False
+    else:
+        if float(d_obj) > 0.032:
+            return False
+        if float(d_obj) > 0.020:
+            # Allow bridging a hollow cavity (ring / U-clamp) ONLY if solid object walls exist on BOTH +/-X sides!
+            rel = obj_pts - p[None, :]
+            rx = rel @ T[:3, 0]
+            ry = np.abs(rel @ T[:3, 1])
+            rz = np.abs(rel @ T[:3, 2])
+            band = (ry <= 0.025) & (rz <= 0.025)
+            has_pos = bool(((rx > 0.003) & (rx < 0.048) & band).any())
+            has_neg = bool(((rx < -0.003) & (rx > -0.048) & band).any())
+            if not (has_pos and has_neg):
+                return False
+
+        # 3. Exact 3D pre-opened finger-pad tabletop clearance evaluated at actual tabletop-safe execution Z!
+        #    Allows vertical 0-deg grasps on thin 10mm parts (like part_hinge) while strictly REJECTING
+        #    tilted grasps whose lower pre-opened jaw tip would slam into the wooden table!
+        x_ax, y_ax, z_ax = T[:3, 0], T[:3, 1], T[:3, 2]
+        if gripper == "robotiq_2f85":
+            half_w = min(0.043, 0.5 * open_width) + 0.006
+            half_y = 0.012
+            tip_ext = 0.008
+            exec_floor = table_z + 0.011
+        else:
+            half_w = min(0.068, 0.5 * open_width) + 0.008
+            half_y = 0.024
+            tip_ext = 0.010
+            exec_floor = table_z + 0.014
+        p_exec = p.copy()
+        p_exec[2] = max(p_exec[2], exec_floor)
+        for sx in (-1.0, 1.0):
+            for sy in (-1.0, 1.0):
+                for sz in (0.0, tip_ext):
+                    corner_z = float((p_exec + sx * half_w * x_ax + sy * half_y * y_ax + sz * z_ax)[2])
+                    # Reject steep tilted grasps whose lower pre-opened jaw dips > 6mm below table_z
+                    # (near-vertical 0-14 deg grasps on thin 10mm parts pass and are safely lifted by tilt-aware cand_min_z!)
+                    if corner_z < table_z - 0.006:
+                        return False
     return True
 
 
@@ -355,9 +414,12 @@ class UnifiedGraspEngine:
                 T[:3, 2] *= -1.0
             else:
                 T[:3, 3] = T[:3, 3] + T[:3, 2] * 0.195
-            if not _deployment_glue_filter(T, obj_tree, table_z=table_z):
+            open_w_chk = 0.085 if gripper == "robotiq_2f85" else 0.120
+            if not _deployment_glue_filter(
+                T, pts_64, obj_tree, table_z=table_z, gripper=gripper, open_width=open_w_chk, is_suction=is_suction
+            ):
                 continue
-            w_chk = float(spec.get("cup_radius", 0.012) * 2.0) if is_suction else 0.050
+            w_chk = float(spec.get("cup_radius", 0.012) * 2.0) if is_suction else open_w_chk
             T_ok, collides = choose_camera_safe_grasp(
                 T, w_chk, scene_tree, gripper=gripper, finger_thick=f_thick, table_z=table_z, is_suction=is_suction
             )
@@ -449,13 +511,16 @@ class UnifiedGraspEngine:
         for i in range(raw_count):
             T_w = T_w_c @ np.asarray(g_cam[i], dtype=np.float64)
             T_w[:3, 3] = T_w[:3, 3] + T_w[:3, 2] * cgn_tcp_offset_z
-            if not _deployment_glue_filter(T_w, obj_tree, table_z=table_z):
-                continue
             w_pred = float(w_cam[i])
             if (not is_suction) and (w_pred > max_w + 0.005):
                 continue
+            open_w_chk = min(max_w, max(0.034, w_pred + 0.020))
+            if not _deployment_glue_filter(
+                T_w, obj_w, obj_tree, table_z=table_z, gripper=gripper, open_width=open_w_chk, is_suction=is_suction
+            ):
+                continue
             T_ok, collides = choose_camera_safe_grasp(
-                T_w, w_pred, scene_tree, gripper=gripper, finger_thick=f_thick, table_z=table_z, is_suction=is_suction
+                T_w, open_w_chk, scene_tree, gripper=gripper, finger_thick=f_thick, table_z=table_z, is_suction=is_suction
             )
             raw_sc = float(s_cam[i])
             out_grasps.append({
@@ -648,7 +713,11 @@ class UnifiedGraspEngine:
                 T_w_tcp = T_obj_tcp.copy()
                 T_w_tcp[:3, 3] += obj_center
 
-                # Measure predicted opening width & solved fingertip pinch midpoint directly from DRO-Grasp's FK
+                # Measure predicted opening width & solved fingertip pinch midpoint directly from DRO-Grasp's FK.
+                # CRITICAL Layer-1 frame alignment: DRO-Grasp curls articulated fingers inward, so the actual
+                # solved pinch center between opposing fingertips (`p_tip_mid_w`) sits 25-50 mm closer to the
+                # palm than straight-open `tcp_link`. Aligning T_w_pinch[:3, 3] = p_tip_mid_w places our
+                # physical gripper's closing fingertips onto DRO-Grasp's EXACT solved contact center!
                 if gripper == "robotiq_2f85":
                     p_l = fk_p["robotiq_85_left_finger_tip_link"].get_matrix()[0, :3, 3].cpu().numpy()
                     p_r = fk_p["robotiq_85_right_finger_tip_link"].get_matrix()[0, :3, 3].cpu().numpy()
@@ -671,10 +740,12 @@ class UnifiedGraspEngine:
                     p_tip_mid_w = 0.5 * (p_th + p_fg) + obj_center
                     w_pred = float(np.clip(float(np.linalg.norm(p_th - p_fg)), 0.012, 0.140))
                 p_palm_w = fk_p[palm_link].get_matrix()[0, :3, 3].cpu().numpy() + obj_center
+                T_w_pinch = T_w_tcp.copy()
+                T_w_pinch[:3, 3] = p_tip_mid_w
 
                 tot_err = float(fit_errs[idx]) + ik_err
                 score = float(np.exp(-tot_err / 0.035))
-                opt_results.append((T_w_tcp, p_palm_w, p_tip_mid_w, w_pred, score, q_pred[0, 6:].cpu().numpy().tolist()))
+                opt_results.append((T_w_pinch, p_palm_w, p_tip_mid_w, w_pred, score, q_pred[0, 6:].cpu().numpy().tolist()))
 
             infer_ms = (time.perf_counter() - t0) * 1000.0
 
@@ -690,22 +761,37 @@ class UnifiedGraspEngine:
         f_thick = spec.get("finger_thick", 0.014)
 
         out_grasps = []
-        for T_w_tcp, p_palm_w, p_tip_mid_w, w_pred, score, q_fingers in opt_results:
-            if T_w_tcp[2, 2] > -0.50:
+        max_w_ee = float(spec.get("max_width", 0.085))
+        bb_min = pts_w.min(axis=0)
+        bb_max = pts_w.max(axis=0)
+        for T_w_pinch, p_palm_w, p_tip_mid_w, w_pred, score, q_fingers in opt_results:
+            # Pure Layer-1 tabletop feasibility on DRO-Grasp's solved articulated hand:
+            #   1. Overhead approach (`T[2,2] < -0.50`) & palm strictly above table (`palm_z > table_z + 40mm`)
+            #   2. Solved fingertip pinch center STRICTLY INSIDE the target object's XY bounding box (<= 8mm margin)
+            #      so DRO-Grasp NEVER outputs an arrow outside the red BB on empty tabletop!
+            #   3. Solved fingertips not buried deep underground (`tip_z >= table_z - 25mm`) and near object (`<= 28mm`).
+            if T_w_pinch[2, 2] > -0.50:
                 continue
-            if float(p_palm_w[2]) < table_z + 0.030 or float(p_tip_mid_w[2]) < table_z - 0.025:
+            if float(p_palm_w[2]) < table_z + 0.040 or float(p_tip_mid_w[2]) < table_z - 0.025:
+                continue
+            if (
+                p_tip_mid_w[0] < bb_min[0] - 0.008 or p_tip_mid_w[0] > bb_max[0] + 0.008
+                or p_tip_mid_w[1] < bb_min[1] - 0.008 or p_tip_mid_w[1] > bb_max[1] + 0.008
+                or p_tip_mid_w[2] > bb_max[2] + 0.020
+            ):
                 continue
             d_tip_obj, _ = obj_tree.query(p_tip_mid_w, k=1)
-            if float(d_tip_obj) > 0.045:
+            if float(d_tip_obj) > 0.028:
                 continue
-            # Evaluate 0/180 deg symmetric camera clearance at tabletop-safe execution Z (without modifying T_w_tcp!)
-            T_chk = T_w_tcp.copy()
-            T_chk[2, 3] = max(T_chk[2, 3], table_z + 0.011)
+            open_w_chk = min(max_w_ee, max(0.034, w_pred + 0.020))
+            T_exec = T_w_pinch.copy()
+            # Keep pinch Z on or above tabletop for camera-clearance check & execution (does NOT alter orientation or XY!)
+            T_exec[2, 3] = max(float(T_exec[2, 3]), table_z + 0.008)
             T_chk_ok, collides = choose_camera_safe_grasp(
-                T_chk, w_pred, scene_tree, gripper=gripper, finger_thick=f_thick, table_z=table_z, is_suction=False
+                T_exec, open_w_chk, scene_tree, gripper=gripper, finger_thick=f_thick, table_z=table_z, is_suction=False
             )
-            T_ok = T_w_tcp.copy()
-            if float(np.dot(T_chk_ok[:3, 0], T_w_tcp[:3, 0])) < 0.0:
+            T_ok = T_exec.copy()
+            if float(np.dot(T_chk_ok[:3, 0], T_exec[:3, 0])) < 0.0:
                 T_ok[:3, 0] *= -1.0
                 T_ok[:3, 1] *= -1.0
             out_grasps.append({

@@ -43,6 +43,7 @@ from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from rosgraph_msgs.msg import Clock
+from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as R
 from sensor_msgs.msg import CameraInfo, Image, JointState
 from std_msgs.msg import ColorRGBA
@@ -331,6 +332,8 @@ class Sam3GraspSessionNode(Node):
         )
         self._marker_pub = self.create_publisher(MarkerArray, "/foundationpose/markers", 10)
         self._tf_broadcaster = tf2_ros.TransformBroadcaster(self)
+        self._tf_buffer = tf2_ros.Buffer()
+        self._tf_listener = tf2_ros.TransformListener(self._tf_buffer, self, spin_thread=False)
 
         self._viz_thread = threading.Thread(target=self._viz_keepalive_loop, daemon=True)
         self._viz_thread.start()
@@ -1073,7 +1076,7 @@ class Sam3GraspSessionNode(Node):
         )
         for p in self.active_items:
             T_gt = self.gt_poses[p["id"]]
-            pts = load_stl_sample_points(os.path.join(self.pkg_share, p["mesh_stl"]), n_samples=3000)
+            pts = load_stl_sample_points(os.path.join(self.pkg_share, p["mesh_stl"]), n_samples=12000)
             self.gt_surface_pts[p["id"]] = (T_gt[:3, :3] @ pts.T).T + T_gt[:3, 3]
 
         # Invariant 1: Gate strictly by Gazebo /clock sim_time AFTER parts settled while at OBSERVE_8!
@@ -1734,7 +1737,19 @@ class Sam3GraspSessionNode(Node):
                         T_cand[:3, 0] *= -1.0
                         T_cand[:3, 1] *= -1.0
                     T_cand_exec = T_cand.copy()
-                    T_cand_exec[2, 3] = max(T_cand_exec[2, 3], min_exec_z)
+                    # Tilt-aware tabletop clearance floor so NEITHER pre-opened fingertip pad can slam into the table!
+                    cand_min_z = min_exec_z
+                    if not is_suction_ee:
+                        cw = cand_g.get("width", None)
+                        if self.gripper_type == "robotiq_2f85":
+                            hw = (0.043 if cw is None else min(0.043, max(0.017, 0.5 * float(cw) + 0.010))) + 0.007
+                            hy, htip = 0.012, 0.008
+                        else:
+                            hw = (0.065 if cw is None else min(0.065, max(0.032, 0.5 * float(cw) + 0.014))) + 0.010
+                            hy, htip = 0.026, 0.010
+                        jaw_dip = hw * abs(float(T_cand[2, 0])) + hy * abs(float(T_cand[2, 1])) + htip * abs(float(T_cand[2, 2]))
+                        cand_min_z = max(min_exec_z, 0.803 + jaw_dip)
+                    T_cand_exec[2, 3] = max(T_cand_exec[2, 3], cand_min_z)
 
                     T_pre_c = T_cand_exec.copy()
                     T_pre_c[:3, 3] = T_cand_exec[:3, 3] - T_cand_exec[:3, 2] * 0.12
@@ -1923,11 +1938,16 @@ class Sam3GraspSessionNode(Node):
                     def _check_cup_true_contact(cup_pos: np.ndarray) -> tuple:
                         rel_c = gt_pts_live - cup_pos[None, :]
                         r_3d = np.linalg.norm(rel_c, axis=1)
-                        # Project into cup tangent/normal frame so tilted 6-DoF suction poses are evaluated faithfully!
+                        # Project into cup tangent/normal frame and isolate the OUTERMOST contacted surface layer
+                        # (so bottom-face points on thin 4-10mm plates/hinges never pollute top-face flatness!)
                         h_ax = rel_c @ (-cup_approach)
                         r_rad = np.sqrt(np.maximum(0.0, r_3d ** 2 - h_ax ** 2))
-                        in_foot = (r_rad <= r_cup_ee + 0.004) & (np.abs(h_ax) <= 0.0085)
-                        if int(in_foot.sum()) < 5:
+                        in_cyl = (r_rad <= r_cup_ee + 0.003) & (np.abs(h_ax) <= 0.0075)
+                        if int(in_cyl.sum()) < 12:
+                            return False, 90.0
+                        h_top = float(np.percentile(h_ax[in_cyl], 96))
+                        in_foot = in_cyl & (h_ax >= h_top - 0.0040)
+                        if int(in_foot.sum()) < 12:
                             return False, 90.0
                         top_sub = gt_pts_live[in_foot]
                         # Local surface normal via PCA of contacted patch
@@ -1940,18 +1960,42 @@ class Sam3GraspSessionNode(Node):
                         tilt_d = float(np.degrees(np.arccos(cos_al)))
                         d_cup_n = abs(float(np.dot(cup_pos - p_m, n_loc)))
                         d_plane = (top_sub - p_m) @ n_loc
-                        flat_span = float(np.percentile(d_plane, 90) - np.percentile(d_plane, 10))
-                        # Tangent footprint span
+                        flat_span = float(np.percentile(d_plane, 95) - np.percentile(d_plane, 5))
+                        # Tangent coordinates on the true local sealing plane
                         ref_v = np.array([1.0, 0.0, 0.0]) if abs(n_loc[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
                         u_v = ref_v - np.dot(ref_v, n_loc) * n_loc
                         u_v /= (np.linalg.norm(u_v) + 1e-9)
                         v_v = np.cross(n_loc, u_v)
-                        su = (top_sub - p_m) @ u_v
-                        sv = (top_sub - p_m) @ v_v
-                        span_u = float(su.max() - su.min())
-                        span_v = float(sv.max() - sv.min())
-                        # Bellows cup seals within <= 28 deg tilt (cos >= 0.88), <= 9mm normal gap, <= 6mm flatness
-                        ok_seal = (d_cup_n < 0.009) and (flat_span <= 0.0060) and (min(span_u, span_v) >= 1.20 * r_cup_ee) and (cos_al >= 0.88)
+                        # Keep ONLY points actually sitting on the sealing plane (within +/-2.5 mm of contact plane!)
+                        on_seal = np.abs(d_plane) <= 0.0025
+                        if int(on_seal.sum()) < 10:
+                            return False, tilt_d
+                        rel_seal = top_sub[on_seal] - cup_pos[None, :]
+                        su = rel_seal @ u_v
+                        sv = rel_seal @ v_v
+                        sr = np.hypot(su, sv)
+
+                        # 1. Continuous 360-deg annular rim seal (ALL 8 angular sectors of 45 deg occupied!)
+                        rim = (sr >= 0.55 * r_cup_ee) & (sr <= 1.15 * r_cup_ee)
+                        if int(rim.sum()) < 8:
+                            return False, tilt_d
+                        ang = np.arctan2(sv[rim], su[rim])
+                        sectors = np.floor((ang + math.pi) / (2.0 * math.pi / 8.0)).astype(int) % 8
+                        rim_ok = (len(np.unique(sectors)) == 8)
+
+                        # 2. Hole-free interior disk check (rejects open screw holes / stepped slots inside the cup!)
+                        uv_tree = cKDTree(np.column_stack([su, sv]))
+                        probes = [[0.0, 0.0]]
+                        for r_f, n_a in ((0.38 * r_cup_ee, 8), (0.72 * r_cup_ee, 8)):
+                            for k_a in range(n_a):
+                                th = 2.0 * math.pi * k_a / n_a
+                                probes.append([r_f * math.cos(th), r_f * math.sin(th)])
+                        d_hole, _ = uv_tree.query(np.asarray(probes, dtype=np.float64), k=1)
+                        hole_free = (float(np.max(d_hole)) <= 0.0035)
+
+                        # Strict real bellows vacuum seal: <= 15 deg tilt (cos >= 0.966), <= 5.5mm contact gap,
+                        # <= 3.8mm bellows conformity flatness, 8/8 continuous rim sectors, AND zero interior holes/slots!
+                        ok_seal = (d_cup_n <= 0.0055) and (flat_span <= 0.0038) and (cos_al >= 0.9659) and rim_ok and hole_free
                         return ok_seal, tilt_d
 
                     if self.gripper_type == "suction_2cup":
@@ -1987,17 +2031,123 @@ class Sam3GraspSessionNode(Node):
                 if p_after_close is not None and p_before is not None:
                     self.last_cmd_telemetry["pre_lift_shift_mm"] = round(float(np.linalg.norm(p_after_close - p_before) * 1000.0), 1)
                 mf_enclosure_ok = False
+                mf_diag = "no_tf"
                 if p_after_close is not None and gt_pid in self.gt_surface_pts:
                     shift_mf = p_after_close - self.gt_poses[gt_pid][:3, 3]
                     gt_pts_live_mf = self.gt_surface_pts[gt_pid] + shift_mf[None, :]
-                    T_tcp_inv = np.linalg.inv(T_tcp_now)
-                    pts_tcp = (T_tcp_inv[:3, :3] @ gt_pts_live_mf.T).T + T_tcp_inv[:3, 3]
                     part_h = float(gt_pts_live_mf[:, 2].max() - gt_pts_live_mf[:, 2].min())
-                    z_hi_mf = 0.008 if part_h < 0.008 else 0.004
-                    in_mf = (np.abs(pts_tcp[:, 1]) <= 0.042) & (pts_tcp[:, 2] >= -0.045) & (pts_tcp[:, 2] <= z_hi_mf) & (np.abs(pts_tcp[:, 0]) <= 0.068)
-                    if int(in_mf.sum()) >= 8:
-                        px_mf = pts_tcp[in_mf, 0]
-                        mf_enclosure_ok = (float(px_mf.max() - px_mf.min()) >= 0.004)
+                    approach_w = T_tcp_now[:3, 2] / max(1e-9, float(np.linalg.norm(T_tcp_now[:3, 2])))
+
+                    # Exact live 3D URDF collision-box bilateral opposing-finger verifier (from live /tf!)
+                    # Rejects 100% of top-touch presses (e.g. thumb & pinky resting on top of a part!)
+                    # by verifying real OBB surface contact on BOTH opposing sides, anti-podal inward
+                    # force-closure normals, non-top-down contact angle, solid matter between contacts,
+                    # and vertical side-wall immersion below the local top surface.
+                    if self.gripper_type == "leap_5f":
+                        side_a_spec = [
+                            ("svh_c", np.array([0.000, -0.0075, -0.0080]), np.array([0.026, 0.0075, 0.0080])),
+                            ("svh_b", np.array([0.001, -0.0075, -0.0075]), np.array([0.029, 0.0075, 0.0075])),
+                        ]
+                        side_b_spec = [
+                            ("svh_t", np.array([0.000, -0.0065, -0.0070]), np.array([0.022, 0.0065, 0.0070])),
+                            ("svh_s", np.array([0.000, -0.0065, -0.0070]), np.array([0.022, 0.0065, 0.0070])),
+                            ("svh_r", np.array([0.000, -0.0065, -0.0070]), np.array([0.022, 0.0065, 0.0070])),
+                            ("svh_q", np.array([0.000, -0.0060, -0.0065]), np.array([0.022, 0.0060, 0.0065])),
+                            ("svh_p", np.array([0.001, -0.0065, -0.0065]), np.array([0.025, 0.0065, 0.0065])),
+                            ("svh_o", np.array([0.001, -0.0065, -0.0065]), np.array([0.031, 0.0065, 0.0065])),
+                            ("svh_n", np.array([0.001, -0.0065, -0.0065]), np.array([0.031, 0.0065, 0.0065])),
+                            ("svh_m", np.array([0.001, -0.0060, -0.0060]), np.array([0.021, 0.0060, 0.0060])),
+                        ]
+                    else:  # robotiq_3f
+                        side_a_spec = [
+                            ("r3f_finger_middle_link_3", np.array([-0.0148, -0.0178, -0.0154]), np.array([0.0317, 0.0258, 0.0154])),
+                            ("r3f_finger_middle_link_2", np.array([-0.0240, -0.0279, -0.0159]), np.array([0.0478, 0.0075, 0.0148])),
+                        ]
+                        side_b_spec = [
+                            ("r3f_finger_1_link_3", np.array([-0.0148, -0.0178, -0.0154]), np.array([0.0317, 0.0258, 0.0154])),
+                            ("r3f_finger_2_link_3", np.array([-0.0148, -0.0178, -0.0154]), np.array([0.0317, 0.0258, 0.0154])),
+                            ("r3f_finger_1_link_2", np.array([-0.0240, -0.0279, -0.0159]), np.array([0.0478, 0.0075, 0.0148])),
+                            ("r3f_finger_2_link_2", np.array([-0.0240, -0.0279, -0.0159]), np.array([0.0478, 0.0075, 0.0148])),
+                        ]
+
+                    def _collect_side_contacts(spec_list):
+                        hits = []
+                        for lname, bmin, bmax in spec_list:
+                            try:
+                                tf_m = self._tf_buffer.lookup_transform("world", lname, rclpy.time.Time())
+                            except Exception:
+                                continue
+                            tr = tf_m.transform.translation
+                            rq = tf_m.transform.rotation
+                            t_L = np.array([tr.x, tr.y, tr.z], dtype=np.float64)
+                            R_L = R.from_quat([rq.x, rq.y, rq.z, rq.w]).as_matrix()
+                            pts_L = (R_L.T @ (gt_pts_live_mf - t_L[None, :]).T).T
+                            q_L = np.clip(pts_L, bmin[None, :], bmax[None, :])
+                            d_L = np.linalg.norm(pts_L - q_L, axis=1)
+                            in_c = d_L <= 0.0045
+                            if int(in_c.sum()) < 3:
+                                continue
+                            c_w = np.mean(gt_pts_live_mf[in_c], axis=0)
+                            c_L = np.mean(pts_L[in_c], axis=0)
+                            q_in = np.clip(c_L, bmin + 0.003, bmax - 0.003)
+                            v_loc = q_in - c_L
+                            if float(np.linalg.norm(v_loc)) < 1e-4:
+                                v_loc = 0.5 * (bmin + bmax) - c_L
+                            v_w = R_L @ v_loc
+                            v_norm = float(np.linalg.norm(v_w))
+                            if v_norm < 1e-6:
+                                continue
+                            v_w /= v_norm
+                            hits.append((lname, c_w, v_w, float(d_L.min())))
+                        return hits
+
+                    hits_a = _collect_side_contacts(side_a_spec)
+                    hits_b = _collect_side_contacts(side_b_spec)
+                    best_diag = f"contacts(A={len(hits_a)},B={len(hits_b)})"
+                    for la, ca, va, _ in hits_a:
+                        for lb, cb, vb, _ in hits_b:
+                            sep_vec = cb - ca
+                            sep_dist = float(np.linalg.norm(sep_vec))
+                            if sep_dist < 0.005:
+                                continue
+                            u_ab = sep_vec / sep_dist
+                            cos_opp = float(np.dot(va, vb))
+                            align_a = float(np.dot(va, -u_ab))
+                            align_b = float(np.dot(vb, +u_ab))
+                            top_a = float(np.dot(va, -approach_w))
+                            top_b = float(np.dot(vb, -approach_w))
+
+                            # Check solid object matter strictly between the two opposing contact zones
+                            rel_a = gt_pts_live_mf - ca[None, :]
+                            t_proj = rel_a @ u_ab
+                            r_perp = np.linalg.norm(rel_a - np.outer(t_proj, u_ab), axis=1)
+                            n_mid = int(((t_proj >= 0.15 * sep_dist) & (t_proj <= 0.85 * sep_dist) & (r_perp <= 0.015)).sum())
+
+                            # Vertical side-wall immersion check (rejects resting on top face of >=10mm parts!)
+                            mid_xy = 0.5 * (ca[:2] + cb[:2])
+                            near_mid = np.linalg.norm(gt_pts_live_mf[:, :2] - mid_xy[None, :], axis=1) <= max(0.018, 0.5 * sep_dist + 0.006)
+                            z_loc_top = float(gt_pts_live_mf[near_mid, 2].max()) if int(near_mid.sum()) > 5 else float(gt_pts_live_mf[:, 2].max())
+                            imm_ok = (part_h < 0.010) or (max(float(ca[2]), float(cb[2])) <= z_loc_top - 0.003)
+
+                            cand_diag = (
+                                f"{la}+{lb}:sep={sep_dist*1000:.0f}mm,opp={cos_opp:.2f},"
+                                f"al=({align_a:.2f},{align_b:.2f}),top=({top_a:.2f},{top_b:.2f}),mid={n_mid},imm={imm_ok}"
+                            )
+                            best_diag = cand_diag
+                            if (
+                                cos_opp <= -0.35
+                                and align_a >= 0.35
+                                and align_b >= 0.35
+                                and top_a <= 0.65
+                                and top_b <= 0.65
+                                and n_mid >= 10
+                                and imm_ok
+                            ):
+                                mf_enclosure_ok = True
+                                break
+                        if mf_enclosure_ok:
+                            break
+                    mf_diag = best_diag
                 mf_grip = opp_grip and near_part and mf_enclosure_ok
                 self.last_cmd_telemetry.update({
                     "bilateral_grip": bool(mf_grip),
@@ -2007,7 +2157,7 @@ class Sam3GraspSessionNode(Node):
                 })
                 print(
                     f"[Sam3GraspNode] {self.gripper_type} clamp check ({gt_pid}): raw_w={raw_w} "
-                    f"stall_a={stall_a:.3f} stall_b={stall_b:.3f} near={near_part} side_encl={mf_enclosure_ok} -> opposing_grip={mf_grip}",
+                    f"stall_a={stall_a:.3f} stall_b={stall_b:.3f} near={near_part} side_encl={mf_enclosure_ok} [{mf_diag}] -> opposing_grip={mf_grip}",
                     flush=True,
                 )
                 if mf_grip:
@@ -2494,7 +2644,8 @@ class Sam3GraspApp:
         self.stop_cmd_ev.set()
         self.end_test_ev.set()
 
-    def on_terminate_program(self):
+    def on_terminate_program(self, exit_code: int = 130):
+        self._exit_code = int(exit_code)
         self.stop_cmd_ev.set()
         self.end_test_ev.set()
         self.terminate_ev.set()
@@ -2512,7 +2663,11 @@ class Sam3GraspApp:
                     continue
             except Exception:
                 pass
-            proc = subprocess.Popen([py_bin, os.path.join(SCRIPT_DIR, script_name)], cwd="/home/lms/ur10e_perception_workcell")
+            proc = subprocess.Popen(
+                [py_bin, os.path.join(SCRIPT_DIR, script_name)],
+                cwd="/home/lms/ur10e_perception_workcell",
+                preexec_fn=os.setsid,
+            )
             setattr(self, attr, proc)
             t0 = time.time()
             while not self.should_exit_session() and (time.time() - t0) < 90.0:
@@ -2544,12 +2699,12 @@ class Sam3GraspApp:
                 except Exception:
                     pass
             self._sim_proc = None
-        for pat in ("[g]z-sim", "[p]arameter_bridge", "[r]obot_state_publisher", "[r]viz2"):
+        for pat in ("[g]z-sim", "[g]z sim", "[p]arameter_bridge", "[r]obot_state_publisher", "[r]viz2"):
             subprocess.run(["pkill", "-9", "-f", pat], capture_output=True)
 
     def _shutdown_all(self):
         if self._worker_thread is not None and self._worker_thread.is_alive():
-            self._worker_thread.join(timeout=6.0)
+            self._worker_thread.join(timeout=4.0)
         self._stop_sim()
         for fn in (
             lambda: qwen_rpc({"cmd": "shutdown"}, timeout=1.0),
@@ -2560,12 +2715,20 @@ class Sam3GraspApp:
                 fn()
             except Exception:
                 pass
-        try:
-            if rclpy.ok():
-                rclpy.shutdown()
-        except Exception:
-            pass
-        os._exit(0)
+        for attr in ("_qwen_proc", "_sam3_proc", "_grasp_proc"):
+            proc = getattr(self, attr, None)
+            if proc is not None:
+                try:
+                    os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                except Exception:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+                setattr(self, attr, None)
+        for pat in ("[q]wen_vl_server.py", "[s]am3_server.py", "[g]rasp_pose_server.py", "[c]ompile_worker"):
+            subprocess.run(["pkill", "-9", "-f", pat], capture_output=True)
+        os._exit(getattr(self, "_exit_code", 0))
 
     def start_session(self, scene_mode: int):
         if self._worker_thread is not None and self._worker_thread.is_alive():
