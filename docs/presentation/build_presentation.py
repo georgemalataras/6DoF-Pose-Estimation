@@ -556,13 +556,13 @@ def build_deck():
             r.font.color.rgb = C_EMERALD if "✅" in val else (C_NAVY if ci in (0, 5) else C_MUTED)
 
     # ==================================================================
-    # SLIDE 5 — EXPERIMENT STRUCTURE: ZERO-CAD PIPELINE & 9-VIEW SCANNING
+    # SLIDE 5 — EXPERIMENT PIPELINE: OVERVIEW + STEPS 1 & 2 (VLM & SAM 3)
     # ==================================================================
     s5 = prs.slides.add_slide(blank)
     set_slide_bg(s5, C_BG)
-    add_header(s5, "Experiment Pipeline: Zero-CAD Perception & 9-View Scanning", "Eliminating CAD models and FoundationPose via Set-of-Mark VLM + SAM 3 + multi-view FK point cloud fusion", 5)
+    add_header(s5, "Experiment Pipeline — Steps 1 & 2: VLM Grounding & SAM 3", "Strict 5-step execution flow (Zero CAD, Zero FoundationPose) starting with semantic discovery & pixel-accurate masking", 5)
 
-    # 5-step pipeline flow bar
+    # 5-step pipeline flow bar (Steps 1 & 2 highlighted)
     steps = [
         ("1. VLM Grounding", "Qwen2.5-VL-3B (4-bit)\nSet-of-Mark naming"),
         ("2. Segmentation", "Meta SAM 3 (FP16)\nPixel mask + depth clip"),
@@ -572,61 +572,61 @@ def build_deck():
     ]
     for i, (st_t, st_s) in enumerate(steps):
         sx = 0.55 + i * 2.48
-        add_rect(s5, sx, 1.18, 2.26, 0.88, fill_color=C_WHITE, line_color=C_CYAN if i == 2 else C_BORDER, line_pt=1.8 if i == 2 else 1.0, rounded=True)
-        add_text(s5, sx + 0.10, 1.24, 2.06, 0.28, st_t, size=10.5, bold=True, color=C_CYAN if i == 2 else C_NAVY, align=PP_ALIGN.CENTER)
+        hi = i in (0, 1)
+        add_rect(s5, sx, 1.18, 2.26, 0.88, fill_color=C_ICE if hi else C_WHITE, line_color=C_CYAN if hi else C_BORDER, line_pt=1.8 if hi else 1.0, rounded=True)
+        add_text(s5, sx + 0.10, 1.24, 2.06, 0.28, st_t, size=10.5, bold=True, color=C_CYAN if hi else C_NAVY, align=PP_ALIGN.CENTER)
         add_text(s5, sx + 0.08, 1.52, 2.10, 0.48, st_s, size=8.8, color=C_MUTED, align=PP_ALIGN.CENTER)
         if i < 4:
             add_text(s5, sx + 2.24, 1.42, 0.26, 0.38, "→", size=16, bold=True, color=C_CYAN, align=PP_ALIGN.CENTER)
 
     # Left technical summary card
     add_rect(s5, 0.55, 2.28, 4.75, 4.62, fill_color=C_WHITE, line_color=C_BORDER, rounded=True)
-    add_text(s5, 0.78, 2.45, 4.3, 0.35, "Key Architectural Choices", size=14, bold=True, color=C_NAVY)
+    add_text(s5, 0.78, 2.45, 4.3, 0.35, "Steps 1 & 2 — Zero-CAD Discovery", size=13.5, bold=True, color=C_NAVY)
     add_bullets(s5, 0.78, 2.90, 4.30, 3.85, [
-        ("Zero FoundationPose: ", "Removed 6D mesh-pose estimation, freeing 533 MB VRAM and eliminating 6D pose hallucinations."),
-        ("One-Time 9-View Scan: ", "On the 1st command, UR10e sweeps an overhead hemispherical arc fusing 9 calibrated RGB-D frames into dense 360° clouds for every object."),
-        ("Dynamic Re-Use: ", "Subsequent commands reuse the cached multi-view point clouds — zero redundant scanning."),
-        ("Fair Layer-1 Glue Only: ", "No custom top-down leveling, CoM overrides, or cross-embodiment proxies — only official TCP alignment and tabletop feasibility checks."),
-        ("Strict Verification: ", "8-sector hole-free vacuum sealing + live /tf 3D URDF collision-box opposing-finger verification."),
-    ], size=11.0, space_after=8)
+        ("Step 1 · Qwen2.5-VL-3B (4-bit): ", "Names every detected tabletop object via Set-of-Mark visual prompting into natural-language Quick Prompts (e.g. 'Pick up the teal triangular object')."),
+        ("Step 2 · Meta SAM 3 (FP16): ", "Refines each target into a crisp pixel mask clipped strictly above the tabletop plane — achieving 99/99 (100%) grounding accuracy."),
+        ("Zero FoundationPose: ", "No 6D CAD/mesh pose estimator needed — freeing 533 MB VRAM and eliminating pose hallucinations."),
+        ("Fair Off-the-Shelf Protocol: ", "Models receive raw segmented clouds with Layer-1 deployment glue only (no custom overrides or proxies)."),
+    ], size=11.0, space_after=9)
 
-    # Right screenshot: 9-View Scan
-    add_rect(s5, 5.52, 2.28, 7.26, 4.62, fill_color=C_WHITE, line_color=C_BORDER, rounded=True)
-    fit_picture(s5, os.path.join(ASSETS, "user/ui_9view_scan.png"), 5.66, 2.42, 6.98, 3.98)
-    add_text(s5, 5.66, 6.48, 6.98, 0.32, "Live Desktop UI during One-Time 9-View 3D Cloud Scan (View 2/9 on obj_5 U-Clamp)", size=9.8, bold=True, color=C_MUTED, align=PP_ALIGN.CENTER)
+    # Right screenshot: Initial SAM 3 + Qwen2.5-VL Discovery
+    add_rect(s5, 5.52, 2.28, 7.26, 4.62, fill_color=C_WHITE, line_color=C_CYAN, line_pt=1.3, rounded=True)
+    fit_picture(s5, os.path.join(ASSETS, "user/ui_inventory_sam3.png"), 5.66, 2.42, 6.98, 3.98)
+    add_text(s5, 5.66, 6.48, 6.98, 0.32, "Steps 1 & 2 Live Output: SAM 3 Masks + Qwen2.5-VL BBoxes (9/9 Objects Grounded & Named)", size=9.8, bold=True, color=C_CYAN, align=PP_ALIGN.CENTER)
 
     # ==================================================================
-    # SLIDE 6 — EXPERIMENT STRUCTURE: GROUNDING, MASK & 6-DOF GRASP POSE
+    # SLIDE 6 — EXPERIMENT PIPELINE: STEPS 3 & 4 (9-VIEW SCAN → GRASP POSE)
     # ==================================================================
     s6 = prs.slides.add_slide(blank)
     set_slide_bg(s6, C_BG)
-    add_header(s6, "Scene Grounding, SAM 3 Masking & 6-DoF Pose Estimation", "Natural-language prompt → pixel-accurate mask + bounding box → 6-DoF approach vector & contact point", 6)
+    add_header(s6, "Experiment Pipeline — Steps 3 & 4: 9-View Scan & 6-DoF Pose", "One-time 360° RGB-D point cloud fusion followed by off-the-shelf 6-DoF grasp pose & contact estimation", 6)
 
-    # Left card: Inventory SAM 3 + Qwen
+    # Left card: Step 3 — 9-View 3D Cloud Scan
     add_rect(s6, 0.55, 1.22, 6.02, 4.78, fill_color=C_WHITE, line_color=C_BORDER, rounded=True)
-    fit_picture(s6, os.path.join(ASSETS, "user/ui_inventory_sam3.png"), 0.68, 1.36, 5.76, 3.72)
-    add_text(s6, 0.72, 5.16, 5.68, 0.30, "1. Initial Scene Discovery (SAM 3 + Qwen2.5-VL)", size=12, bold=True, color=C_NAVY)
-    add_text(s6, 0.72, 5.46, 5.68, 0.48, "Tabletop foreground proposals segmented by SAM 3 (FP16) and named via Qwen2.5-VL-3B into Quick Prompts — 99/99 (100%) grounding accuracy.", size=10.2, color=C_MUTED)
+    fit_picture(s6, os.path.join(ASSETS, "user/ui_9view_scan.png"), 0.68, 1.36, 5.76, 3.72)
+    add_text(s6, 0.72, 5.16, 5.68, 0.30, "Step 3 · One-Time 9-View UR10e FK 3D Cloud Scan", size=12, bold=True, color=C_NAVY)
+    add_text(s6, 0.72, 5.46, 5.68, 0.48, "On the 1st command, UR10e sweeps 9 calibrated overhead viewpoints fusing dense 360° object point clouds (reused automatically for subsequent commands).", size=10.2, color=C_MUTED)
 
-    # Right card: Mask + Arrow
+    # Right card: Step 4 — Grasp Pose & Contact Overlay
     add_rect(s6, 6.76, 1.22, 6.02, 4.78, fill_color=C_WHITE, line_color=C_CYAN, line_pt=1.4, rounded=True)
     fit_picture(s6, os.path.join(ASSETS, "user/ui_mask_arrow.png"), 6.89, 1.36, 5.76, 3.72)
-    add_text(s6, 6.93, 5.16, 5.68, 0.30, "2. Predicted 6-DoF Grasp Pose & Contact Overlay", size=12, bold=True, color=C_CYAN)
-    add_text(s6, 6.93, 5.46, 5.68, 0.48, "Live SAM 3 target mask + red BBox + cyan 6-DoF approach arrow & green pinch point (GraspGen: 49/200 valid, score=0.91, tilt=1°, collision-free).", size=10.2, color=C_MUTED)
+    add_text(s6, 6.93, 5.16, 5.68, 0.30, "Step 4 · 6-DoF Grasp Pose & Contact Estimation", size=12, bold=True, color=C_CYAN)
+    add_text(s6, 6.93, 5.46, 5.68, 0.48, "Selected off-the-shelf model predicts 6-DoF approach arrow & contact point directly on the segmented cloud (GraspGen: 49/200 valid, sc=0.91, tilt=1°).", size=10.2, color=C_MUTED)
 
     # Bottom highlight strip
     add_rect(s6, 0.55, 6.18, 12.23, 0.78, fill_color=C_ICE, line_color=C_CYAN, line_pt=1.0, rounded=True)
     add_text(
         s6, 0.78, 6.32, 11.78, 0.50,
-        "Deployment Glue Filter: Every candidate pose must satisfy (1) overhead hemisphere approach, (2) contact point strictly inside the 3D object bounding box, (3) tilt-aware pre-opened jaw tabletop clearance, and (4) unwrapped elbow-up UR10e 6-DoF IK safety.",
+        "Layer-1 Deployment Glue Filter: Every candidate pose must satisfy (1) overhead hemisphere approach, (2) contact point strictly inside the 3D object bounding box, (3) tilt-aware pre-opened jaw tabletop clearance, and (4) unwrapped elbow-up UR10e 6-DoF IK safety.",
         size=10.5, bold=True, color=C_NAVY,
     )
 
     # ==================================================================
-    # SLIDE 7 — EXPERIMENT EXECUTION: LIVE UI DEMO & DYNAMIC POV (VIDEO)
+    # SLIDE 7 — EXPERIMENT PIPELINE: STEP 5 (LIVE EXECUTION & DYNAMIC POV)
     # ==================================================================
     s7 = prs.slides.add_slide(blank)
     set_slide_bg(s7, C_BG)
-    add_header(s7, "Live Execution & Auto-Switching Camera POV (UI Demo)", "Dynamic viewport transition from Eye-in-Hand Wrist Camera to Side-Diagonal Close-Up upon valid grasp detection", 7)
+    add_header(s7, "Experiment Pipeline — Step 5: Live Execution & Dynamic POV", "Real Gazebo 1 kHz DART physics execution with automatic Wrist → Side-Diagonal Close-Up camera switching", 7)
 
     # Video frame (16:9 native embedded MP4)
     add_rect(s7, 0.55, 1.25, 8.58, 5.15, fill_color=C_NAVY, line_color=C_CYAN, line_pt=1.5, rounded=True)
@@ -640,12 +640,12 @@ def build_deck():
 
     # Right POV state machine explanation
     add_rect(s7, 9.35, 1.25, 3.43, 5.15, fill_color=C_WHITE, line_color=C_BORDER, rounded=True)
-    add_text(s7, 9.55, 1.42, 3.05, 0.35, "Dynamic POV Workflow", size=13.5, bold=True, color=C_NAVY)
+    add_text(s7, 9.55, 1.42, 3.05, 0.35, "Step 5 · Execution & POV", size=13.5, bold=True, color=C_NAVY)
 
     pov_steps = [
-        ("Phase 1 · Wrist Camera (15 Hz)", "Live eye-in-hand feed monitors the workspace until SAM 3 mask, red BBox, and cyan 6-DoF grasp arrow are displayed.", C_ICE, C_CYAN),
-        ("Phase 2 · Per-Object Close-Up", "Once a valid IK pose is selected, Gazebo's kinematic overview rig auto-aims at ~24° side-diagonal so jaw/cup contact and 16 cm lift stay unobstructed.", C_MINT, C_EMERALD),
-        ("Phase 3 · Auto-Return", "After 2.0 s hold & gravity release, the arm returns to OBSERVE_8 and the viewport switches seamlessly back to Wrist Camera.", C_SOFT_AMBER, C_AMBER),
+        ("Wrist Camera (Steps 1–4)", "Live 15 Hz eye-in-hand feed stays active until SAM 3 mask, red BBox, and cyan 6-DoF grasp arrow are displayed.", C_ICE, C_CYAN),
+        ("Per-Object Close-Up (Pick)", "Upon valid IK, Gazebo's overview rig auto-aims at ~24° side-diagonal so contact, 8-sector suction / 3D opposing-finger check & 16 cm lift stay clear.", C_MINT, C_EMERALD),
+        ("Hold, Release & Return", "Pass requires lift > 8 cm held for 2.0 s; after gravity release, UR10e returns to OBSERVE_8 and UI switches back to Wrist Camera.", C_SOFT_AMBER, C_AMBER),
     ]
     for i, (pt, pd, bgc, acc) in enumerate(pov_steps):
         py = 1.90 + i * 1.46
@@ -654,7 +654,7 @@ def build_deck():
         add_text(s7, 9.65, py + 0.36, 2.85, 0.90, pd, size=9.2, color=C_TEXT)
 
     # Bottom caption
-    add_text(s7, 0.55, 6.56, 12.23, 0.36, "Also records live telemetry per trial: Inference latency, PyTorch allocated/reserved VRAM, nvidia-smi GPU %, pre-lift object shift, and lift height (dz > 8 cm for 2.0 s).", size=10.2, color=C_MUTED)
+    add_text(s7, 0.55, 6.56, 12.23, 0.36, "Live telemetry logged per trial: Inference latency, PyTorch allocated/reserved VRAM, nvidia-smi GPU %, pre-lift shift, 3D enclosure/seal check, and lift height (dz).", size=10.2, color=C_MUTED)
 
     # ==================================================================
     # SLIDE 8 — QUANTITATIVE RESULTS: BAR CHART + PER-PART HEATMAP
