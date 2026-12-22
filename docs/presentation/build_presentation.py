@@ -411,117 +411,57 @@ def build_deck():
         add_text(s1, kx + 0.15, 6.32, 2.56, 0.36, sub, size=10.5, color=RGBColor(0xCB, 0xD5, 0xE1))
 
     # ==================================================================
-    # SLIDE 2 — END-TO-END PIPELINE & 9-VIEW SCANNING
+    # SLIDE 2 — THE 4 GRASPING MODELS (UNDER THE HOOD)
     # ==================================================================
     s2 = prs.slides.add_slide(blank)
     set_slide_bg(s2, C_BG)
-    add_header(s2, "Zero-CAD Perception & 9-View 3D Scanning Pipeline", "Eliminating CAD models and FoundationPose via Set-of-Mark VLM + SAM 3 + multi-view FK point cloud fusion", 2)
+    add_header(s2, "The 4 CAD-less 6-DoF Grasping Models (Under the Hood)", "Comparing diffusion, PointNet++, cross-embodiment distance matrices, and analytical tabletop geometry", 2)
 
-    # 5-step pipeline flow bar
-    steps = [
-        ("1. VLM Grounding", "Qwen2.5-VL-3B (4-bit)\nSet-of-Mark naming"),
-        ("2. Segmentation", "Meta SAM 3 (FP16)\nPixel mask + depth clip"),
-        ("3. 9-View FK Scan", "One-time UR10e arc\n360° 3D point cloud"),
-        ("4. Grasp Model", "4 Off-the-Shelf Models\nLayer-1 glue only"),
-        ("5. Real Execution", "Unwrapped 6-DoF IK\nPick → Lift 16 cm → Hold"),
+    model_cards = [
+        ("NVIDIA GraspGen", "SE(3) Diffusion Transformer (SOTA)", C_CYAN, C_ICE, [
+            ("Input: ", "9-view fused 3D target object point cloud."),
+            ("Architecture: ", "PointNet++ encoder + SE(3) denoising diffusion model + learned grasp confidence discriminator."),
+            ("Output: ", "200 full 6-DoF gripper poses + confidence scores (official 2F-140 & 30 mm suction checkpoints)."),
+            ("Footprint & Integration: ", "130–203 ms warm · 198–510 MB VRAM · Medium install (pointnet2_ops CUDA)."),
+        ]),
+        ("Contact-GraspNet", "PointNet++ Scene-Level Contact Baseline", C_AMBER, C_SOFT_AMBER, [
+            ("Input: ", "Native single-view RGB-D camera point cloud + SAM 3 target mask."),
+            ("Architecture: ", "PointNet++ multi-scale encoder-decoder predicting grasp parameters directly on visible contact points."),
+            ("Output: ", "6-DoF parallel-jaw poses, contact scores & exact jaw widths (Franka Panda 2F only)."),
+            ("Footprint & Integration: ", "~1000 ms warm · 2.69 / 3.52 GB VRAM · Medium-High install (legacy CUDA ops)."),
+        ]),
+        ("D(R, O) Grasp", "Cross-Embodiment Interaction Matrix (ICRA/CoRL)", C_PURPLE, RGBColor(0xF5, 0xF3, 0xFF), [
+            ("Input: ", "512-pt FPS object cloud + articulated robot hand point cloud from standalone URDF."),
+            ("Architecture: ", "Dual-branch encoder + CVAE predicts Robot-Object pairwise distance matrix D(R, O), solved via cvxpylayers IK."),
+            ("Output: ", "Curled multi-finger 6-DoF poses + joint configs across 2F, 3F, and 5F hands (no suction)."),
+            ("Footprint & Integration: ", "2.1–3.0 s warm · 0.93 / 1.46 GB VRAM (100% GPU) · High install/integration complexity."),
+        ]),
+        ("Geometric Multi-Embodiment", "Analytical Open3D / SciPy Baseline (CPU)", C_EMERALD, C_MINT, [
+            ("Input: ", "9-view fused 3D object cloud + scene cloud + known table plane (z = 0.80 m)."),
+            ("Architecture: ", "PCA cross-section slicing for antipodal 2F/3F/5F pinch pairs; 8-sector hole-free flat-patch normal search for 1-Cup & 4-Cup VGC10."),
+            ("Output: ", "Collision-free 6-DoF poses, exact pinch width / seal verification across all 5 EEs."),
+            ("Footprint & Integration: ", "26–632 ms · 0 MB VRAM · 0% GPU · Trivial install (pure CPU Open3D + SciPy)."),
+        ]),
     ]
-    for i, (st_t, st_s) in enumerate(steps):
-        sx = 0.55 + i * 2.48
-        add_rect(s2, sx, 1.18, 2.26, 0.88, fill_color=C_WHITE, line_color=C_CYAN if i == 2 else C_BORDER, line_pt=1.8 if i == 2 else 1.0, rounded=True)
-        add_text(s2, sx + 0.10, 1.24, 2.06, 0.28, st_t, size=10.5, bold=True, color=C_CYAN if i == 2 else C_NAVY, align=PP_ALIGN.CENTER)
-        add_text(s2, sx + 0.08, 1.52, 2.10, 0.48, st_s, size=8.8, color=C_MUTED, align=PP_ALIGN.CENTER)
-        if i < 4:
-            add_text(s2, sx + 2.24, 1.42, 0.26, 0.38, "→", size=16, bold=True, color=C_CYAN, align=PP_ALIGN.CENTER)
-
-    # Left technical summary card
-    add_rect(s2, 0.55, 2.28, 4.75, 4.62, fill_color=C_WHITE, line_color=C_BORDER, rounded=True)
-    add_text(s2, 0.78, 2.45, 4.3, 0.35, "Key Architectural Choices", size=14, bold=True, color=C_NAVY)
-    add_bullets(s2, 0.78, 2.90, 4.30, 3.85, [
-        ("Zero FoundationPose: ", "Removed 6D mesh-pose estimation, freeing 533 MB VRAM and eliminating 6D pose hallucinations."),
-        ("One-Time 9-View Scan: ", "On the 1st command, UR10e sweeps an overhead hemispherical arc fusing 9 calibrated RGB-D frames into dense 360° clouds for every object."),
-        ("Dynamic Re-Use: ", "Subsequent commands reuse the cached multi-view point clouds — zero redundant scanning."),
-        ("Fair Layer-1 Glue Only: ", "No custom top-down leveling, CoM overrides, or cross-embodiment proxies — only official TCP alignment and tabletop feasibility checks."),
-        ("Strict Verification: ", "8-sector hole-free vacuum sealing + live /tf 3D URDF collision-box opposing-finger verification."),
-    ], size=11.0, space_after=8)
-
-    # Right screenshot: 9-View Scan
-    add_rect(s2, 5.52, 2.28, 7.26, 4.62, fill_color=C_WHITE, line_color=C_BORDER, rounded=True)
-    fit_picture(s2, os.path.join(ASSETS, "user/ui_9view_scan.png"), 5.66, 2.42, 6.98, 3.98)
-    add_text(s2, 5.66, 6.48, 6.98, 0.32, "Live Desktop UI during One-Time 9-View 3D Cloud Scan (View 2/9 on obj_5 U-Clamp)", size=9.8, bold=True, color=C_MUTED, align=PP_ALIGN.CENTER)
+    positions = [(0.55, 1.25), (6.80, 1.25), (0.55, 4.18), (6.80, 4.18)]
+    for (title, sub, acc, bgc, bullets), (mx, my) in zip(model_cards, positions):
+        add_rect(s2, mx, my, 5.98, 2.72, fill_color=C_WHITE, line_color=acc, line_pt=1.3, rounded=True)
+        add_rect(s2, mx, my, 5.98, 0.52, fill_color=bgc)
+        add_text(s2, mx + 0.16, my + 0.05, 3.6, 0.28, title, size=13, bold=True, color=acc)
+        add_text(s2, mx + 0.16, my + 0.29, 5.6, 0.22, sub, size=9.2, bold=True, color=C_MUTED)
+        add_bullets(s2, mx + 0.16, my + 0.60, 5.66, 2.05, bullets, size=10.2, space_after=5)
 
     # ==================================================================
-    # SLIDE 3 — TARGET DETECTION, MASK & 6-DOF GRASP POSE
+    # SLIDE 3 — BENCHMARK DATASET: 9 ISOLATED PARTS
     # ==================================================================
     s3 = prs.slides.add_slide(blank)
     set_slide_bg(s3, C_BG)
-    add_header(s3, "Scene Grounding, SAM 3 Masking & 6-DoF Pose Estimation", "Natural-language prompt → pixel-accurate mask + bounding box → 6-DoF approach vector & contact point", 3)
-
-    # Left card: Inventory SAM 3 + Qwen
-    add_rect(s3, 0.55, 1.22, 6.02, 4.78, fill_color=C_WHITE, line_color=C_BORDER, rounded=True)
-    fit_picture(s3, os.path.join(ASSETS, "user/ui_inventory_sam3.png"), 0.68, 1.36, 5.76, 3.72)
-    add_text(s3, 0.72, 5.16, 5.68, 0.30, "1. Initial Scene Discovery (SAM 3 + Qwen2.5-VL)", size=12, bold=True, color=C_NAVY)
-    add_text(s3, 0.72, 5.46, 5.68, 0.48, "Tabletop foreground proposals segmented by SAM 3 (FP16) and named via Qwen2.5-VL-3B into Quick Prompts — 99/99 (100%) grounding accuracy.", size=10.2, color=C_MUTED)
-
-    # Right card: Mask + Arrow
-    add_rect(s3, 6.76, 1.22, 6.02, 4.78, fill_color=C_WHITE, line_color=C_CYAN, line_pt=1.4, rounded=True)
-    fit_picture(s3, os.path.join(ASSETS, "user/ui_mask_arrow.png"), 6.89, 1.36, 5.76, 3.72)
-    add_text(s3, 6.93, 5.16, 5.68, 0.30, "2. Predicted 6-DoF Grasp Pose & Contact Overlay", size=12, bold=True, color=C_CYAN)
-    add_text(s3, 6.93, 5.46, 5.68, 0.48, "Live SAM 3 target mask + red BBox + cyan 6-DoF approach arrow & green pinch point (GraspGen: 49/200 valid, score=0.91, tilt=1°, collision-free).", size=10.2, color=C_MUTED)
-
-    # Bottom highlight strip
-    add_rect(s3, 0.55, 6.18, 12.23, 0.78, fill_color=C_ICE, line_color=C_CYAN, line_pt=1.0, rounded=True)
-    add_text(
-        s3, 0.78, 6.32, 11.78, 0.50,
-        "Deployment Glue Filter: Every candidate pose must satisfy (1) overhead hemisphere approach, (2) contact point strictly inside the 3D object bounding box, (3) tilt-aware pre-opened jaw tabletop clearance, and (4) unwrapped elbow-up UR10e 6-DoF IK safety.",
-        size=10.5, bold=True, color=C_NAVY,
-    )
-
-    # ==================================================================
-    # SLIDE 4 — LIVE UI DEMO & AUTO-SWITCHING CAMERA POV (VIDEO)
-    # ==================================================================
-    s4 = prs.slides.add_slide(blank)
-    set_slide_bg(s4, C_BG)
-    add_header(s4, "Live Execution & Auto-Switching Camera POV (UI Demo)", "Dynamic viewport transition from Eye-in-Hand Wrist Camera to Side-Diagonal Close-Up upon valid grasp detection", 4)
-
-    # Video frame (16:9 native embedded MP4)
-    add_rect(s4, 0.55, 1.25, 8.58, 5.15, fill_color=C_NAVY, line_color=C_CYAN, line_pt=1.5, rounded=True)
-    vid_path = os.path.join(ASSETS, "user/ui_pov_demo.mp4")
-    poster_path = os.path.join(ASSETS, "video_poster.png")
-    s4.shapes.add_movie(
-        vid_path, Inches(0.70), Inches(1.40), width=Inches(8.28), height=Inches(4.66),
-        poster_frame_image=poster_path, mime_type="video/mp4",
-    )
-    add_text(s4, 0.70, 6.08, 8.28, 0.28, "▶ Click video to play live recording (29 s, 1080p) — GraspGen + Robotiq EPick on part_ik60n", size=9.5, bold=True, color=C_CYAN_LT, align=PP_ALIGN.CENTER)
-
-    # Right POV state machine explanation
-    add_rect(s4, 9.35, 1.25, 3.43, 5.15, fill_color=C_WHITE, line_color=C_BORDER, rounded=True)
-    add_text(s4, 9.55, 1.42, 3.05, 0.35, "Dynamic POV Workflow", size=13.5, bold=True, color=C_NAVY)
-
-    pov_steps = [
-        ("Phase 1 · Wrist Camera (15 Hz)", "Live eye-in-hand feed monitors the workspace until SAM 3 mask, red BBox, and cyan 6-DoF grasp arrow are displayed.", C_ICE, C_CYAN),
-        ("Phase 2 · Per-Object Close-Up", "Once a valid IK pose is selected, Gazebo's kinematic overview rig auto-aims at ~24° side-diagonal so jaw/cup contact and 16 cm lift stay unobstructed.", C_MINT, C_EMERALD),
-        ("Phase 3 · Auto-Return", "After 2.0 s hold & gravity release, the arm returns to OBSERVE_8 and the viewport switches seamlessly back to Wrist Camera.", C_SOFT_AMBER, C_AMBER),
-    ]
-    for i, (pt, pd, bgc, acc) in enumerate(pov_steps):
-        py = 1.90 + i * 1.46
-        add_rect(s4, 9.53, py, 3.08, 1.32, fill_color=bgc, line_color=acc, line_pt=1.0, rounded=True)
-        add_text(s4, 9.65, py + 0.08, 2.85, 0.28, pt, size=10.2, bold=True, color=acc)
-        add_text(s4, 9.65, py + 0.36, 2.85, 0.90, pd, size=9.2, color=C_TEXT)
-
-    # Bottom caption
-    add_text(s4, 0.55, 6.56, 12.23, 0.36, "Also records live telemetry per trial: Inference latency, PyTorch allocated/reserved VRAM, nvidia-smi GPU %, pre-lift object shift, and lift height (dz > 8 cm for 2.0 s).", size=10.2, color=C_MUTED)
-
-    # ==================================================================
-    # SLIDE 5 — BENCHMARK DATASET: 9 ISOLATED PARTS
-    # ==================================================================
-    s5 = prs.slides.add_slide(blank)
-    set_slide_bg(s5, C_BG)
-    add_header(s5, "Benchmark Object Set: 9 Isolated Parts (seed=42)", "Three progressive geometric tiers — all <= 84.9 mm graspable width with exact concave Gazebo collision meshes", 5)
+    add_header(s3, "Benchmark Object Set: 9 Isolated Parts (seed=42)", "Three progressive geometric tiers — all <= 84.9 mm graspable width with exact concave Gazebo collision meshes", 3)
 
     # Left: 9-part topdown screenshot
-    add_rect(s5, 0.55, 1.25, 6.70, 5.55, fill_color=C_WHITE, line_color=C_BORDER, rounded=True)
-    fit_picture(s5, os.path.join(ASSETS, "user/parts_9_topdown.png"), 0.72, 1.42, 6.36, 4.92)
-    add_text(s5, 0.72, 6.42, 6.36, 0.30, "Deterministic 3×3 isolated tabletop scene (seed=42) — zero occlusion or overlap", size=10.0, bold=True, color=C_MUTED, align=PP_ALIGN.CENTER)
+    add_rect(s3, 0.55, 1.25, 6.70, 5.55, fill_color=C_WHITE, line_color=C_BORDER, rounded=True)
+    fit_picture(s3, os.path.join(ASSETS, "user/parts_9_topdown.png"), 0.72, 1.42, 6.36, 4.92)
+    add_text(s3, 0.72, 6.42, 6.36, 0.30, "Deterministic 3×3 isolated tabletop scene (seed=42) — zero occlusion or overlap", size=10.0, bold=True, color=C_MUTED, align=PP_ALIGN.CENTER)
 
     # Right: 3 Tier Cards
     tiers = [
@@ -543,17 +483,17 @@ def build_deck():
     ]
     for i, (tt, acc, bgc, bullets) in enumerate(tiers):
         ty = 1.25 + i * 1.90
-        add_rect(s5, 7.48, ty, 5.30, 1.75, fill_color=C_WHITE, line_color=acc, line_pt=1.3, rounded=True)
-        add_rect(s5, 7.48, ty, 5.30, 0.36, fill_color=bgc, line_color=None)
-        add_text(s5, 7.62, ty + 0.05, 5.05, 0.28, tt, size=11.5, bold=True, color=acc)
-        add_bullets(s5, 7.60, ty + 0.42, 5.06, 1.28, bullets, size=9.6, space_after=3)
+        add_rect(s3, 7.48, ty, 5.30, 1.75, fill_color=C_WHITE, line_color=acc, line_pt=1.3, rounded=True)
+        add_rect(s3, 7.48, ty, 5.30, 0.36, fill_color=bgc, line_color=None)
+        add_text(s3, 7.62, ty + 0.05, 5.05, 0.28, tt, size=11.5, bold=True, color=acc)
+        add_bullets(s3, 7.60, ty + 0.42, 5.06, 1.28, bullets, size=9.6, space_after=3)
 
     # ==================================================================
-    # SLIDE 6 — 5 AUTHENTIC END-EFFECTORS + NATIVE SUPPORT MATRIX
+    # SLIDE 4 — 5 AUTHENTIC END-EFFECTORS + NATIVE SUPPORT MATRIX
     # ==================================================================
-    s6 = prs.slides.add_slide(blank)
-    set_slide_bg(s6, C_BG)
-    add_header(s6, "5 Authentic Open-Source Industrial End-Effectors", "Official upstream CAD meshes & articulated URDFs — evaluated strictly on native off-the-shelf model support (no proxies)", 6)
+    s4 = prs.slides.add_slide(blank)
+    set_slide_bg(s4, C_BG)
+    add_header(s4, "5 Authentic Open-Source Industrial End-Effectors", "Official upstream CAD meshes & articulated URDFs — evaluated strictly on native off-the-shelf model support (no proxies)", 4)
 
     ee_cards = [
         ("Robotiq 2F-85", "Parallel 2-Finger\n6-Joint 4-Bar · 85 mm", "ee/robotiq_2f85.png", C_CYAN),
@@ -564,16 +504,16 @@ def build_deck():
     ]
     for i, (name, spec, img_rel, acc) in enumerate(ee_cards):
         cx = 0.55 + i * 2.49
-        add_rect(s6, cx, 1.22, 2.31, 3.00, fill_color=C_WHITE, line_color=C_BORDER, line_pt=1.1, rounded=True)
-        add_rect(s6, cx, 1.22, 2.31, 0.07, fill_color=acc)
-        fit_picture(s6, os.path.join(ASSETS, img_rel), cx + 0.14, 1.38, 2.03, 1.92)
-        add_text(s6, cx + 0.08, 3.38, 2.15, 0.30, name, size=11.5, bold=True, color=C_NAVY, align=PP_ALIGN.CENTER)
-        add_text(s6, cx + 0.08, 3.68, 2.15, 0.46, spec, size=9.2, color=C_MUTED, align=PP_ALIGN.CENTER)
+        add_rect(s4, cx, 1.22, 2.31, 3.00, fill_color=C_WHITE, line_color=C_BORDER, line_pt=1.1, rounded=True)
+        add_rect(s4, cx, 1.22, 2.31, 0.07, fill_color=acc)
+        fit_picture(s4, os.path.join(ASSETS, img_rel), cx + 0.14, 1.38, 2.03, 1.92)
+        add_text(s4, cx + 0.08, 3.38, 2.15, 0.30, name, size=11.5, bold=True, color=C_NAVY, align=PP_ALIGN.CENTER)
+        add_text(s4, cx + 0.08, 3.68, 2.15, 0.46, spec, size=9.2, color=C_MUTED, align=PP_ALIGN.CENTER)
 
     # Compact Native Support Matrix Table
-    add_text(s6, 0.55, 4.40, 12.2, 0.30, "Strictly Native Off-the-Shelf Support Matrix  (11 Native Combinations × 9 Parts = 99 Trials)", size=12, bold=True, color=C_NAVY)
+    add_text(s4, 0.55, 4.40, 12.2, 0.30, "Strictly Native Off-the-Shelf Support Matrix  (11 Native Combinations × 9 Parts = 99 Trials)", size=12, bold=True, color=C_NAVY)
 
-    tbl_shape = s6.shapes.add_table(6, 6, Inches(0.55), Inches(4.76), Inches(12.23), Inches(2.15))
+    tbl_shape = s4.shapes.add_table(6, 6, Inches(0.55), Inches(4.76), Inches(12.23), Inches(2.15))
     tbl = tbl_shape.table
     col_ws = [2.63, 2.0, 2.1, 2.0, 2.1, 1.4]
     for ci, cw in enumerate(col_ws):
@@ -616,45 +556,105 @@ def build_deck():
             r.font.color.rgb = C_EMERALD if "✅" in val else (C_NAVY if ci in (0, 5) else C_MUTED)
 
     # ==================================================================
-    # SLIDE 7 — THE 4 GRASPING MODELS (UNDER THE HOOD)
+    # SLIDE 5 — EXPERIMENT STRUCTURE: ZERO-CAD PIPELINE & 9-VIEW SCANNING
+    # ==================================================================
+    s5 = prs.slides.add_slide(blank)
+    set_slide_bg(s5, C_BG)
+    add_header(s5, "Experiment Pipeline: Zero-CAD Perception & 9-View Scanning", "Eliminating CAD models and FoundationPose via Set-of-Mark VLM + SAM 3 + multi-view FK point cloud fusion", 5)
+
+    # 5-step pipeline flow bar
+    steps = [
+        ("1. VLM Grounding", "Qwen2.5-VL-3B (4-bit)\nSet-of-Mark naming"),
+        ("2. Segmentation", "Meta SAM 3 (FP16)\nPixel mask + depth clip"),
+        ("3. 9-View FK Scan", "One-time UR10e arc\n360° 3D point cloud"),
+        ("4. Grasp Model", "4 Off-the-Shelf Models\nLayer-1 glue only"),
+        ("5. Real Execution", "Unwrapped 6-DoF IK\nPick → Lift 16 cm → Hold"),
+    ]
+    for i, (st_t, st_s) in enumerate(steps):
+        sx = 0.55 + i * 2.48
+        add_rect(s5, sx, 1.18, 2.26, 0.88, fill_color=C_WHITE, line_color=C_CYAN if i == 2 else C_BORDER, line_pt=1.8 if i == 2 else 1.0, rounded=True)
+        add_text(s5, sx + 0.10, 1.24, 2.06, 0.28, st_t, size=10.5, bold=True, color=C_CYAN if i == 2 else C_NAVY, align=PP_ALIGN.CENTER)
+        add_text(s5, sx + 0.08, 1.52, 2.10, 0.48, st_s, size=8.8, color=C_MUTED, align=PP_ALIGN.CENTER)
+        if i < 4:
+            add_text(s5, sx + 2.24, 1.42, 0.26, 0.38, "→", size=16, bold=True, color=C_CYAN, align=PP_ALIGN.CENTER)
+
+    # Left technical summary card
+    add_rect(s5, 0.55, 2.28, 4.75, 4.62, fill_color=C_WHITE, line_color=C_BORDER, rounded=True)
+    add_text(s5, 0.78, 2.45, 4.3, 0.35, "Key Architectural Choices", size=14, bold=True, color=C_NAVY)
+    add_bullets(s5, 0.78, 2.90, 4.30, 3.85, [
+        ("Zero FoundationPose: ", "Removed 6D mesh-pose estimation, freeing 533 MB VRAM and eliminating 6D pose hallucinations."),
+        ("One-Time 9-View Scan: ", "On the 1st command, UR10e sweeps an overhead hemispherical arc fusing 9 calibrated RGB-D frames into dense 360° clouds for every object."),
+        ("Dynamic Re-Use: ", "Subsequent commands reuse the cached multi-view point clouds — zero redundant scanning."),
+        ("Fair Layer-1 Glue Only: ", "No custom top-down leveling, CoM overrides, or cross-embodiment proxies — only official TCP alignment and tabletop feasibility checks."),
+        ("Strict Verification: ", "8-sector hole-free vacuum sealing + live /tf 3D URDF collision-box opposing-finger verification."),
+    ], size=11.0, space_after=8)
+
+    # Right screenshot: 9-View Scan
+    add_rect(s5, 5.52, 2.28, 7.26, 4.62, fill_color=C_WHITE, line_color=C_BORDER, rounded=True)
+    fit_picture(s5, os.path.join(ASSETS, "user/ui_9view_scan.png"), 5.66, 2.42, 6.98, 3.98)
+    add_text(s5, 5.66, 6.48, 6.98, 0.32, "Live Desktop UI during One-Time 9-View 3D Cloud Scan (View 2/9 on obj_5 U-Clamp)", size=9.8, bold=True, color=C_MUTED, align=PP_ALIGN.CENTER)
+
+    # ==================================================================
+    # SLIDE 6 — EXPERIMENT STRUCTURE: GROUNDING, MASK & 6-DOF GRASP POSE
+    # ==================================================================
+    s6 = prs.slides.add_slide(blank)
+    set_slide_bg(s6, C_BG)
+    add_header(s6, "Scene Grounding, SAM 3 Masking & 6-DoF Pose Estimation", "Natural-language prompt → pixel-accurate mask + bounding box → 6-DoF approach vector & contact point", 6)
+
+    # Left card: Inventory SAM 3 + Qwen
+    add_rect(s6, 0.55, 1.22, 6.02, 4.78, fill_color=C_WHITE, line_color=C_BORDER, rounded=True)
+    fit_picture(s6, os.path.join(ASSETS, "user/ui_inventory_sam3.png"), 0.68, 1.36, 5.76, 3.72)
+    add_text(s6, 0.72, 5.16, 5.68, 0.30, "1. Initial Scene Discovery (SAM 3 + Qwen2.5-VL)", size=12, bold=True, color=C_NAVY)
+    add_text(s6, 0.72, 5.46, 5.68, 0.48, "Tabletop foreground proposals segmented by SAM 3 (FP16) and named via Qwen2.5-VL-3B into Quick Prompts — 99/99 (100%) grounding accuracy.", size=10.2, color=C_MUTED)
+
+    # Right card: Mask + Arrow
+    add_rect(s6, 6.76, 1.22, 6.02, 4.78, fill_color=C_WHITE, line_color=C_CYAN, line_pt=1.4, rounded=True)
+    fit_picture(s6, os.path.join(ASSETS, "user/ui_mask_arrow.png"), 6.89, 1.36, 5.76, 3.72)
+    add_text(s6, 6.93, 5.16, 5.68, 0.30, "2. Predicted 6-DoF Grasp Pose & Contact Overlay", size=12, bold=True, color=C_CYAN)
+    add_text(s6, 6.93, 5.46, 5.68, 0.48, "Live SAM 3 target mask + red BBox + cyan 6-DoF approach arrow & green pinch point (GraspGen: 49/200 valid, score=0.91, tilt=1°, collision-free).", size=10.2, color=C_MUTED)
+
+    # Bottom highlight strip
+    add_rect(s6, 0.55, 6.18, 12.23, 0.78, fill_color=C_ICE, line_color=C_CYAN, line_pt=1.0, rounded=True)
+    add_text(
+        s6, 0.78, 6.32, 11.78, 0.50,
+        "Deployment Glue Filter: Every candidate pose must satisfy (1) overhead hemisphere approach, (2) contact point strictly inside the 3D object bounding box, (3) tilt-aware pre-opened jaw tabletop clearance, and (4) unwrapped elbow-up UR10e 6-DoF IK safety.",
+        size=10.5, bold=True, color=C_NAVY,
+    )
+
+    # ==================================================================
+    # SLIDE 7 — EXPERIMENT EXECUTION: LIVE UI DEMO & DYNAMIC POV (VIDEO)
     # ==================================================================
     s7 = prs.slides.add_slide(blank)
     set_slide_bg(s7, C_BG)
-    add_header(s7, "The 4 CAD-less 6-DoF Grasping Models (Under the Hood)", "Comparing diffusion, PointNet++, cross-embodiment distance matrices, and analytical tabletop geometry", 7)
+    add_header(s7, "Live Execution & Auto-Switching Camera POV (UI Demo)", "Dynamic viewport transition from Eye-in-Hand Wrist Camera to Side-Diagonal Close-Up upon valid grasp detection", 7)
 
-    model_cards = [
-        ("NVIDIA GraspGen", "SE(3) Diffusion Transformer (SOTA)", C_CYAN, C_ICE, [
-            ("Input: ", "9-view fused 3D target object point cloud."),
-            ("Architecture: ", "PointNet++ encoder + SE(3) denoising diffusion model + learned grasp confidence discriminator."),
-            ("Output: ", "200 full 6-DoF gripper poses + confidence scores (official 2F-140 & 30 mm suction checkpoints)."),
-            ("Footprint & Integration: ", "130–203 ms warm · 198–510 MB VRAM · Medium install (pointnet2_ops CUDA)."),
-        ]),
-        ("Contact-GraspNet", "PointNet++ Scene-Level Contact Baseline", C_AMBER, C_SOFT_AMBER, [
-            ("Input: ", "Native single-view RGB-D camera point cloud + SAM 3 target mask."),
-            ("Architecture: ", "PointNet++ multi-scale encoder-decoder predicting grasp parameters directly on visible contact points."),
-            ("Output: ", "6-DoF parallel-jaw poses, contact scores & exact jaw widths (Franka Panda 2F only)."),
-            ("Footprint & Integration: ", "~1000 ms warm · 2.69 / 3.52 GB VRAM · Medium-High install (legacy CUDA ops)."),
-        ]),
-        ("D(R, O) Grasp", "Cross-Embodiment Interaction Matrix (ICRA/CoRL)", C_PURPLE, RGBColor(0xF5, 0xF3, 0xFF), [
-            ("Input: ", "512-pt FPS object cloud + articulated robot hand point cloud from standalone URDF."),
-            ("Architecture: ", "Dual-branch encoder + CVAE predicts Robot-Object pairwise distance matrix D(R, O), solved via cvxpylayers IK."),
-            ("Output: ", "Curled multi-finger 6-DoF poses + joint configs across 2F, 3F, and 5F hands (no suction)."),
-            ("Footprint & Integration: ", "2.1–3.0 s warm · 0.93 / 1.46 GB VRAM (100% GPU) · High install/integration complexity."),
-        ]),
-        ("Geometric Multi-Embodiment", "Analytical Open3D / SciPy Baseline (CPU)", C_EMERALD, C_MINT, [
-            ("Input: ", "9-view fused 3D object cloud + scene cloud + known table plane (z = 0.80 m)."),
-            ("Architecture: ", "PCA cross-section slicing for antipodal 2F/3F/5F pinch pairs; 8-sector hole-free flat-patch normal search for 1-Cup & 4-Cup VGC10."),
-            ("Output: ", "Collision-free 6-DoF poses, exact pinch width / seal verification across all 5 EEs."),
-            ("Footprint & Integration: ", "26–632 ms · 0 MB VRAM · 0% GPU · Trivial install (pure CPU Open3D + SciPy)."),
-        ]),
+    # Video frame (16:9 native embedded MP4)
+    add_rect(s7, 0.55, 1.25, 8.58, 5.15, fill_color=C_NAVY, line_color=C_CYAN, line_pt=1.5, rounded=True)
+    vid_path = os.path.join(ASSETS, "user/ui_pov_demo.mp4")
+    poster_path = os.path.join(ASSETS, "video_poster.png")
+    s7.shapes.add_movie(
+        vid_path, Inches(0.70), Inches(1.40), width=Inches(8.28), height=Inches(4.66),
+        poster_frame_image=poster_path, mime_type="video/mp4",
+    )
+    add_text(s7, 0.70, 6.08, 8.28, 0.28, "▶ Click video to play live recording (29 s, 1080p) — GraspGen + Robotiq EPick on part_ik60n", size=9.5, bold=True, color=C_CYAN_LT, align=PP_ALIGN.CENTER)
+
+    # Right POV state machine explanation
+    add_rect(s7, 9.35, 1.25, 3.43, 5.15, fill_color=C_WHITE, line_color=C_BORDER, rounded=True)
+    add_text(s7, 9.55, 1.42, 3.05, 0.35, "Dynamic POV Workflow", size=13.5, bold=True, color=C_NAVY)
+
+    pov_steps = [
+        ("Phase 1 · Wrist Camera (15 Hz)", "Live eye-in-hand feed monitors the workspace until SAM 3 mask, red BBox, and cyan 6-DoF grasp arrow are displayed.", C_ICE, C_CYAN),
+        ("Phase 2 · Per-Object Close-Up", "Once a valid IK pose is selected, Gazebo's kinematic overview rig auto-aims at ~24° side-diagonal so jaw/cup contact and 16 cm lift stay unobstructed.", C_MINT, C_EMERALD),
+        ("Phase 3 · Auto-Return", "After 2.0 s hold & gravity release, the arm returns to OBSERVE_8 and the viewport switches seamlessly back to Wrist Camera.", C_SOFT_AMBER, C_AMBER),
     ]
-    positions = [(0.55, 1.25), (6.80, 1.25), (0.55, 4.18), (6.80, 4.18)]
-    for (title, sub, acc, bgc, bullets), (mx, my) in zip(model_cards, positions):
-        add_rect(s7, mx, my, 5.98, 2.72, fill_color=C_WHITE, line_color=acc, line_pt=1.3, rounded=True)
-        add_rect(s7, mx, my, 5.98, 0.52, fill_color=bgc)
-        add_text(s7, mx + 0.16, my + 0.05, 3.6, 0.28, title, size=13, bold=True, color=acc)
-        add_text(s7, mx + 0.16, my + 0.29, 5.6, 0.22, sub, size=9.2, bold=True, color=C_MUTED)
-        add_bullets(s7, mx + 0.16, my + 0.60, 5.66, 2.05, bullets, size=10.2, space_after=5)
+    for i, (pt, pd, bgc, acc) in enumerate(pov_steps):
+        py = 1.90 + i * 1.46
+        add_rect(s7, 9.53, py, 3.08, 1.32, fill_color=bgc, line_color=acc, line_pt=1.0, rounded=True)
+        add_text(s7, 9.65, py + 0.08, 2.85, 0.28, pt, size=10.2, bold=True, color=acc)
+        add_text(s7, 9.65, py + 0.36, 2.85, 0.90, pd, size=9.2, color=C_TEXT)
+
+    # Bottom caption
+    add_text(s7, 0.55, 6.56, 12.23, 0.36, "Also records live telemetry per trial: Inference latency, PyTorch allocated/reserved VRAM, nvidia-smi GPU %, pre-lift object shift, and lift height (dz > 8 cm for 2.0 s).", size=10.2, color=C_MUTED)
 
     # ==================================================================
     # SLIDE 8 — QUANTITATIVE RESULTS: BAR CHART + PER-PART HEATMAP
@@ -689,7 +689,7 @@ def build_deck():
     fit_picture(s9, p_eff, 0.68, 1.34, 7.19, 4.88)
     add_text(
         s9, 0.72, 6.28, 7.10, 0.48,
-        "Pareto Front: Geometric Multi runs at 26–132 ms with 0 MB VRAM (CPU); GraspGen delivers the best neural trade-off (130–203 ms, 0.23–0.51 GB) vs. Contact-GraspNet (3.52 GB) & D(R, O) (2.1–3.0 s, 100% GPU).",
+        "Pareto Front: Geometric Multi runs at 26–132 ms (632 ms for 4-Cup) with 0 MB VRAM (CPU); GraspGen delivers the best neural trade-off (130–203 ms, 0.23–0.51 GB) vs. Contact-GraspNet (3.52 GB) & D(R, O) (2.1–3.0 s, 100% GPU).",
         size=9.5, color=C_MUTED,
     )
 
@@ -706,54 +706,34 @@ def build_deck():
     ], size=9.8, space_after=6)
 
     # ==================================================================
-    # SLIDE 10 — KEY TAKEAWAYS & NEXT STEPS
+    # SLIDE 10 — KEY TAKEAWAYS (CLEAN FULL-WIDTH 2x2 EXECUTIVE CARDS)
     # ==================================================================
     s10 = prs.slides.add_slide(blank)
     set_slide_bg(s10, C_BG)
-    add_header(s10, "Key Takeaways & Engineering Roadmap", "Actionable conclusions from 99 native off-the-shelf trials across 5 industrial end-effectors", 10)
-
-    # Left column: 4 Key Takeaways
-    add_rect(s10, 0.55, 1.25, 7.65, 5.60, fill_color=C_WHITE, line_color=C_BORDER, rounded=True)
-    add_text(s10, 0.80, 1.42, 7.15, 0.35, "Key Findings from the 99-Trial Benchmark", size=14.5, bold=True, color=C_NAVY)
+    add_header(s10, "Key Takeaways", "Core conclusions from 99 native off-the-shelf real-physics trials across 5 industrial end-effectors", 10)
 
     takeaways = [
-        ("1. Analytical Tabletop Geometry Leads Structured Picking",
-         "Geometric Multi achieved 77.8% on both Robotiq 2F-85 & EPick 1-Cup, 66.7% on Robotiq 3F, 55.6% on OnRobot VGC10 4-Cup, and 44.4% on SCHUNK SVH 5F using 0 MB VRAM — exploiting explicit tabletop clearance and hole-free patch geometry.",
-         C_EMERALD),
-        ("2. NVIDIA GraspGen is the Strongest Off-the-Shelf Neural Model",
-         "Fast (130–203 ms), lightweight (< 510 MB VRAM), supports both 2F & 1-Cup natively, and uniquely solves slanted 6-DoF faces like t3_spiked_spire where top-down heuristics return NO_GRASP.",
-         C_CYAN),
-        ("3. Floating-Base Training Hurts Tabletop Neural Transfer",
-         "Contact-GraspNet (11.1%, 3.5 GB) and D(R, O) Grasp (0–11.1%, 2.1–3.0 s) predict steep tilted or low-palm poses trained on floating objects without tabletop collision conditioning.",
-         C_AMBER),
-        ("4. End-Effector Hardware Design Drives Real-World Reach",
-         "Authentic OnRobot VGC10 4-Cup dual-channel (4×16 mm @ 35.6 mm) reached 55.6% (3/3 T1, 2/3 T2), while SCHUNK SVH 5F (44.4% Geom, 0% DRO) needs full 20-DOF per-joint replay for dexterous neural models.",
-         C_PURPLE),
+        ("01", "Analytical Tabletop Geometry Leads Structured Picking",
+         "Geometric Multi achieved #1 on every embodiment — 77.8% on both Robotiq 2F-85 & EPick 1-Cup, 66.7% on Robotiq 3F, 55.6% on OnRobot VGC10 4-Cup, and 44.4% on SCHUNK SVH 5F — running purely on CPU (0 MB VRAM) by exploiting explicit tabletop clearance and hole-free surface checks.",
+         C_EMERALD, C_MINT),
+        ("02", "NVIDIA GraspGen is the Strongest Off-the-Shelf Neural Model",
+         "Fast warm inference (130–203 ms), compact VRAM footprint (< 510 MB reserved), native support for both parallel 2F and 1-Cup suction, and the only suction model able to solve slanted 6-DoF faces like t3_spiked_spire (~60° tilt) where top-down methods return NO_GRASP.",
+         C_CYAN, C_ICE),
+        ("03", "Floating-Base Training Limits Tabletop Neural Transfer",
+         "Contact-GraspNet (11.1%, 3.52 GB VRAM) and D(R, O) Grasp (0–11.1%, 2.1–3.0 s, 100% GPU) frequently generate steep tilted or low-palm poses trained on floating objects without tabletop collision conditioning — though D(R, O) uniquely solved t3_spiked_spire with a 30.2° 3F wrap.",
+         C_AMBER, C_SOFT_AMBER),
+        ("04", "End-Effector Hardware Design Drives Real-World Reach",
+         "Integrating the authentic OnRobot VGC10 4-Cup dual-channel array (4×16 mm @ 35.6 mm) reached 55.6% (3/3 T1, 2/3 T2), while 20-DOF dexterous hands (SCHUNK SVH 5F: 44.4% Geom, 0% DRO) require full per-joint trajectory replay to convert neural hand poses into reliable tabletop picks.",
+         C_PURPLE, RGBColor(0xF5, 0xF3, 0xFF)),
     ]
-    for i, (tk_t, tk_b, acc) in enumerate(takeaways):
-        ty = 1.92 + i * 1.20
-        add_rect(s10, 0.80, ty + 0.04, 0.08, 0.96, fill_color=acc)
-        add_text(s10, 1.00, ty, 6.95, 0.28, tk_t, size=11.2, bold=True, color=C_NAVY)
-        add_text(s10, 1.00, ty + 0.29, 6.95, 0.78, tk_b, size=9.6, color=C_MUTED)
-
-    # Right column: Next Steps
-    add_rect(s10, 8.45, 1.25, 4.33, 5.60, fill_color=C_NAVY, line_color=C_CYAN_LT, line_pt=1.3, rounded=True)
-    add_text(s10, 8.70, 1.45, 3.85, 0.36, "Recommended Next Steps", size=14.5, bold=True, color=C_CYAN_LT)
-
-    next_steps = [
-        ("Hybrid Geometric + GraspGen Router",
-         "Combine 30 ms CPU tabletop geometry as primary solver with GraspGen 6-DoF diffusion fallback for slanted/non-flat objects (expected >= 89% combined pick rate!)."),
-        ("Cluttered & Stacked Bin-Picking",
-         "Re-introduce controlled overlap & occlusion to measure how neural 6-DoF priors compare against analytical methods in tight clutter."),
-        ("Full 20-DOF Dexterous Replay",
-         "Execute D(R, O) Grasp's native per-joint finger trajectories directly on SCHUNK SVH 5F & Robotiq 3F with tabletop-conditioned filtering."),
-        ("Sim-to-Real UR10e Deployment",
-         "Port the zero-CAD SAM 3 + Qwen2.5-VL + flange-mounted camera workcell onto the physical UR10e lab cell."),
-    ]
-    for i, (nt, nb) in enumerate(next_steps):
-        ny = 1.98 + i * 1.18
-        add_text(s10, 8.70, ny, 3.85, 0.28, f"▸ {nt}", size=10.8, bold=True, color=C_WHITE)
-        add_text(s10, 8.86, ny + 0.29, 3.68, 0.78, nb, size=9.3, color=RGBColor(0xCB, 0xD5, 0xE1))
+    tk_pos = [(0.55, 1.32), (6.80, 1.32), (0.55, 4.22), (6.80, 4.22)]
+    for (num, tk_t, tk_b, acc, bgc), (tx, ty) in zip(takeaways, tk_pos):
+        add_rect(s10, tx, ty, 5.98, 2.62, fill_color=C_WHITE, line_color=acc, line_pt=1.4, rounded=True)
+        add_rect(s10, tx, ty, 5.98, 0.56, fill_color=bgc)
+        add_rect(s10, tx + 0.16, ty + 0.11, 0.44, 0.34, fill_color=acc, rounded=True)
+        add_text(s10, tx + 0.16, ty + 0.13, 0.44, 0.30, num, size=11, bold=True, color=C_WHITE, align=PP_ALIGN.CENTER)
+        add_text(s10, tx + 0.70, ty + 0.13, 5.12, 0.32, tk_t, size=11.8, bold=True, color=C_NAVY)
+        add_text(s10, tx + 0.20, ty + 0.72, 5.58, 1.78, tk_b, size=10.6, color=C_MUTED)
 
     prs.save(OUT_PPTX)
     print(f"SAVED PRESENTATION: {OUT_PPTX}")
